@@ -9,6 +9,24 @@ export function Config() {
   const toast = useToast();
   const runs = useAsync(() => api<{ runs: Run[] }>(`/leagues/${league.id}/sync`), [league.id]);
   const [busy, setBusy] = useState(false);
+  const [mark, setMark] = useState<string | null>(null);
+  const genMark = async () => {
+    try {
+      const r = await api<{ bookmarklet: string }>(`/leagues/${league.id}/capture-token`, { method: 'POST' });
+      setMark(r.bookmarklet);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const copyMark = async () => {
+    if (!mark) return;
+    try {
+      await navigator.clipboard.writeText(mark);
+      toast('Atalho copiado. Agora cole no endereço do favorito.');
+    } catch {
+      toast('Não consegui copiar. Segure no texto, selecione tudo e copie.', true);
+    }
+  };
   const sync = async (force: boolean) => {
     setBusy(true);
     try {
@@ -51,6 +69,21 @@ export function Config() {
             <div><b className="sm">{fmtDate(r.started_at, true)}</b><div className="sm muted">{r.error ?? Object.entries(r.counts ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ')}</div></div>
           </div>
         )) : <Empty title="Nenhuma sincronização ainda" />}
+      </section>
+      <section className="card c12">
+        <h2 className="h2">Atualizar a tabela pelo celular</h2>
+        <ol className="stack sm" style={{ paddingLeft: 20, margin: '0 0 12px' }}>
+          <li>Toque em <b>Gerar atalho</b> e depois em <b>Copiar</b>.</li>
+          <li>No Chrome ou Brave do celular, salve qualquer página nos favoritos. Edite esse favorito: nome <b>SM Insider</b> e, no endereço, apague tudo e cole o que você copiou.</li>
+          <li>Abra o Soccer Manager logado e vá até a <b>tabela da Liga</b>.</li>
+          <li>Na barra de endereço, digite <b>SM Insider</b> e toque no favorito que aparece. Em alguns segundos surge “Tabela atualizada”.</li>
+        </ol>
+        <p className="sm faint">O atalho só lê a tabela, os resultados e os jogadores que a página da liga já carregou. Não faz nenhuma ação no jogo. Gerar um atalho novo invalida o anterior.</p>
+        <div className="row" style={{ margin: '12px 0' }}>
+          <button className="btn pri auto" onClick={genMark}>{mark ? 'Gerar outro atalho' : 'Gerar atalho'}</button>
+          {mark && <button className="btn auto" onClick={copyMark}>Copiar</button>}
+        </div>
+        {mark && <textarea readOnly value={mark} rows={3} style={{ width: '100%', fontSize: 12 }} onFocus={(e) => e.currentTarget.select()} />}
       </section>
     </div>
   );

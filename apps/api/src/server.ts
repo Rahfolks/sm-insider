@@ -5,6 +5,7 @@ import { loadEnv } from './env.js';
 import { createDb, type AppContext } from './context.js';
 import { HttpError } from './auth.js';
 import { registerRoutes } from './routes.js';
+import { registerCapture } from './capture.js';
 import { SimulatedDriver } from './whatsapp/simulated.js';
 import { BaileysDriver } from './whatsapp/baileys.js';
 import { attachResenhaCapture } from './resenha.js';
@@ -26,6 +27,7 @@ export async function buildApp(ctx: AppContext) {
   });
 
   registerRoutes(app, ctx);
+  registerCapture(app, ctx);
   return app;
 }
 
