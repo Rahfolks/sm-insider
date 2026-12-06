@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, configured, supabase, useAsync, useHash, useSession } from './lib';
-import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, useToast, type Me, type Role, type ViewData } from './ui';
+import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, setCrests, useToast, type Me, type Role, type ViewData } from './ui';
 import { Dashboard } from './pages/Dashboard';
 import { Competicoes } from './pages/Competicoes';
 import { Insider } from './pages/Insider';
@@ -136,6 +136,7 @@ function Shell({ me }: { me: Me }) {
   const view = useAsync(() => (league ? api<ViewData>(`/leagues/${league.id}/view`) : Promise.resolve(null)), [leagueId]);
   const [route] = useHash();
   const [more, setMore] = useState(false);
+  setCrests(view.data?.crests);
 
   if (!league)
     return (

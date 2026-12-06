@@ -56,7 +56,7 @@ export async function main() {
   const env = loadEnv();
   const log = pino({ level: env.NODE_ENV === 'production' ? 'info' : 'debug' });
   const db = createDb(env);
-  const wa = env.WHATSAPP_DRIVER === 'baileys' ? new BaileysDriver(db, env.WHATSAPP_SESSION, env.APP_ENCRYPTION_KEY, log) : new SimulatedDriver();
+  const wa = env.WHATSAPP_DRIVER === 'baileys' ? new BaileysDriver(db, env.WHATSAPP_SESSION, env.APP_ENCRYPTION_KEY, log, env.SESSION_ENCRYPTION_KEY) : new SimulatedDriver();
   const ctx: AppContext = { env, db, wa, log };
 
   attachResenhaCapture(ctx);
@@ -65,7 +65,9 @@ export async function main() {
 
   // Reconecta a sessão salva automaticamente (se já houve QR lido antes)
   if (wa.kind === 'baileys') {
-    const { count } = await db.from('wa_auth').select('key', { count: 'exact', head: true }).eq('session', env.WHATSAPP_SESSION);
+    const { count } = env.SESSION_ENCRYPTION_KEY
+      ? await db.from('whatsapp_sessions').select('id', { count: 'exact', head: true }).eq('id', env.WHATSAPP_SESSION)
+      : await db.from('wa_auth').select('key', { count: 'exact', head: true }).eq('session', env.WHATSAPP_SESSION);
     if (count) wa.start().catch((e: Error) => log.error({ err: e.message }, 'WhatsApp não iniciou'));
   }
   if (env.JOBS_ENABLED) startJobs(ctx);

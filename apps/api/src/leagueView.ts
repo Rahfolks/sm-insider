@@ -5,7 +5,7 @@ import type { LeagueRow } from './sync.js';
 type Std = { competition_id: string; round_number: number; club_id: string; position: number; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; points: number; form: string | null };
 
 /** Monta a visão da liga a partir das tabelas normalizadas (fonte da verdade para geradores e telas). */
-export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promise<LeagueView & { league: LeagueRow; lastSync: string | null }> {
+export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promise<LeagueView & { league: LeagueRow; lastSync: string | null; crests: Record<string, string> }> {
   const L = league.id;
   const [comps, clubs, std, matches, players, coaches, tenures, events, lastRun] = await Promise.all([
     ctx.db.from('competitions').select('id,name').eq('league_id', L).eq('season', league.season).eq('type', 'league'),
@@ -19,7 +19,7 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     ctx.db.from('sync_runs').select('finished_at').eq('league_id', L).eq('status', 'success').order('finished_at', { ascending: false }).limit(1),
   ]);
   const C = must(comps, 'competições') as Array<{ id: string; name: string }>;
-  const CL = must(clubs, 'clubes') as Array<{ id: string; sm_club_id: number; name: string; division: string }>;
+  const CL = must(clubs, 'clubes') as Array<{ id: string; sm_club_id: number; name: string; division: string; crest_url: string | null }>;
   const S = must(std, 'classificação') as Std[];
   const M = must(matches, 'jogos') as Array<Record<string, unknown>>;
   const P = must(players, 'jogadores') as Array<{ sm_player_id: number; name: string; club_id: string | null; games: number; goals: number; rating: number | null }>;
@@ -86,6 +86,8 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     gameWorldId: String(league.game_world_id),
     divisions,
     coaches: coachList,
+    // nome do clube → URL do escudo (servido pelo PWA em /crests/<id>.png)
+    crests: Object.fromEntries(CL.filter((c) => c.crest_url).map((c) => [c.name, c.crest_url as string])),
     lastSync: ((lastRun.data ?? [])[0] as { finished_at?: string } | undefined)?.finished_at ?? null,
   };
 }

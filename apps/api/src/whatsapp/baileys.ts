@@ -1,8 +1,8 @@
-import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, type WASocket } from 'baileys';
+import makeWASocket, { Browsers, DisconnectReason, type WASocket } from '@whiskeysockets/baileys';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import QRCode from 'qrcode';
-import { useSupabaseAuthState } from './authState.js';
+import { useLegacyAuthState, useSupabaseAuthState } from './authState.js';
 import type { IncomingMessage, WaGroupInfo, WhatsAppDriver, WaStatus } from './types.js';
 
 const MAX_RETRIES = 6;
@@ -27,6 +27,8 @@ export class BaileysDriver implements WhatsAppDriver {
     private session: string,
     private keyB64: string,
     private log: Logger,
+    /** SESSION_ENCRYPTION_KEY do serviço anterior: quando presente, usa a sessão já conectada (whatsapp_sessions). */
+    private legacySecret?: string,
   ) {}
 
   status() {
@@ -41,15 +43,18 @@ export class BaileysDriver implements WhatsAppDriver {
     if (this.sock) return;
     this.stopping = false;
     this.set({ state: this.retries ? 'reconnecting' : 'starting', qr: undefined, lastError: undefined });
-    const { state, saveCreds, clear } = await useSupabaseAuthState(this.db, this.session, this.keyB64);
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    const { state, saveCreds, clear } = this.legacySecret
+      ? await useLegacyAuthState(this.db, this.session, this.legacySecret)
+      : await useSupabaseAuthState(this.db, this.session, this.keyB64);
 
+    // mesma identificação de navegador do serviço anterior, para o WhatsApp reconhecer o mesmo dispositivo
     const sock = makeWASocket({
       auth: state,
-      version,
-      printQRInTerminal: false,
+      browser: Browsers.ubuntu('Chrome'),
       markOnlineOnConnect: false,
       syncFullHistory: false,
+      connectTimeoutMs: 60_000,
+      keepAliveIntervalMs: 30_000,
       logger: this.log.child({ mod: 'baileys' }, { level: 'warn' }) as never,
     });
     this.sock = sock;
@@ -95,7 +100,8 @@ export class BaileysDriver implements WhatsAppDriver {
         if (!text.trim()) continue;
         const incoming: IncomingMessage = {
           groupJid: jid,
-          senderJid: msg.key.participant ?? '',
+          // grupos em modo LID: participantAlt traz o número real (s.whatsapp.net)
+          senderJid: (msg.key as { participantAlt?: string }).participantAlt ?? msg.key.participant ?? '',
           text: text.trim(),
           quotedId: m?.extendedTextMessage?.contextInfo?.stanzaId ?? null,
           messageId: msg.key.id ?? '',

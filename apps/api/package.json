@@ -15,7 +15,7 @@
     "@fastify/cors": "^10.0.1",
     "@sm/core": "0.1.0",
     "@supabase/supabase-js": "^2.46.1",
-    "baileys": "^6.7.9",
+    "@whiskeysockets/baileys": "7.0.2",
     "fastify": "^5.1.0",
     "pino": "^9.5.0",
     "qrcode": "^1.5.4",

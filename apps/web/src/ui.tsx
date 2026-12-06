@@ -45,7 +45,16 @@ const initials = (name: string) =>
     .slice(0, 3)
     .toUpperCase() || name.slice(0, 3).toUpperCase();
 
+/** nome do clube → URL do escudo, preenchido quando a visão da liga carrega */
+let CRESTS: Record<string, string> = {};
+export const setCrests = (m: Record<string, string> | undefined) => {
+  CRESTS = m ?? {};
+};
+
 export function Crest({ name, size = 24 }: { name: string; size?: number }) {
+  const url = CRESTS[name];
+  if (url)
+    return <img src={url} alt="" width={size} height={Math.round(size * 1.1)} loading="lazy" decoding="async" style={{ flex: 'none', objectFit: 'contain' }} />;
   return (
     <svg width={size} height={size * 1.1} viewBox="0 0 40 44" aria-hidden="true" style={{ flex: 'none' }}>
       <path d="M20 1 3 6v13c0 11 7 19 17 24 10-5 17-13 17-24V6z" fill={`hsl(${hue(name)} 55% 38%)`} stroke="#EDF0F3" strokeWidth="1.4" />
@@ -243,7 +252,7 @@ export interface Me {
   memberships: Array<{ league_id: string; role: Role }>;
   leagues: LeagueInfo[];
 }
-export type ViewData = LeagueView & { lastSync: string | null };
+export type ViewData = LeagueView & { lastSync: string | null; crests?: Record<string, string> };
 export interface Ctx {
   me: Me;
   league: LeagueInfo;

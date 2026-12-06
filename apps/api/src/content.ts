@@ -1,6 +1,6 @@
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
-import { renderArt } from './art.js';
+import { crestDataUri, renderArt } from './art.js';
 import { activity, must, type AppContext } from './context.js';
 import type { LeagueRow } from './sync.js';
 
@@ -61,17 +61,20 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
   };
   const prog = programByKey(c.programs.key);
   let clubs: string[] | undefined;
+  let clubIds: string[] = [];
   let score: string | undefined;
   if (c.scope.matchId) {
     for (const d of view.divisions) {
       const m = d.matches.find((x) => x.smId === c.scope.matchId);
       if (m) {
         clubs = [m.home, m.away];
+        clubIds = [m.homeId, m.awayId];
         if (m.played) score = `${m.homeGoals}–${m.awayGoals}`;
       }
     }
   }
-  const png = await renderArt({ program: c.programs.name, title: c.title, league: `${league.name} · Temporada ${league.season}`, subtitle: c.scope.division, clubs, score });
+  const crestImages = await Promise.all(clubIds.map((id) => crestDataUri(id)));
+  const png = await renderArt({ program: c.programs.name, title: c.title, league: `${league.name} · Temporada ${league.season}`, subtitle: c.scope.division, clubs, score, crestImages });
   const template = must(await ctx.db.from('art_templates').select('id').eq('key', prog?.art ?? 'noticia').single(), 'template') as { id: string };
   const path = `${league.id}/${contentId}-${Date.now()}.png`;
   const up = await ctx.db.storage.from('artworks').upload(path, png, { contentType: 'image/png', upsert: true });

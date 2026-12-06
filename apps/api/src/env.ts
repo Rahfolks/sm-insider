@@ -21,6 +21,8 @@ const EnvSchema = z.object({
   /** simulated = nada sai do servidor; baileys = conecta um número real. */
   WHATSAPP_DRIVER: z.enum(['simulated', 'baileys']).default('simulated'),
   WHATSAPP_SESSION: z.string().default('sm-insider'),
+  /** Chave do serviço anterior. Com ela, a API assume a sessão já conectada (sem novo QR). */
+  SESSION_ENCRYPTION_KEY: z.string().optional(),
   /** Trava da homologação. Enquanto false, nenhum envio real vai para grupo oficial. */
   ALLOW_OFFICIAL_SEND: bool,
 
