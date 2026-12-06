@@ -1,0 +1,62 @@
+# Render Blueprint — SM Insider (plano gratuito)
+# Dashboard do Render → New → Blueprint → aponte para o repositório.
+services:
+  # API + jobs + WhatsApp (um único serviço: o plano gratuito dá ~750 h/mês, o suficiente para 1 serviço sempre ligado)
+  - type: web
+    name: sm-insider-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci && npm run build:api
+    startCommand: npm start -w @sm/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        value: https://jpggfcwgqsdkyxwplznc.supabase.co
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false # cole no painel do Render; nunca no repositório
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true # 256 bits em base64, gerado pelo Render
+      - key: WEB_ORIGIN
+        value: https://sm-insider-web.onrender.com
+      - key: WHATSAPP_DRIVER
+        value: simulated # troque para baileys quando for conectar o número do Insider
+      - key: WHATSAPP_SESSION
+        value: sm-insider
+      - key: ALLOW_OFFICIAL_SEND
+        value: "false" # trava da homologação: grupos oficiais não recebem envio real
+      - key: AI_BASE_URL
+        sync: false # opcional: endpoint compatível com OpenAI (/chat/completions)
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false
+
+  # PWA (site estático: gratuito, não consome horas de instância)
+  - type: web
+    name: sm-insider-web
+    runtime: static
+    buildCommand: npm ci && npm run build:web
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /manifest.webmanifest
+        name: Cache-Control
+        value: no-cache
+    envVars:
+      - key: VITE_SUPABASE_URL
+        value: https://jpggfcwgqsdkyxwplznc.supabase.co
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_K21dyh817Ua2ogIMgxG82Q_WRfvzsau
+      - key: VITE_API_URL
+        value: https://sm-insider-api.onrender.com

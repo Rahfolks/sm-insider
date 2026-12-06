@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0C0F12"/>
+  <g transform="translate(24,24) scale(0.90625)">
+    <path d="M256 40 76 108v118c0 116 76 198 180 244 104-46 180-128 180-244V108z" fill="#FF4D2E"/>
+    <text x="256" y="318" text-anchor="middle" font-family="Arial Narrow, Arial, sans-serif" font-weight="800" font-size="170" fill="#fff">SM</text>
+  </g>
+</svg>

@@ -1,0 +1,80 @@
+import Fastify, { type FastifyBaseLogger } from 'fastify';
+import cors from '@fastify/cors';
+import pino from 'pino';
+import { loadEnv } from './env.js';
+import { createDb, type AppContext } from './context.js';
+import { HttpError } from './auth.js';
+import { registerRoutes } from './routes.js';
+import { SimulatedDriver } from './whatsapp/simulated.js';
+import { BaileysDriver } from './whatsapp/baileys.js';
+import { attachResenhaCapture } from './resenha.js';
+import { syncAll } from './sync.js';
+import { runPublisher } from './publisher.js';
+import { runAutopilot } from './autopilot.js';
+
+export async function buildApp(ctx: AppContext) {
+  const app = Fastify({ loggerInstance: ctx.log as unknown as FastifyBaseLogger, trustProxy: true, bodyLimit: 256 * 1024 });
+  const origins = ctx.env.WEB_ORIGIN.split(',').map((s) => s.trim());
+  await app.register(cors, { origin: origins, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] });
+
+  app.setErrorHandler((error, req, reply) => {
+    const err = error as Error & { statusCode?: number };
+    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.message, code: err.code });
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) req.log.error({ err }, 'erro não tratado');
+    return reply.status(status).send({ error: status >= 500 ? 'Erro interno. Tente novamente.' : err.message });
+  });
+
+  registerRoutes(app, ctx);
+  return app;
+}
+
+/** Laço simples de jobs: sem cron pago. Cada job tem trava para não sobrepor execuções. */
+export function startJobs(ctx: AppContext) {
+  const every = (name: string, ms: number, fn: () => Promise<unknown>) => {
+    let running = false;
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      try {
+        await fn();
+      } catch (e) {
+        ctx.log.error({ job: name, err: (e as Error).message }, 'job falhou');
+      } finally {
+        running = false;
+      }
+    };
+    setTimeout(tick, 5_000);
+    return setInterval(tick, ms);
+  };
+  every('sync', ctx.env.SYNC_INTERVAL_SEC * 1000, () => syncAll(ctx));
+  every('publisher', 60_000, () => runPublisher(ctx));
+  every('autopilot', 5 * 60_000, () => runAutopilot(ctx));
+}
+
+export async function main() {
+  const env = loadEnv();
+  const log = pino({ level: env.NODE_ENV === 'production' ? 'info' : 'debug' });
+  const db = createDb(env);
+  const wa = env.WHATSAPP_DRIVER === 'baileys' ? new BaileysDriver(db, env.WHATSAPP_SESSION, env.APP_ENCRYPTION_KEY, log) : new SimulatedDriver();
+  const ctx: AppContext = { env, db, wa, log };
+
+  attachResenhaCapture(ctx);
+  const app = await buildApp(ctx);
+  await app.listen({ port: env.PORT, host: '0.0.0.0' });
+
+  // Reconecta a sessão salva automaticamente (se já houve QR lido antes)
+  if (wa.kind === 'baileys') {
+    const { count } = await db.from('wa_auth').select('key', { count: 'exact', head: true }).eq('session', env.WHATSAPP_SESSION);
+    if (count) wa.start().catch((e: Error) => log.error({ err: e.message }, 'WhatsApp não iniciou'));
+  }
+  if (env.JOBS_ENABLED) startJobs(ctx);
+
+  const shutdown = async () => {
+    await wa.stop().catch(() => undefined);
+    await app.close();
+    process.exit(0);
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}

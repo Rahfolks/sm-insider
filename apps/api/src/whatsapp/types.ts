@@ -1,0 +1,44 @@
+export type WaState = 'disabled' | 'starting' | 'qr' | 'connected' | 'reconnecting' | 'logged_out' | 'error';
+
+export interface WaStatus {
+  driver: 'simulated' | 'baileys';
+  state: WaState;
+  /** QR code em data URL (PNG), quando state = 'qr'. */
+  qr?: string;
+  /** Número conectado. */
+  me?: string;
+  lastError?: string;
+  since: string;
+}
+
+export interface WaGroupInfo {
+  jid: string;
+  name: string;
+  size: number;
+}
+
+export interface IncomingMessage {
+  groupJid: string;
+  senderJid: string;
+  text: string;
+  /** id da mensagem citada (resposta), quando houver. */
+  quotedId: string | null;
+  messageId: string;
+  at: Date;
+}
+
+/**
+ * Contrato do serviço de WhatsApp. O serviço anterior (sm-insider-whatsapp) pode
+ * implementar esta mesma interface via HTTP no lugar do driver Baileys embutido.
+ */
+export interface WhatsAppDriver {
+  readonly kind: 'simulated' | 'baileys';
+  status(): WaStatus;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  listGroups(): Promise<WaGroupInfo[]>;
+  sendText(jid: string, text: string, mentions?: string[]): Promise<{ messageId: string }>;
+  sendImage(jid: string, image: Buffer, caption: string, mentions?: string[]): Promise<{ messageId: string }>;
+  sendPoll(jid: string, question: string, options: string[]): Promise<{ messageId: string }>;
+  onMessage(handler: (m: IncomingMessage) => void | Promise<void>): void;
+}

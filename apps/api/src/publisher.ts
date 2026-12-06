@@ -1,0 +1,97 @@
+import { canPublish, zonedParts } from '@sm/core';
+import { activity, must, type AppContext } from './context.js';
+
+const DEFAULT_MAX_PER_DAY = 6;
+
+type PubRow = {
+  id: string;
+  league_id: string;
+  content_id: string;
+  group_id: string;
+  mode: 'simulation' | 'live';
+  status: string;
+  created_by: string | null;
+  content_items: { id: string; title: string; body: string; status: 'draft' | 'approved' | 'scheduled' | 'published' | 'in_review' | 'rejected'; data_snapshot: Record<string, unknown> };
+  wa_groups: { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; jid: string | null; league_id: string };
+  leagues: { timezone: string };
+};
+
+async function sentTodayCount(ctx: AppContext, groupId: string, tz: string): Promise<number> {
+  const today = zonedParts(new Date(), tz).date;
+  const since = new Date(Date.now() - 36 * 3600_000).toISOString();
+  const rows = must(await ctx.db.from('publications').select('sent_at').eq('group_id', groupId).eq('status', 'sent').eq('mode', 'live').gte('sent_at', since), 'envios do dia') as Array<{ sent_at: string }>;
+  return rows.filter((r) => zonedParts(new Date(r.sent_at), tz).date === today).length;
+}
+
+async function killSwitch(ctx: AppContext, leagueId: string): Promise<boolean> {
+  const { data } = await ctx.db.from('autopilot_state').select('kill_switch_at').eq('league_id', leagueId).maybeSingle();
+  return Boolean(data?.kill_switch_at);
+}
+
+async function artworkBuffer(ctx: AppContext, contentId: string): Promise<Buffer | null> {
+  const { data } = await ctx.db.from('artworks').select('storage_path').eq('content_id', contentId).eq('status', 'ready').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (!data?.storage_path) return null;
+  const file = await ctx.db.storage.from('artworks').download(data.storage_path as string);
+  if (file.error || !file.data) return null;
+  return Buffer.from(await file.data.arrayBuffer());
+}
+
+/** Processa uma publicação. "Reserva" a linha antes (status sending) para nunca enviar duas vezes. */
+export async function processPublication(ctx: AppContext, pubId: string): Promise<{ ok: boolean; status: string; reason?: string }> {
+  const claim = await ctx.db.from('publications').update({ status: 'sending' }).eq('id', pubId).in('status', ['pending', 'scheduled']).select('id');
+  if (claim.error) throw new Error(claim.error.message);
+  if (!claim.data?.length) return { ok: false, status: 'skipped', reason: 'Já processada por outro ciclo.' };
+
+  const pub = must(
+    await ctx.db.from('publications').select('*, content_items(id,title,body,status,data_snapshot), wa_groups(id,name,kind,allowed,jid,league_id), leagues(timezone)').eq('id', pubId).single(),
+    'publicação',
+  ) as unknown as PubRow;
+
+  const fail = async (status: 'blocked' | 'failed', reason: string) => {
+    await ctx.db.from('publications').update({ status, error: reason }).eq('id', pubId);
+    await activity(ctx, { leagueId: pub.league_id, action: `publication.${status}`, entity: 'publications', entityId: pubId, metadata: { reason } });
+    return { ok: false, status, reason };
+  };
+
+  const guard = canPublish({
+    group: { leagueId: pub.wa_groups.league_id, kind: pub.wa_groups.kind, allowed: pub.wa_groups.allowed, jid: pub.wa_groups.jid, name: pub.wa_groups.name },
+    content: { leagueId: pub.league_id, status: pub.content_items.status },
+    mode: pub.mode,
+    allowOfficialSend: ctx.env.ALLOW_OFFICIAL_SEND,
+    sentToday: pub.mode === 'live' ? await sentTodayCount(ctx, pub.group_id, pub.leagues.timezone) : 0,
+    maxPerDay: DEFAULT_MAX_PER_DAY,
+    killSwitch: await killSwitch(ctx, pub.league_id),
+  });
+  if (!guard.ok) return fail('blocked', guard.reason);
+
+  const text = `*${pub.content_items.title}*\n\n${pub.content_items.body}`;
+  try {
+    let messageId: string;
+    if (pub.mode === 'simulation') {
+      messageId = `sim-${pubId}`;
+    } else {
+      if (ctx.wa.status().state !== 'connected') return fail('failed', 'WhatsApp desconectado no momento do envio.');
+      const img = await artworkBuffer(ctx, pub.content_id);
+      messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text)).messageId;
+      const poll = pub.content_items.data_snapshot?.poll as { question?: string; options?: string[] } | undefined;
+      if (poll?.question && poll.options && poll.options.length >= 2) await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);
+    }
+    await ctx.db.from('publications').update({ status: 'sent', sent_at: new Date().toISOString(), wa_message_id: messageId, error: null }).eq('id', pubId);
+    await ctx.db.from('content_items').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', pub.content_id);
+    await activity(ctx, { leagueId: pub.league_id, actorId: pub.created_by, action: pub.mode === 'live' ? 'publication.sent' : 'publication.simulated', entity: 'publications', entityId: pubId, metadata: { group: pub.wa_groups.name } });
+    return { ok: true, status: 'sent' };
+  } catch (e) {
+    return fail('failed', (e as Error).message);
+  }
+}
+
+/** Ciclo da fila: publica o que venceu. */
+export async function runPublisher(ctx: AppContext): Promise<number> {
+  const now = new Date().toISOString();
+  const due = must(
+    await ctx.db.from('publications').select('id').in('status', ['pending', 'scheduled']).or(`scheduled_at.is.null,scheduled_at.lte.${now}`).order('created_at').limit(20),
+    'fila',
+  ) as Array<{ id: string }>;
+  for (const p of due) await processPublication(ctx, p.id);
+  return due.length;
+}

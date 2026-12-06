@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { payload } from './fixture.test-data.js';
+import { parseSnapshot, extractContacts, SnapshotError } from './snapshot.js';
+import { powerRankingWithDelta, biggestUpset, nextRound, lastPlayedRound, bestRated, positionDelta } from './stats.js';
+import { generate } from './generators.js';
+import { canPublish, dedupeKey } from './guards.js';
+import { dueRules, autopilotAction } from './autopilot.js';
+
+const league = parseSnapshot(payload, 468069);
+const d1 = league.divisions[0]!;
+
+describe('snapshot', () => {
+  it('lê divisões, tabela, jogos e jogadores no formato da extensão', () => {
+    expect(league.divisions.map((d) => d.name)).toEqual(['Divisão 1']);
+    expect(d1.standings[0]).toMatchObject({ name: 'Arsenal', points: 21, played: 8 });
+    expect(d1.matches).toHaveLength(5);
+    expect(d1.players[0]?.smClubId).toBe('92072016');
+  });
+  it('converte forma 3/1/0 em V/E/D, do mais antigo ao mais recente', () => {
+    expect(d1.standings[0]!.form).toEqual(['V', 'D', 'V', 'V', 'V', 'V']);
+  });
+  it('não expõe telefones na visão da liga', () => {
+    expect(JSON.stringify(league)).not.toContain('90000');
+    expect(league.coaches.find((c) => c.name === 'Rafa')?.smClubId).toBe('92072016');
+    expect(extractContacts(payload)).toHaveLength(2);
+  });
+  it('falha com mensagem clara quando o game world não existe', () => {
+    expect(() => parseSnapshot(payload, 1)).toThrow(SnapshotError);
+  });
+  it('converte minuto de gol em número', () => {
+    expect(d1.matches[0]!.goals[0]!.minute).toBe(43);
+  });
+});
+
+describe('estatísticas', () => {
+  it('identifica a última e a próxima rodada', () => {
+    expect(lastPlayedRound(d1)).toBe(8);
+    expect(nextRound(d1)).toBe(9);
+  });
+  it('calcula Power Ranking com variação em relação à tabela anterior', () => {
+    const pr = powerRankingWithDelta(d1);
+    expect(pr[0]!.row.name).toBe('Arsenal');
+    expect(pr.every((e) => e.delta !== null)).toBe(true);
+  });
+  it('acha a zebra: Chelsea (4º) venceu o Arsenal (1º)', () => {
+    const up = biggestUpset(d1, 8);
+    expect(up?.match.smId).toBe('379319070');
+    expect(up?.gap).toBe(3);
+  });
+  it('ignora jogador com poucos jogos na melhor média', () => {
+    expect(bestRated(d1.players)?.name).toBe('Lautaro MARTÍNEZ');
+  });
+  it('variação de posição usa o snapshot anterior', () => {
+    expect(positionDelta(d1, '92072036')).toBe(0);
+  });
+});
+
+describe('geradores', () => {
+  it('Cara a Cara faz perguntas para os dois treinadores, com nome quando vinculado', () => {
+    const r = generate(league, 'cara_a_cara', { matchId: '379319077' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(Object.keys(r.questions ?? {})).toEqual(['Rafa', 'Treinador do Internazionale']);
+    expect(r.missing.map((m) => m.key)).toContain('coach');
+    expect(r.body).not.toMatch(/NaN|undefined/);
+  });
+  it('todos os programas com dados geram texto sem NaN/undefined', () => {
+    for (const k of ['previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
+      const r = generate(league, k, { division: 'Divisão 1' });
+      expect(r.ok, k).toBe(true);
+      if (r.ok) expect(r.title + r.body, k).not.toMatch(/NaN|undefined|null/);
+    }
+    const m = generate(league, 'microfone_aberto', { division: '*' });
+    expect(m.ok).toBe(true);
+  });
+  it('recusa programas sem dados em vez de inventar', () => {
+    for (const k of ['selecao_da_rodada', 'mercado_da_bola', 'giro_europeu', 'central_das_copas', 'tomou_uma_facada']) {
+      const r = generate(league, k, { division: 'Divisão 1' });
+      expect(r.ok, k).toBe(false);
+      expect(r.missing.length, k).toBeGreaterThan(0);
+    }
+  });
+  it('Resenha exige ao menos 2 falas', () => {
+    expect(generate(league, 'resenha_da_rodada', { quotes: [{ coach: 'A', club: 'X', text: 'oi' }] }).ok).toBe(false);
+    expect(generate(league, 'resenha_da_rodada', { quotes: [{ coach: 'A', club: 'X', text: 'oi' }, { coach: 'B', club: 'Y', text: 'olá' }] }).ok).toBe(true);
+  });
+  it('divisão inexistente vira erro explícito', () => {
+    const r = generate(league, 'power_ranking', { division: 'Divisão 9' });
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('travas de envio', () => {
+  const base = {
+    group: { leagueId: 'L', kind: 'test' as const, allowed: true, jid: '123@g.us', name: 'La Liga' },
+    content: { leagueId: 'L', status: 'approved' as const },
+    mode: 'live' as const,
+    allowOfficialSend: false,
+    sentToday: 0,
+    maxPerDay: 6,
+    killSwitch: false,
+  };
+  it('libera grupo de teste com conteúdo aprovado', () => expect(canPublish(base).ok).toBe(true));
+  it('bloqueia rascunho', () => expect(canPublish({ ...base, content: { leagueId: 'L', status: 'draft' } })).toMatchObject({ code: 'not_approved' }));
+  it('bloqueia oficial durante homologação', () => expect(canPublish({ ...base, group: { ...base.group, kind: 'official' } })).toMatchObject({ code: 'official_locked' }));
+  it('permite simulação no oficial (não envia nada)', () => expect(canPublish({ ...base, mode: 'simulation', group: { ...base.group, kind: 'official' } }).ok).toBe(true));
+  it('bloqueia envio real sem o número no grupo', () => expect(canPublish({ ...base, group: { ...base.group, jid: null } })).toMatchObject({ code: 'no_jid' }));
+  it('respeita limite diário e kill switch', () => {
+    expect(canPublish({ ...base, sentToday: 6 })).toMatchObject({ code: 'rate_limit' });
+    expect(canPublish({ ...base, killSwitch: true })).toMatchObject({ code: 'kill_switch' });
+  });
+  it('dedupe por conteúdo, grupo e versão', () => expect(dedupeKey('c', 'g', 2)).toBe('c:g:v2'));
+});
+
+describe('autopilot', () => {
+  it('desativado nunca publica', () => {
+    expect(autopilotAction('off')).toBe('skip');
+    expect(autopilotAction('awaiting_approval')).toBe('draft');
+  });
+  it('acha regras vencidas no fuso de São Paulo', () => {
+    // 2026-12-07 é segunda-feira; 13:05 UTC = 10:05 em São Paulo
+    const now = new Date('2026-12-07T13:05:00Z');
+    const rules = [{ weekday: 1, run_at: '10:00' }, { weekday: 1, run_at: '11:00' }, { weekday: 2, run_at: '10:00' }];
+    expect(dueRules(rules, now, 'America/Sao_Paulo')).toHaveLength(1);
+  });
+});

@@ -1,0 +1,91 @@
+import type { DivisionView, FormResult, LeagueView, Match, StandingRow } from '@sm/core';
+import { must, type AppContext } from './context.js';
+import type { LeagueRow } from './sync.js';
+
+type Std = { competition_id: string; round_number: number; club_id: string; position: number; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; points: number; form: string | null };
+
+/** Monta a visão da liga a partir das tabelas normalizadas (fonte da verdade para geradores e telas). */
+export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promise<LeagueView & { league: LeagueRow; lastSync: string | null }> {
+  const L = league.id;
+  const [comps, clubs, std, matches, players, coaches, tenures, events, lastRun] = await Promise.all([
+    ctx.db.from('competitions').select('id,name').eq('league_id', L).eq('season', league.season).eq('type', 'league'),
+    ctx.db.from('clubs').select('id,sm_club_id,name,division,crest_url').eq('league_id', L),
+    ctx.db.from('standings').select('competition_id,round_number,club_id,position,played,won,drawn,lost,gf,ga,points,form').eq('league_id', L).limit(5000),
+    ctx.db.from('matches').select('id,sm_match_id,round_id,round_number,match_date,home_club_id,away_club_id,home_goals,away_goals,status,rounds!inner(competition_id)').eq('league_id', L).limit(5000),
+    ctx.db.from('players').select('sm_player_id,name,club_id,games,goals,rating').eq('league_id', L),
+    ctx.db.from('coaches').select('id,name').eq('league_id', L),
+    ctx.db.from('club_tenures').select('coach_id,club_id').eq('league_id', L).eq('season', league.season),
+    ctx.db.from('match_events').select('match_id,player_name,club_id,minute').eq('league_id', L).eq('type', 'goal').limit(5000),
+    ctx.db.from('sync_runs').select('finished_at').eq('league_id', L).eq('status', 'success').order('finished_at', { ascending: false }).limit(1),
+  ]);
+  const C = must(comps, 'competições') as Array<{ id: string; name: string }>;
+  const CL = must(clubs, 'clubes') as Array<{ id: string; sm_club_id: number; name: string; division: string }>;
+  const S = must(std, 'classificação') as Std[];
+  const M = must(matches, 'jogos') as Array<Record<string, unknown>>;
+  const P = must(players, 'jogadores') as Array<{ sm_player_id: number; name: string; club_id: string | null; games: number; goals: number; rating: number | null }>;
+  const CO = must(coaches, 'treinadores') as Array<{ id: string; name: string }>;
+  const T = must(tenures, 'vínculos') as Array<{ coach_id: string; club_id: string }>;
+  const E = must(events, 'gols') as Array<{ match_id: string; player_name: string | null; club_id: string | null; minute: number | null }>;
+
+  const club = new Map(CL.map((c) => [c.id, c]));
+  const sm = (uuid: string) => String(club.get(uuid)?.sm_club_id ?? '');
+  const toRow = (s: Std): StandingRow => ({
+    smClubId: sm(s.club_id),
+    name: club.get(s.club_id)?.name ?? '?',
+    position: s.position,
+    played: s.played,
+    won: s.won,
+    drawn: s.drawn,
+    lost: s.lost,
+    gf: s.gf,
+    ga: s.ga,
+    points: s.points,
+    form: (s.form ?? '').split('').filter((x): x is FormResult => x === 'V' || x === 'E' || x === 'D'),
+  });
+
+  const divisions: DivisionView[] = C.map((comp) => {
+    const rows = S.filter((s) => s.competition_id === comp.id);
+    const roundsAvail = [...new Set(rows.map((r) => r.round_number))].sort((a, b) => a - b);
+    const latest = roundsAvail.at(-1);
+    const standings = rows.filter((r) => r.round_number === latest).map(toRow).sort((a, b) => a.position - b.position);
+    const history = roundsAvail.slice(0, -1).map((round) => ({ round, capturedAt: null, standings: rows.filter((r) => r.round_number === round).map(toRow).sort((a, b) => a.position - b.position) }));
+    const divClubs = new Set(CL.filter((c) => c.division === comp.name).map((c) => c.id));
+    const ms: Match[] = M.filter((m) => (m.rounds as { competition_id: string }).competition_id === comp.id)
+      .map((m) => ({
+        smId: String(m.sm_match_id),
+        division: comp.name,
+        round: Number(m.round_number ?? 0),
+        date: (m.match_date as string | null) ?? null,
+        homeId: sm(m.home_club_id as string),
+        awayId: sm(m.away_club_id as string),
+        home: club.get(m.home_club_id as string)?.name ?? '?',
+        away: club.get(m.away_club_id as string)?.name ?? '?',
+        homeGoals: (m.home_goals as number | null) ?? null,
+        awayGoals: (m.away_goals as number | null) ?? null,
+        played: m.status === 'finished',
+        goals: E.filter((e) => e.match_id === m.id).map((e) => ({ smClubId: e.club_id ? sm(e.club_id) : '', player: e.player_name ?? '', minute: e.minute })),
+      }))
+      .sort((a, b) => a.round - b.round);
+    const ps = P.filter((p) => p.club_id && divClubs.has(p.club_id)).map((p) => ({
+      smId: String(p.sm_player_id),
+      name: p.name,
+      clubName: club.get(p.club_id!)?.name ?? '',
+      smClubId: sm(p.club_id!),
+      games: p.games ?? 0,
+      goals: p.goals ?? 0,
+      rating: p.rating === null ? null : Number(p.rating),
+    }));
+    return { name: comp.name, currentRound: latest ?? null, resultDate: null, standings, history, matches: ms, players: ps };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+
+  const coachName = new Map(CO.map((c) => [c.id, c.name]));
+  const coachList = T.map((t) => ({ name: coachName.get(t.coach_id) ?? '?', club: club.get(t.club_id)?.name ?? '', smClubId: sm(t.club_id) }));
+
+  return {
+    league,
+    gameWorldId: String(league.game_world_id),
+    divisions,
+    coaches: coachList,
+    lastSync: ((lastRun.data ?? [])[0] as { finished_at?: string } | undefined)?.finished_at ?? null,
+  };
+}

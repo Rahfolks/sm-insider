@@ -1,0 +1,22 @@
+{
+  "name": "sm-insider",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SM Insider — inteligência esportiva e conteúdo para ligas do Soccer Manager Worlds",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @sm/core && npm run build -w @sm/api && npm run build -w @sm/web",
+    "build:api": "npm run build -w @sm/core && npm run build -w @sm/api",
+    "build:web": "npm run build -w @sm/core && npm run build -w @sm/web",
+    "dev:api": "npm run dev -w @sm/api",
+    "dev:web": "npm run dev -w @sm/web",
+    "test": "npm test -w @sm/core && npm test -w @sm/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

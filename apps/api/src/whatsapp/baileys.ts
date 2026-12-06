@@ -1,0 +1,152 @@
+import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, type WASocket } from 'baileys';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Logger } from 'pino';
+import QRCode from 'qrcode';
+import { useSupabaseAuthState } from './authState.js';
+import type { IncomingMessage, WaGroupInfo, WhatsAppDriver, WaStatus } from './types.js';
+
+const MAX_RETRIES = 6;
+
+/**
+ * Driver Baileys (integração NÃO oficial com o WhatsApp).
+ * - Sessão criptografada no Supabase (wa_auth).
+ * - Reconexão controlada com backoff; desiste após MAX_RETRIES e fica em 'error'.
+ * - Nunca rode este driver com a MESMA conta conectada em outro serviço (ex.: sm-insider-whatsapp):
+ *   as duas sessões se derrubam mutuamente.
+ */
+export class BaileysDriver implements WhatsAppDriver {
+  readonly kind = 'baileys' as const;
+  private sock: WASocket | null = null;
+  private st: WaStatus = { driver: 'baileys', state: 'disabled', since: new Date().toISOString() };
+  private handlers: Array<(m: IncomingMessage) => void | Promise<void>> = [];
+  private retries = 0;
+  private stopping = false;
+
+  constructor(
+    private db: SupabaseClient,
+    private session: string,
+    private keyB64: string,
+    private log: Logger,
+  ) {}
+
+  status() {
+    return this.st;
+  }
+
+  private set(p: Partial<WaStatus>) {
+    this.st = { ...this.st, ...p, since: new Date().toISOString() };
+  }
+
+  async start(): Promise<void> {
+    if (this.sock) return;
+    this.stopping = false;
+    this.set({ state: this.retries ? 'reconnecting' : 'starting', qr: undefined, lastError: undefined });
+    const { state, saveCreds, clear } = await useSupabaseAuthState(this.db, this.session, this.keyB64);
+    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+
+    const sock = makeWASocket({
+      auth: state,
+      version,
+      printQRInTerminal: false,
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+      logger: this.log.child({ mod: 'baileys' }, { level: 'warn' }) as never,
+    });
+    this.sock = sock;
+
+    sock.ev.on('creds.update', () => {
+      saveCreds().catch((e: Error) => this.log.error({ err: e.message }, 'falha ao salvar sessão'));
+    });
+
+    sock.ev.on('connection.update', async (u) => {
+      if (u.qr) {
+        this.set({ state: 'qr', qr: await QRCode.toDataURL(u.qr, { margin: 1, width: 320 }) });
+      }
+      if (u.connection === 'open') {
+        this.retries = 0;
+        this.set({ state: 'connected', qr: undefined, me: sock.user?.id?.split(':')[0] });
+        this.log.info('WhatsApp conectado');
+      }
+      if (u.connection === 'close') {
+        this.sock = null;
+        const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+        if (this.stopping) return this.set({ state: 'disabled' });
+        if (code === DisconnectReason.loggedOut) {
+          await clear().catch(() => undefined);
+          return this.set({ state: 'logged_out', lastError: 'Sessão encerrada no celular. Gere um novo QR code.' });
+        }
+        if (this.retries >= MAX_RETRIES) {
+          return this.set({ state: 'error', lastError: `Sem conexão após ${MAX_RETRIES} tentativas (código ${code ?? '?'}).` });
+        }
+        this.retries++;
+        const wait = Math.min(60_000, 2_000 * 2 ** this.retries);
+        this.set({ state: 'reconnecting', lastError: `Conexão caiu (código ${code ?? '?'}). Nova tentativa em ${wait / 1000}s.` });
+        setTimeout(() => this.start().catch((e: Error) => this.set({ state: 'error', lastError: e.message })), wait);
+      }
+    });
+
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (type !== 'notify') return;
+      for (const msg of messages) {
+        const jid = msg.key.remoteJid ?? '';
+        if (!jid.endsWith('@g.us') || msg.key.fromMe) continue;
+        const m = msg.message;
+        const text = m?.conversation ?? m?.extendedTextMessage?.text ?? m?.imageMessage?.caption ?? '';
+        if (!text.trim()) continue;
+        const incoming: IncomingMessage = {
+          groupJid: jid,
+          senderJid: msg.key.participant ?? '',
+          text: text.trim(),
+          quotedId: m?.extendedTextMessage?.contextInfo?.stanzaId ?? null,
+          messageId: msg.key.id ?? '',
+          at: new Date(Number(msg.messageTimestamp ?? Date.now() / 1000) * 1000),
+        };
+        for (const h of this.handlers) {
+          try {
+            await h(incoming);
+          } catch (e) {
+            this.log.error({ err: (e as Error).message }, 'falha ao processar mensagem recebida');
+          }
+        }
+      }
+    });
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    this.sock?.end(undefined);
+    this.sock = null;
+    this.set({ state: 'disabled', qr: undefined });
+  }
+
+  private ready(): WASocket {
+    if (!this.sock || this.st.state !== 'connected') throw new Error('WhatsApp não está conectado.');
+    return this.sock;
+  }
+
+  async listGroups(): Promise<WaGroupInfo[]> {
+    const all = await this.ready().groupFetchAllParticipating();
+    return Object.values(all)
+      .map((g) => ({ jid: g.id, name: g.subject, size: g.participants?.length ?? 0 }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async sendText(jid: string, text: string, mentions: string[] = []) {
+    const r = await this.ready().sendMessage(jid, { text, mentions });
+    return { messageId: r?.key.id ?? '' };
+  }
+
+  async sendImage(jid: string, image: Buffer, caption: string, mentions: string[] = []) {
+    const r = await this.ready().sendMessage(jid, { image, caption, mentions });
+    return { messageId: r?.key.id ?? '' };
+  }
+
+  async sendPoll(jid: string, question: string, options: string[]) {
+    const r = await this.ready().sendMessage(jid, { poll: { name: question, values: options.slice(0, 12), selectableCount: 1 } });
+    return { messageId: r?.key.id ?? '' };
+  }
+
+  onMessage(handler: (m: IncomingMessage) => void | Promise<void>) {
+    this.handlers.push(handler);
+  }
+}

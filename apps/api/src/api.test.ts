@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
+import pino from 'pino';
+import sharp from 'sharp';
+import { decrypt, encrypt, phoneToJid } from './crypto.js';
+import { introducesNewNumbers } from './ai.js';
+import { artSvg, renderArt } from './art.js';
+import { loadEnv } from './env.js';
+import { buildApp } from './server.js';
+import { createDb } from './context.js';
+import { SimulatedDriver } from './whatsapp/simulated.js';
+
+const key = randomBytes(32).toString('base64');
+const env = loadEnv({ SUPABASE_URL: 'https://exemplo.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'x'.repeat(40), APP_ENCRYPTION_KEY: key, JOBS_ENABLED: 'false' } as NodeJS.ProcessEnv);
+
+describe('criptografia', () => {
+  it('ida e volta, com IV aleatório', () => {
+    const a = encrypt('5511999990000@s.whatsapp.net', key);
+    expect(a).not.toBe(encrypt('5511999990000@s.whatsapp.net', key));
+    expect(decrypt(a, key)).toBe('5511999990000@s.whatsapp.net');
+  });
+  it('falha com chave errada', () => {
+    expect(() => decrypt(encrypt('x', key), randomBytes(32).toString('base64'))).toThrow();
+  });
+  it('normaliza telefone em JID', () => {
+    expect(phoneToJid('+55 (11) 99999-0000')).toBe('5511999990000@s.whatsapp.net');
+    expect(phoneToJid('123')).toBeNull();
+  });
+});
+
+describe('env', () => {
+  it('padrões seguros: simulado e grupos oficiais travados', () => {
+    expect(env.WHATSAPP_DRIVER).toBe('simulated');
+    expect(env.ALLOW_OFFICIAL_SEND).toBe(false);
+  });
+  it('recusa chave de criptografia curta', () => {
+    expect(() => loadEnv({ SUPABASE_URL: 'https://a.co', SUPABASE_SERVICE_ROLE_KEY: 'x'.repeat(40), APP_ENCRYPTION_KEY: 'curta' } as NodeJS.ProcessEnv)).toThrow(/32 bytes/);
+  });
+});
+
+describe('IA', () => {
+  it('descarta reescrita que inventa número', () => {
+    expect(introducesNewNumbers('Arsenal tem 21 pontos.', 'O Arsenal soma 21 pontos e 7 vitórias!')).toEqual(['7']);
+    expect(introducesNewNumbers('Média 8,71.', 'Média de 8.71, absurda.')).toEqual([]);
+  });
+});
+
+describe('arte', () => {
+  it('escapa texto e gera PNG 1080×1080', async () => {
+    expect(artSvg({ program: 'Cara a Cara', title: 'A & B <x>', league: 'Donos da Bola', clubs: ['Arsenal', 'Chelsea'] })).toContain('A &amp; B &lt;x&gt;');
+    const png = await renderArt({ program: 'Power Ranking', title: 'Power Ranking · Divisão 1: Arsenal no topo', league: 'Donos da Bola · Temporada 3', clubs: ['Arsenal'] });
+    const meta = await sharp(png).metadata();
+    expect([meta.width, meta.height, meta.format]).toEqual([1080, 1080, 'png']);
+  });
+});
+
+describe('HTTP', () => {
+  const app = buildApp({ env, db: createDb(env), wa: new SimulatedDriver(), log: pino({ level: 'silent' }) });
+  it('/health responde sem login', async () => {
+    const r = await (await app).inject({ method: 'GET', url: '/health' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ ok: true, whatsapp: { driver: 'simulated' }, officialSend: false });
+  });
+  it('rotas protegidas exigem login', async () => {
+    const r = await (await app).inject({ method: 'GET', url: '/me' });
+    expect(r.statusCode).toBe(401);
+    expect(r.json().error).toMatch(/login/);
+  });
+  it('CORS só para a origem do PWA', async () => {
+    const r = await (await app).inject({ method: 'OPTIONS', url: '/health', headers: { origin: 'https://malicioso.example', 'access-control-request-method': 'GET' } });
+    expect(r.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
