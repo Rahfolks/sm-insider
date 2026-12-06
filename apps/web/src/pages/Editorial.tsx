@@ -167,8 +167,9 @@ export function Editorial() {
           method: 'POST',
           body: { program: program.key, scope: scope(), tone, title, body, data: { ...preview.result.data, poll: preview.result.poll }, missing: preview.result.missing },
         });
-        toast('Rascunho salvo na fila editorial.');
+        toast('Rascunho salvo. Aprove na fila editorial para publicar.');
       }
+      setTimeout(() => document.getElementById('fila-editorial')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
       setPreview(null);
       setEditing(null);
       queue.reload();
@@ -179,12 +180,13 @@ export function Editorial() {
     }
   };
 
-  const act = async (c: ContentRow, action: 'approve' | 'reject' | 'art') => {
+  const act = async (c: ContentRow, action: 'approve' | 'reject' | 'art', thenPublish = false) => {
     setBusy(`${action}:${c.id}`);
     try {
       const r = await api<{ signedUrl?: string | null }>(`/content/${c.id}/${action}`, { method: 'POST' });
       if (action === 'art' && r.signedUrl) setArtUrl((x) => ({ ...x, [c.id]: r.signedUrl! }));
       toast(action === 'approve' ? 'Aprovado.' : action === 'reject' ? 'Rejeitado.' : 'Arte gerada.');
+      if (thenPublish) setPublishing({ ...c, status: 'approved' });
       queue.reload();
     } catch (e) {
       toast((e as Error).message, true);
@@ -287,7 +289,7 @@ export function Editorial() {
         {!program && !editing && <p className="sm faint" style={{ marginTop: 16 }}>Programas sem dados disponíveis avisam o que falta em vez de inventar números.</p>}
       </section>
 
-      <section className="card c5">
+      <section className="card c5" id="fila-editorial">
         <h2 className="h2">Fila editorial</h2>
         {queue.error && <ErrorBox error={queue.error} retry={queue.reload} />}
         {queue.loading && !queue.data ? (
@@ -312,7 +314,8 @@ export function Editorial() {
                   {artUrl[c.id] && <img className="artimg" src={artUrl[c.id]} alt={`Arte: ${c.title}`} style={{ maxWidth: 220 }} />}
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {c.status !== 'published' && <button className="mini" onClick={() => { setEditing(c); setPreview(null); setTitle(c.title); setBody(c.body); }}>Editar</button>}
-                    {c.status === 'draft' && atLeast(role, 'league_admin') && <button className="mini on" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve')}>Aprovar</button>}
+                    {c.status === 'draft' && atLeast(role, 'league_admin') && <button className="mini on" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve', true)}>{busy === `approve:${c.id}` ? 'Aprovando…' : 'Aprovar e publicar'}</button>}
+                    {c.status === 'draft' && !atLeast(role, 'league_admin') && <span className="sm faint">Aguardando aprovação do admin</span>}
                     {c.status === 'draft' && atLeast(role, 'league_admin') && <button className="mini" onClick={() => act(c, 'reject')}>Rejeitar</button>}
                     <button className="mini" disabled={busy === `art:${c.id}`} onClick={() => act(c, 'art')}>{busy === `art:${c.id}` ? 'Gerando…' : 'Gerar arte'}</button>
                     {['approved', 'scheduled', 'published'].includes(c.status) && <button className="mini" onClick={() => setPublishing(c)}>Publicar</button>}
