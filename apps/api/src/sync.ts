@@ -164,15 +164,24 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
   const cursors = must(await ctx.db.from('sync_cursors').select('source_user_id,last_snapshot_at').eq('league_id', league.id), 'cursores') as Array<{ source_user_id: string; last_snapshot_at: string | null }>;
   const cursorOf = new Map(cursors.map((c) => [c.source_user_id, c.last_snapshot_at]));
 
-  const snaps = must(
-    await ctx.db.from('sm_snapshots').select('user_id,updated_at,payload').not(`payload->db->${gw}`, 'is', null).order('updated_at', { ascending: true }),
-    'snapshots',
-  ) as Array<{ user_id: string; updated_at: string; payload: unknown }>;
+  // Lista leve (sem payload). O filtro pela chave numérica do game world é feito aqui no código:
+  // no PostgREST, "payload->db->468069" seria lido como índice de array.
+  const heads = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at').order('updated_at', { ascending: true }), 'snapshots') as Array<{
+    user_id: string;
+    updated_at: string;
+  }>;
 
   const results: Array<Record<string, unknown>> = [];
-  for (const s of snaps) {
-    const last = cursorOf.get(s.user_id);
-    if (!opts.force && last && new Date(last) >= new Date(s.updated_at)) continue;
+  for (const h of heads) {
+    const last = cursorOf.get(h.user_id);
+    if (!opts.force && last && new Date(last) >= new Date(h.updated_at)) continue;
+    const full = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at,payload').eq('user_id', h.user_id).single(), 'snapshot') as {
+      user_id: string;
+      updated_at: string;
+      payload: { db?: Record<string, unknown> } | null;
+    };
+    if (!full.payload?.db?.[gw]) continue;
+    const s = full;
 
     const hash = createHash('sha256').update(JSON.stringify((s.payload as { db?: Record<string, unknown> })?.db?.[gw] ?? null)).digest('hex').slice(0, 16);
     const run = must(await ctx.db.from('sync_runs').insert({ league_id: league.id, source: 'extension', entity: 'snapshot', payload_hash: hash, status: 'running' }).select('id').single(), 'sync_run') as { id: string };
