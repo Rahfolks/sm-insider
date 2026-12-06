@@ -1,0 +1,242 @@
+import {
+  bestRated,
+  biggestUpset,
+  findDivision,
+  formPoints,
+  generate,
+  goalDiff,
+  lastPlayedRound,
+  nextRound,
+  pct,
+  positionDelta,
+  powerRankingWithDelta,
+  roundMatches,
+  rowOf,
+  topScorers,
+  type DivisionView,
+  type GenScope,
+  type LeagueView,
+  type Match,
+} from '@sm/core';
+import { crestDataUri, type ArtSpec, type ClubRef } from './art.js';
+
+export interface ContentForArt {
+  title: string;
+  body: string;
+  scope: GenScope;
+  programKey: string;
+  programName: string;
+  data: Record<string, unknown>;
+}
+
+const weekday = (d: string | null) => {
+  if (!d) return null;
+  const dt = new Date(`${d}T12:00:00Z`);
+  return dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).replace('.', '');
+};
+
+/** Monta a especificação da arte a partir do conteúdo e dos dados sincronizados. Nada é inventado. */
+export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueName: string, season: number): Promise<ArtSpec> {
+  const ref = async (name: string, smId: string): Promise<ClubRef> => ({ name, smId, crest: await crestDataUri(smId) });
+  const nameToId = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.name, r.smClubId] as const)));
+  const refByName = (name: string) => ref(name, nameToId.get(name) ?? '');
+
+  const d0 = view.divisions[0];
+  const lr = d0 ? lastPlayedRound(d0) : null;
+  const baseFooter = `Temporada ${season}${lr ? ` · Rodada ${lr}` : ''}`;
+  const div: DivisionView | undefined = c.scope.division && c.scope.division !== '*' ? findDivision(view, c.scope.division) : undefined;
+  const footer = div ? `${div.name} · ${baseFooter}` : baseFooter;
+  const coach = (smId: string) => view.coaches.find((x) => x.smClubId === smId)?.name ?? null;
+  void leagueName;
+
+  const findMatch = (id?: string): { d: DivisionView; m: Match } | null => {
+    if (!id) return null;
+    for (const d of view.divisions) {
+      const m = d.matches.find((x) => x.smId === id);
+      if (m) return { d, m };
+    }
+    return null;
+  };
+
+  switch (c.programKey) {
+    case 'power_ranking': {
+      if (!div) break;
+      const pr = powerRankingWithDelta(div);
+      return {
+        kind: 'ranking',
+        kicker: 'Power Ranking',
+        title: div.name,
+        subtitle: 'Forma, aproveitamento e saldo — não só a tabela',
+        footer,
+        rows: await Promise.all(pr.map(async (e) => ({ ...(await ref(e.row.name, e.row.smClubId)), rank: e.rank, points: e.row.points, form: e.row.form, delta: e.delta }))),
+      };
+    }
+
+    case 'cara_a_cara': {
+      const f = findMatch(c.scope.matchId);
+      if (!f) break;
+      const { d, m } = f;
+      const h = rowOf(d, m.homeId);
+      const a = rowOf(d, m.awayId);
+      const gen = generate(view, 'cara_a_cara', { matchId: m.smId });
+      const qs = gen.ok ? Object.entries(gen.questions ?? {}) : [];
+      // primeira pergunta de cada treinador, sem repetir o nome no texto
+      const quotes = qs.map(([to, list]) => ({ to, text: (list[0] ?? '').replace(new RegExp(`^${to.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')},\\s*`), '').replace(/^./, (ch) => ch.toUpperCase()) }));
+      return {
+        kind: 'match',
+        kicker: `Cara a Cara · ${d.name}`,
+        footer: `${d.name} · Temporada ${season}`,
+        when: [weekday(m.date), `Rodada ${m.round}`].filter(Boolean).join(' · '),
+        home: { ...(await ref(m.home, m.homeId)), pos: h?.position, points: h?.points, form: h?.form, coach: coach(m.homeId) },
+        away: { ...(await ref(m.away, m.awayId)), pos: a?.position, points: a?.points, form: a?.form, coach: coach(m.awayId) },
+        quotes,
+      };
+    }
+
+    case 'sem_filtro': {
+      if (!div) break;
+      const r = lastPlayedRound(div);
+      const up = r !== null ? biggestUpset(div, r) : null;
+      if (up) {
+        const m = up.match;
+        const h = rowOf(div, m.homeId);
+        const a = rowOf(div, m.awayId);
+        return {
+          kind: 'match',
+          kicker: `Sem Filtro · ${div.name}`,
+          footer,
+          when: `Rodada ${m.round}`,
+          score: `${m.homeGoals}–${m.awayGoals}`,
+          home: { ...(await ref(m.home, m.homeId)), pos: h?.position, points: h?.points, form: h?.form },
+          away: { ...(await ref(m.away, m.awayId)), pos: a?.position, points: a?.points, form: a?.form },
+          headline: c.title.replace(/^Sem Filtro:\s*/i, ''),
+        };
+      }
+      break;
+    }
+
+    case 'previa':
+    case 'bolao_insider': {
+      if (!div) break;
+      const nr = nextRound(div);
+      if (nr === null) break;
+      const games = roundMatches(div, nr);
+      return {
+        kind: 'fixtures',
+        kicker: c.programKey === 'previa' ? 'Prévia da Rodada' : 'Bolão Insider',
+        title: `Rodada ${nr}`,
+        subtitle: [div.name, weekday(games[0]?.date ?? null)].filter(Boolean).join(' · '),
+        footer,
+        rows: await Promise.all(games.map(async (m) => ({ home: await ref(m.home, m.homeId), away: await ref(m.away, m.awayId) }))),
+        cta: c.programKey === 'bolao_insider' ? 'Crave o placar no grupo' : undefined,
+      };
+    }
+
+    case 'raio_x': {
+      if (!div) break;
+      const s = div.standings;
+      const att = [...s].sort((a, b) => b.gf - a.gf)[0]!;
+      const def = [...s].sort((a, b) => a.ga - b.ga)[0]!;
+      const games = s.reduce((t, r) => t + r.played, 0) / 2;
+      const goals = s.reduce((t, r) => t + r.gf, 0);
+      return {
+        kind: 'table',
+        kicker: 'Raio-X',
+        title: div.name,
+        footer,
+        stats: [
+          { value: games ? (goals / games).toFixed(2).replace('.', ',') : '0', label: 'gols por jogo' },
+          { value: String(att.gf), label: `ataque · ${att.name}` },
+          { value: String(def.ga), label: `defesa · ${def.name}` },
+        ],
+        rows: await Promise.all(s.map(async (r) => ({ ...(await ref(r.name, r.smClubId)), pos: r.position, p: r.points, j: r.played, v: r.won, e: r.drawn, d: r.lost, sg: goalDiff(r) }))),
+      };
+    }
+
+    case 'craque': {
+      if (!div || !div.players.length) break;
+      const top = topScorers(div.players, 4);
+      const p = top[0]!;
+      const best = bestRated(div.players);
+      return {
+        kind: 'player',
+        kicker: `Craque · ${div.name}`,
+        footer,
+        name: p.name,
+        club: await refByName(p.clubName),
+        stats: [
+          { value: String(p.goals), label: 'gols' },
+          { value: String(p.games), label: 'jogos' },
+          { value: p.rating !== null ? p.rating.toFixed(2).replace('.', ',') : '—', label: 'nota média' },
+        ],
+        others: [
+          ...top.slice(1, 3).map((o) => ({ name: `${o.name} · ${o.clubName}`, value: `${o.goals} gols` })),
+          ...(best && best.smId !== p.smId ? [{ name: `Melhor nota: ${best.name}`, value: best.rating!.toFixed(2).replace('.', ',') }] : []),
+        ],
+      };
+    }
+
+    case 'cadeira_quente': {
+      const clubId = typeof c.data.club === 'string' ? c.data.club : null;
+      const d = clubId ? view.divisions.find((x) => x.standings.some((r) => r.smClubId === clubId)) : div;
+      const r = d && clubId ? rowOf(d, clubId) : undefined;
+      if (!d || !r) break;
+      const dl = positionDelta(d, r.smClubId);
+      return {
+        kind: 'headline',
+        kicker: 'Cadeira Quente',
+        title: c.title.replace(/^Cadeira Quente:\s*/i, ''),
+        footer: `${d.name} · ${baseFooter}`,
+        club: await ref(r.name, r.smClubId),
+        form: r.form,
+        stats: [
+          { value: `${r.position}º`, label: 'na tabela' },
+          { value: `${formPoints(r.form)}/15`, label: 'últimos 5' },
+          { value: dl === null ? `${Math.round(pct(r) * 100)}%` : dl > 0 ? `+${dl}` : String(dl), label: dl === null ? 'aproveitamento' : 'posições' },
+        ],
+      };
+    }
+
+    case 'resenha_da_rodada': {
+      const qs = [...c.body.matchAll(/^(.+) \(([^()]*)\): “(.+)”$/gm)].map((m) => ({ who: m[1]!, club: m[2]!, text: m[3]! }));
+      if (!qs.length) break;
+      return {
+        kind: 'quotes',
+        kicker: 'A Resenha',
+        title: 'O que rolou no grupo',
+        footer: baseFooter,
+        quotes: await Promise.all(qs.map(async (q) => ({ who: q.who, text: q.text, club: q.club ? await refByName(q.club) : undefined }))),
+      };
+    }
+
+    case 'microfone_aberto': {
+      const leaders = await Promise.all(
+        view.divisions
+          .filter((d) => d.standings.length)
+          .map(async (d) => {
+            const [a, b] = d.standings;
+            return { d, a: a!, b: b! };
+          }),
+      );
+      const l0 = leaders[0];
+      return {
+        kind: 'headline',
+        kicker: 'Microfone Aberto',
+        title: c.title.replace(/^Microfone Aberto:?\s*·?\s*/i, '') || 'A liga está decidida?',
+        footer: baseFooter,
+        club: l0 ? await ref(l0.a.name, l0.a.smClubId) : undefined,
+        form: l0?.a.form,
+        stats: leaders.slice(0, 3).map((x) => ({ value: `+${x.a.points - x.b.points}`, label: `${x.a.name} · ${x.d.name}` })),
+        lines: ['Responda a esta mensagem no grupo. As melhores respostas entram na Resenha.'],
+      };
+    }
+  }
+
+  // Manchete genérica: título + primeiras frases do texto
+  const firstLines = c.body
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('•'))
+    .slice(0, 2);
+  return { kind: 'headline', kicker: c.programName, title: c.title, footer, lines: firstLines };
+}

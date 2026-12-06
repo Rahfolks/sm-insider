@@ -1,6 +1,7 @@
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
-import { crestDataUri, renderArt } from './art.js';
+import { renderArtwork } from './art.js';
+import { buildArtSpec } from './artSpec.js';
 import { activity, must, type AppContext } from './context.js';
 import type { LeagueRow } from './sync.js';
 
@@ -53,33 +54,22 @@ export async function saveContent(
 
 /** Gera a arte do conteúdo e guarda no bucket privado "artworks". */
 export async function createArtwork(ctx: AppContext, league: LeagueRow, contentId: string, view: LeagueView): Promise<{ path: string; signedUrl: string | null }> {
-  const c = must(await ctx.db.from('content_items').select('id,title,scope,programs(key,name)').eq('id', contentId).single(), 'conteúdo') as unknown as {
+  const c = must(await ctx.db.from('content_items').select('id,title,body,scope,data_snapshot,programs(key,name)').eq('id', contentId).single(), 'conteúdo') as unknown as {
     id: string;
     title: string;
+    body: string;
     scope: GenScope;
+    data_snapshot: Record<string, unknown>;
     programs: { key: string; name: string };
   };
   const prog = programByKey(c.programs.key);
-  let clubs: string[] | undefined;
-  let clubIds: string[] = [];
-  let score: string | undefined;
-  if (c.scope.matchId) {
-    for (const d of view.divisions) {
-      const m = d.matches.find((x) => x.smId === c.scope.matchId);
-      if (m) {
-        clubs = [m.home, m.away];
-        clubIds = [m.homeId, m.awayId];
-        if (m.played) score = `${m.homeGoals}–${m.awayGoals}`;
-      }
-    }
-  }
-  const crestImages = await Promise.all(clubIds.map((id) => crestDataUri(id)));
-  const png = await renderArt({ program: c.programs.name, title: c.title, league: `${league.name} · Temporada ${league.season}`, subtitle: c.scope.division, clubs, score, crestImages });
+  const spec = await buildArtSpec(view, { title: c.title, body: c.body, scope: c.scope ?? {}, programKey: c.programs.key, programName: c.programs.name, data: c.data_snapshot ?? {} }, league.name, league.season);
+  const png = await renderArtwork(spec);
   const template = must(await ctx.db.from('art_templates').select('id').eq('key', prog?.art ?? 'noticia').single(), 'template') as { id: string };
   const path = `${league.id}/${contentId}-${Date.now()}.png`;
   const up = await ctx.db.storage.from('artworks').upload(path, png, { contentType: 'image/png', upsert: true });
   if (up.error) throw new Error(`upload da arte: ${up.error.message}`);
-  must(await ctx.db.from('artworks').insert({ league_id: league.id, content_id: contentId, template_id: template.id, data: { clubs, score }, storage_path: path, status: 'ready' }), 'registro da arte');
+  must(await ctx.db.from('artworks').insert({ league_id: league.id, content_id: contentId, template_id: template.id, data: { kind: spec.kind }, storage_path: path, status: 'ready' }), 'registro da arte');
   const signed = await ctx.db.storage.from('artworks').createSignedUrl(path, 3600);
   return { path, signedUrl: signed.data?.signedUrl ?? null };
 }

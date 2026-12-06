@@ -1,28 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import opentype from 'opentype.js';
 import sharp from 'sharp';
+import type { FormResult } from '@sm/core';
 
 /*
- * Estúdio de Artes: SVG 1080×1080 renderizado com Sharp (sem navegador, roda no plano gratuito).
- * Escudos reais entram quando houver fonte autorizada em clubs.crest_url; até lá, usa monograma.
+ * Estúdio de Artes — 1080×1350 (4:5), renderizado com Sharp.
+ * Todo texto vira <path> com as fontes Barlow embutidas no repositório (OFL),
+ * então a arte sai idêntica no Render, sem depender de fontes do sistema.
  */
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const W = 1080;
+const H = 1350;
+const PAD = 64;
+const C = {
+  bg: '#0A0D12',
+  panel: '#121821',
+  panel2: '#18202B',
+  line: '#26303D',
+  text: '#F2F4F7',
+  muted: '#8C97A6',
+  faint: '#5A6575',
+  red: '#FF4D2E',
+  win: '#2FD07F',
+  loss: '#F0444B',
+  draw: '#6B7686',
+};
 
-function wrap(text: string, max: number, lines: number): string[] {
-  const out: string[] = [];
+/* ---------------- fontes e texto ---------------- */
+const fontFile = (f: string) => new URL(`../assets/fonts/${f}`, import.meta.url);
+const load = (f: string) => {
+  const b = readFileSync(fontFile(f));
+  return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+};
+const F = {
+  black: load('BarlowCondensed-ExtraBold.ttf'),
+  bold: load('BarlowCondensed-Bold.ttf'),
+  semi: load('BarlowCondensed-SemiBold.ttf'),
+  body: load('Barlow-Medium.ttf'),
+  bodyBold: load('Barlow-SemiBold.ttf'),
+};
+type Font = opentype.Font;
+
+interface TextOpts {
+  font: Font;
+  size: number;
+  fill?: string;
+  anchor?: 'start' | 'middle' | 'end';
+  /** em; 0.04 = 4% do tamanho */
+  tracking?: number;
+  /** reduz o tamanho até caber */
+  maxWidth?: number;
+  opacity?: number;
+}
+
+const width = (s: string, font: Font, size: number, tracking = 0) => font.getAdvanceWidth(s, size, { letterSpacing: tracking } as opentype.RenderOptions) + Math.max(0, s.length - 1) * 0;
+
+function text(s: string, x: number, y: number, o: TextOpts): string {
+  if (!s) return '';
+  let size = o.size;
+  if (o.maxWidth) while (size > 10 && width(s, o.font, size, o.tracking) > o.maxWidth) size -= 2;
+  const w = width(s, o.font, size, o.tracking);
+  const x0 = o.anchor === 'middle' ? x - w / 2 : o.anchor === 'end' ? x - w : x;
+  const d = o.font.getPath(s, x0, y, size, { letterSpacing: o.tracking ?? 0 } as opentype.RenderOptions).toPathData(2);
+  return `<path d="${d}" fill="${o.fill ?? C.text}"${o.opacity !== undefined ? ` opacity="${o.opacity}"` : ''}/>`;
+}
+
+/** Quebra em linhas pela largura real da fonte. */
+function wrap(s: string, font: Font, size: number, maxWidth: number, maxLines: number): string[] {
+  const words = s.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
   let cur = '';
-  for (const w of text.split(/\s+/)) {
-    if ((cur + ' ' + w).trim().length > max) {
-      out.push(cur.trim());
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (width(next, font, size) > maxWidth && cur) {
+      lines.push(cur);
       cur = w;
-    } else cur += ' ' + w;
+    } else cur = next;
   }
-  if (cur.trim()) out.push(cur.trim());
-  if (out.length > lines) {
-    const cut = out.slice(0, lines);
-    cut[lines - 1] = cut[lines - 1]!.replace(/\s*\S*$/, '') + '…';
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    const cut = lines.slice(0, maxLines);
+    let last = cut[maxLines - 1]!;
+    while (width(`${last}…`, font, size) > maxWidth && last.includes(' ')) last = last.replace(/\s+\S+$/, '');
+    cut[maxLines - 1] = `${last}…`;
     return cut;
   }
-  return out;
+  return lines;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const up = (s: string) => s.toLocaleUpperCase('pt-BR');
+
+/* ---------------- escudos ---------------- */
+const crestCache = new Map<string, string | null>();
+export async function crestDataUri(smClubId: string | null | undefined): Promise<string | null> {
+  if (!smClubId || !/^\d+$/.test(smClubId)) return null;
+  if (crestCache.has(smClubId)) return crestCache.get(smClubId)!;
+  let v: string | null = null;
+  try {
+    const buf = await readFile(new URL(`../../web/public/crests/${smClubId}.png`, import.meta.url));
+    v = `data:image/png;base64,${buf.toString('base64')}`;
+  } catch {
+    v = null;
+  }
+  crestCache.set(smClubId, v);
+  return v;
 }
 
 const initials = (name: string) =>
@@ -34,72 +117,356 @@ const initials = (name: string) =>
     .slice(0, 3)
     .toUpperCase() || name.slice(0, 3).toUpperCase();
 
-/** Cor estável a partir do nome do clube, para o monograma. */
-function hue(name: string) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return h;
+/** Escudo centrado no ponto (cx, cy) com altura h; monograma se não houver imagem. */
+function crest(img: string | null | undefined, name: string, cx: number, cy: number, h: number): string {
+  const w = h * 0.86;
+  if (img) return `<image href="${img}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
+  const s = h / 44;
+  return `<g transform="translate(${cx - 20 * s},${cy - 22 * s}) scale(${s})"><path d="M20 1 3 6v13c0 11 7 19 17 24 10-5 17-13 17-24V6z" fill="${C.panel2}" stroke="${C.muted}" stroke-width="1.2"/></g>${text(initials(name), cx, cy + h * 0.12, { font: F.black, size: h * 0.3, anchor: 'middle', fill: C.text })}`;
 }
 
-function crest(name: string, x: number, y: number, size: number, image?: string | null) {
-  // escudo real quando disponível; monograma como reserva
-  if (image) return `<image href="${image}" x="${x}" y="${y - 10}" width="${size}" height="${size * 1.1}" preserveAspectRatio="xMidYMid meet"/>`;
-  const h = hue(name);
-  const s = size / 40;
-  return `<g transform="translate(${x},${y}) scale(${s})"><path d="M20 1 3 6v13c0 11 7 19 17 24 10-5 17-13 17-24V6z" fill="hsl(${h} 55% 38%)" stroke="#EDF0F3" stroke-width="1.4"/><text x="20" y="27" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="12" fill="#fff">${esc(initials(name))}</text></g>`;
+/* ---------------- peças reutilizáveis ---------------- */
+function formPills(form: FormResult[], x: number, y: number, size = 28, gap = 6, anchor: 'start' | 'end' | 'middle' = 'start'): string {
+  const f = form.slice(-5);
+  const total = f.length * size + Math.max(0, f.length - 1) * gap;
+  const x0 = anchor === 'end' ? x - total : anchor === 'middle' ? x - total / 2 : x;
+  return f
+    .map((r, i) => {
+      const px = x0 + i * (size + gap);
+      const fill = r === 'V' ? C.win : r === 'D' ? C.loss : C.draw;
+      return `<rect x="${px}" y="${y}" width="${size}" height="${size}" rx="6" fill="${fill}"/>${text(r, px + size / 2, y + size * 0.74, { font: F.black, size: size * 0.66, anchor: 'middle', fill: '#0A0D12' })}`;
+    })
+    .join('');
 }
 
-export interface ArtInput {
-  program: string;
-  title: string;
+function delta(d: number | null, x: number, y: number): string {
+  if (d === null) return text('NOVO', x, y, { font: F.bold, size: 24, anchor: 'end', fill: C.faint });
+  if (d === 0) return text('=', x, y, { font: F.black, size: 34, anchor: 'end', fill: C.faint });
+  const upA = d > 0;
+  const col = upA ? C.win : C.loss;
+  const n = String(Math.abs(d));
+  const tw = width(n, F.black, 34);
+  const ax = x - tw - 14;
+  const tri = upA ? `M${ax - 10} ${y - 4}l10 -16l10 16z` : `M${ax - 10} ${y - 20}l10 16l10 -16z`;
+  return `<path d="${tri}" fill="${col}"/>${text(n, x, y, { font: F.black, size: 34, anchor: 'end', fill: col })}`;
+}
+
+function statBox(x: number, y: number, w: number, h: number, value: string, label: string, accent = false): string {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${accent ? C.red : C.panel}"/>${text(value, x + w / 2, y + h * 0.6, {
+    font: F.black,
+    size: h * 0.5,
+    anchor: 'middle',
+    maxWidth: w - 28,
+    fill: accent ? '#fff' : C.text,
+  })}${text(up(label), x + w / 2, y + h - 22, { font: F.bold, size: 22, anchor: 'middle', tracking: 0.08, maxWidth: w - 24, fill: accent ? '#FFE3DC' : C.muted })}`;
+}
+
+/* ---------------- moldura ---------------- */
+interface Frame {
+  kicker: string;
+  title?: string;
   subtitle?: string;
-  league: string;
-  /** Um clube (notícia) ou dois (confronto). */
-  clubs?: string[];
-  /** Escudos em data URI (PNG), na mesma ordem de clubs. */
-  crestImages?: Array<string | null>;
-  /** Placar, quando houver. */
-  score?: string;
-  lines?: string[];
+  footer: string;
 }
 
-export function artSvg(a: ArtInput): string {
-  const titleLines = wrap(a.title, 24, 3);
-  const clubs = a.clubs ?? [];
-  const head =
-    clubs.length === 2
-      ? `${crest(clubs[0]!, 150, 170, 230, a.crestImages?.[0])}${crest(clubs[1]!, 700, 170, 230, a.crestImages?.[1])}
-         <text x="540" y="330" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="${a.score ? 120 : 110}" fill="#EDF0F3">${esc(a.score ?? '×')}</text>
-         <text x="265" y="470" text-anchor="middle" font-family="Barlow, Arial, sans-serif" font-weight="600" font-size="34" fill="#8E98A6">${esc(clubs[0]!)}</text>
-         <text x="815" y="470" text-anchor="middle" font-family="Barlow, Arial, sans-serif" font-weight="600" font-size="34" fill="#8E98A6">${esc(clubs[1]!)}</text>`
-      : clubs.length === 1
-        ? crest(clubs[0]!, 425, 170, 230, a.crestImages?.[0])
-        : `<rect x="430" y="180" width="220" height="220" rx="28" fill="#1B2027"/><text x="540" y="320" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="84" fill="#FF4D2E">SM</text>`;
-  const body = (a.lines ?? []).slice(0, 4);
-  const yTitle = 600;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
-  <rect width="1080" height="1080" fill="#0C0F12"/>
-  <rect width="1080" height="104" fill="#FF4D2E"/>
-  <text x="56" y="70" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="46" fill="#fff">SM INSIDER · ${esc(a.program.toUpperCase())}</text>
-  ${head}
-  ${titleLines.map((l, i) => `<text x="56" y="${yTitle + i * 76}" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="72" fill="#EDF0F3">${esc(l)}</text>`).join('')}
-  ${body.map((l, i) => `<text x="56" y="${yTitle + titleLines.length * 76 + 20 + i * 44}" font-family="Barlow, Arial, sans-serif" font-size="32" fill="#B9C1CC">${esc(l.slice(0, 58))}</text>`).join('')}
-  <text x="56" y="1036" font-family="Barlow, Arial, sans-serif" font-size="28" fill="#8E98A6">${esc(a.league)}${a.subtitle ? ' · ' + esc(a.subtitle) : ''}</text>
+function frame(f: Frame, body: string, titleLines = 2): { svg: string; top: number } {
+  const titleSize = 104;
+  const lines = f.title ? wrap(up(f.title), F.black, titleSize, W - PAD * 2, titleLines) : [];
+  let y = 286;
+  let title = '';
+  lines.forEach((l, i) => {
+    title += text(l, PAD, y + i * (titleSize * 0.92), { font: F.black, size: titleSize, fill: C.text });
+  });
+  y += lines.length ? (lines.length - 1) * titleSize * 0.92 : -titleSize;
+  const sub = f.subtitle ? text(f.subtitle, PAD, y + 58, { font: F.body, size: 32, fill: C.muted, maxWidth: W - PAD * 2 }) : '';
+  const top = y + (f.subtitle ? 110 : 60);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <pattern id="hatch" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)"><rect width="2" height="22" fill="#FFFFFF" opacity="0.035"/></pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.bg}" stop-opacity="0"/><stop offset="1" stop-color="${C.bg}"/></linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${C.bg}"/>
+  <polygon points="${W * 0.52},0 ${W},0 ${W},${H * 0.42} ${W * 0.2},${H * 0.42}" fill="url(#hatch)"/>
+  <polygon points="${W - 250},0 ${W},0 ${W},250" fill="${C.red}"/>
+  <rect x="0" y="${H * 0.3}" width="${W}" height="${H * 0.14}" fill="url(#fade)"/>
+  <g>
+    <path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>
+    ${text('SM', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
+    ${text('SM INSIDER', PAD + 70, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
+  </g>
+  ${text(up(f.kicker), PAD, f.title ? 182 : 196, { font: F.bold, size: 34, fill: C.red, tracking: 0.12 })}
+  ${title}
+  ${sub}
+  ${body}
+  <rect x="${PAD}" y="${H - 92}" width="${W - PAD * 2}" height="2" fill="${C.line}"/>
+  ${text(up(f.footer), PAD, H - 44, { font: F.bold, size: 26, fill: C.muted, tracking: 0.1, maxWidth: W - PAD * 2 - 220 })}
+  ${text('DONOS DA BOLA', W - PAD, H - 44, { font: F.black, size: 26, anchor: 'end', fill: C.text, tracking: 0.1 })}
 </svg>`;
+  return { svg, top };
 }
 
-/** Lê o escudo do clube (apps/web/public/crests/<id>.png) como data URI. */
-export async function crestDataUri(smClubId: string | null | undefined): Promise<string | null> {
-  if (!smClubId || !/^\d+$/.test(smClubId)) return null;
-  try {
-    const { readFile } = await import('node:fs/promises');
-    const buf = await readFile(new URL(`../../web/public/crests/${smClubId}.png`, import.meta.url));
-    return `data:image/png;base64,${buf.toString('base64')}`;
-  } catch {
-    return null;
+/* ---------------- modelos ---------------- */
+export interface ClubRef {
+  name: string;
+  smId: string;
+  crest?: string | null;
+}
+export interface RankRow extends ClubRef {
+  rank: number;
+  points: number;
+  form: FormResult[];
+  delta: number | null;
+}
+export interface FixtureRow {
+  home: ClubRef;
+  away: ClubRef;
+  score?: string | null;
+}
+export interface TableRow extends ClubRef {
+  pos: number;
+  p: number;
+  j: number;
+  v: number;
+  e: number;
+  d: number;
+  sg: number;
+}
+export interface Side extends ClubRef {
+  pos?: number;
+  points?: number;
+  form?: FormResult[];
+  coach?: string | null;
+}
+
+export type ArtSpec =
+  | { kind: 'ranking'; kicker: string; title: string; subtitle?: string; footer: string; rows: RankRow[] }
+  | { kind: 'match'; kicker: string; footer: string; when?: string; home: Side; away: Side; score?: string | null; headline?: string; quotes?: Array<{ to: string; text: string }> }
+  | { kind: 'fixtures'; kicker: string; title: string; subtitle?: string; footer: string; rows: FixtureRow[]; cta?: string }
+  | { kind: 'table'; kicker: string; title: string; subtitle?: string; footer: string; rows: TableRow[]; stats?: Array<{ value: string; label: string }> }
+  | { kind: 'player'; kicker: string; footer: string; name: string; club: ClubRef; stats: Array<{ value: string; label: string }>; others?: Array<{ name: string; value: string }> }
+  | { kind: 'headline'; kicker: string; title: string; footer: string; club?: ClubRef; lines?: string[]; stats?: Array<{ value: string; label: string }>; form?: FormResult[] }
+  | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> };
+
+function ranking(s: Extract<ArtSpec, { kind: 'ranking' }>): string {
+  const rows = s.rows.slice(0, 10);
+  const { svg: _ignored, top } = frame(s, '');
+  void _ignored;
+  const rowH = Math.min(84, Math.floor((H - 130 - top) / Math.max(rows.length, 1)));
+  let body = '';
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    const mid = y + rowH / 2;
+    const lead = i === 0;
+    body += `<rect x="${PAD - 16}" y="${y + 4}" width="${W - PAD * 2 + 32}" height="${rowH - 8}" rx="14" fill="${lead ? C.red : i % 2 ? C.panel : C.panel2}"/>`;
+    body += text(String(r.rank), PAD + 34, mid + rowH * 0.2, { font: F.black, size: rowH * 0.6, anchor: 'middle', fill: lead ? '#fff' : C.muted });
+    body += crest(r.crest, r.name, PAD + 116, mid, rowH * 0.7);
+    body += text(up(r.name), PAD + 170, mid + rowH * 0.15, { font: F.bold, size: rowH * 0.46, fill: lead ? '#fff' : C.text, maxWidth: 380 });
+    body += text(`${r.points} PTS`, PAD + 590, mid + rowH * 0.12, { font: F.semi, size: rowH * 0.34, anchor: 'end', fill: lead ? '#FFE3DC' : C.muted });
+    if (lead) body += `<rect x="${PAD + 608}" y="${mid - 20}" width="${5 * 28 + 4 * 5 + 16}" height="40" rx="10" fill="${C.bg}"/>`;
+    body += formPills(r.form, PAD + 616, mid - 14, 28, 5);
+    body += lead ? text(r.delta === null ? 'LÍDER' : r.delta > 0 ? `▲${r.delta}` : r.delta < 0 ? `▼${-r.delta}` : '=', W - PAD, mid + 12, { font: F.black, size: 34, anchor: 'end', fill: '#fff' }) : delta(r.delta, W - PAD, mid + 12);
+  });
+  return frame(s, body).svg;
+}
+
+function match(s: Extract<ArtSpec, { kind: 'match' }>): string {
+  const cy = 480;
+  const ch = 320;
+  const L = 270;
+  const R = W - 270;
+  let body = '';
+  body += `<rect x="${PAD - 16}" y="${cy - ch / 2 - 40}" width="${W - PAD * 2 + 32}" height="${ch + 300}" rx="28" fill="${C.panel}"/>`;
+  body += crest(s.home.crest, s.home.name, L, cy, ch);
+  body += crest(s.away.crest, s.away.name, R, cy, ch);
+  body += s.score
+    ? text(s.score, W / 2, cy + 46, { font: F.black, size: 150, anchor: 'middle', fill: C.text })
+    : text('VS', W / 2, cy + 38, { font: F.black, size: 110, anchor: 'middle', fill: C.red });
+  const side = (p: Side, x: number) =>
+    text(up(p.name), x, cy + ch / 2 + 66, { font: F.black, size: 50, anchor: 'middle', fill: C.text, maxWidth: 400 }) +
+    (p.pos ? text(`${p.pos}º  ·  ${p.points ?? 0} PTS`, x, cy + ch / 2 + 112, { font: F.bold, size: 32, anchor: 'middle', fill: C.muted, tracking: 0.06 }) : '') +
+    (p.form?.length ? formPills(p.form, x, cy + ch / 2 + 136, 30, 6, 'middle') : '');
+  body += side(s.home, L) + side(s.away, R);
+  if (s.when) {
+    const ww = width(up(s.when), F.bold, 28, 0.08) + 48;
+    body += `<rect x="${W / 2 - ww / 2}" y="${cy + ch / 2 + 188}" width="${ww}" height="52" rx="26" fill="${C.bg}" stroke="${C.line}" stroke-width="2"/>${text(up(s.when), W / 2, cy + ch / 2 + 223, {
+      font: F.bold,
+      size: 28,
+      anchor: 'middle',
+      fill: C.text,
+      tracking: 0.08,
+    })}`;
+  }
+  let y = cy + ch / 2 + (s.quotes?.length ? 266 : 300);
+  if (s.headline) {
+    const lines = wrap(up(s.headline), F.black, 64, W - PAD * 2, 2);
+    lines.forEach((l, i) => (body += text(l, PAD, y + 30 + i * 62, { font: F.black, size: 64, fill: C.text })));
+    y += 30 + lines.length * 62 + 10;
+  }
+  for (const q of s.quotes ?? []) {
+    const lines = wrap(q.text, F.body, 32, W - PAD * 2 - 60, 2);
+    const boxH = 58 + lines.length * 40;
+    if (y + boxH > H - 110) break;
+    body += `<rect x="${PAD}" y="${y}" width="8" height="${boxH}" rx="4" fill="${C.red}"/>`;
+    body += text(up(`Para ${q.to}`), PAD + 36, y + 32, { font: F.bold, size: 28, fill: C.red, tracking: 0.1, maxWidth: W - PAD * 2 - 60 });
+    lines.forEach((l, i) => (body += text(l, PAD + 36, y + 76 + i * 40, { font: F.body, size: 32, fill: C.text })));
+    y += boxH + 26;
+  }
+  return frame({ kicker: s.kicker, footer: s.footer }, body).svg;
+}
+
+function fixtures(s: Extract<ArtSpec, { kind: 'fixtures' }>): string {
+  const { top } = frame(s, '');
+  const rows = s.rows.slice(0, 8);
+  const rowH = Math.min(176, Math.floor((H - 150 - top - (s.cta ? 100 : 0)) / Math.max(rows.length, 1)));
+  let body = '';
+  rows.forEach((f, i) => {
+    const y = top + i * rowH;
+    const mid = y + rowH / 2;
+    body += `<rect x="${PAD - 16}" y="${y + 6}" width="${W - PAD * 2 + 32}" height="${rowH - 12}" rx="18" fill="${i % 2 ? C.panel : C.panel2}"/>`;
+    body += crest(f.home.crest, f.home.name, PAD + rowH * 0.31 + 6, mid, rowH * 0.62);
+    const ts = Math.min(46, rowH * 0.32);
+    const off = rowH * 0.62 + 30;
+    body += text(up(f.home.name), PAD + off, mid + ts * 0.36, { font: F.bold, size: ts, fill: C.text, maxWidth: W / 2 - PAD - off - 50 });
+    body += text(f.score ?? '×', W / 2, mid + 16, { font: F.black, size: f.score ? 56 : 48, anchor: 'middle', fill: f.score ? C.text : C.red });
+    body += text(up(f.away.name), W - PAD - off, mid + ts * 0.36, { font: F.bold, size: ts, anchor: 'end', fill: C.text, maxWidth: W / 2 - PAD - off - 50 });
+    body += crest(f.away.crest, f.away.name, W - PAD - rowH * 0.31 - 6, mid, rowH * 0.62);
+  });
+  if (s.cta) {
+    const y = top + rows.length * rowH + 24;
+    body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="72" rx="36" fill="${C.red}"/>${text(up(s.cta), W / 2, y + 48, { font: F.black, size: 36, anchor: 'middle', fill: '#fff', tracking: 0.06 })}`;
+  }
+  return frame(s, body).svg;
+}
+
+function table(s: Extract<ArtSpec, { kind: 'table' }>): string {
+  const { top } = frame(s, '');
+  let body = '';
+  let y = top;
+  if (s.stats?.length) {
+    const n = s.stats.length;
+    const gap = 18;
+    const bw = (W - PAD * 2 - gap * (n - 1)) / n;
+    s.stats.forEach((st, i) => (body += statBox(PAD + i * (bw + gap), y, bw, 150, st.value, st.label, i === 0)));
+    y += 180;
+  }
+  const cols = [
+    { k: 'J', x: 640 },
+    { k: 'V', x: 710 },
+    { k: 'E', x: 780 },
+    { k: 'D', x: 850 },
+    { k: 'SG', x: 930 },
+    { k: 'PTS', x: W - PAD },
+  ];
+  cols.forEach((c) => (body += text(c.k, c.x, y + 30, { font: F.bold, size: 26, anchor: 'end', fill: C.faint, tracking: 0.08 })));
+  y += 46;
+  const rowH = Math.min(72, Math.floor((H - 130 - y) / Math.max(s.rows.length, 1)));
+  s.rows.forEach((r, i) => {
+    const ry = y + i * rowH;
+    const mid = ry + rowH / 2;
+    if (i % 2 === 0) body += `<rect x="${PAD - 16}" y="${ry}" width="${W - PAD * 2 + 32}" height="${rowH}" rx="10" fill="${C.panel}"/>`;
+    body += text(String(r.pos), PAD + 18, mid + 12, { font: F.black, size: 34, anchor: 'middle', fill: i === 0 ? C.red : C.muted });
+    body += crest(r.crest, r.name, PAD + 76, mid, rowH * 0.7);
+    body += text(up(r.name), PAD + 120, mid + 12, { font: F.bold, size: 34, fill: C.text, maxWidth: 430 });
+    const vals = [r.j, r.v, r.e, r.d, r.sg > 0 ? `+${r.sg}` : r.sg, r.p];
+    cols.forEach((c, k) => (body += text(String(vals[k]), c.x, mid + 12, { font: k === 5 ? F.black : F.semi, size: k === 5 ? 38 : 32, anchor: 'end', fill: k === 5 ? C.text : C.muted })));
+  });
+  return frame(s, body).svg;
+}
+
+function player(s: Extract<ArtSpec, { kind: 'player' }>): string {
+  let body = '';
+  const nameLines = wrap(up(s.name), F.black, 132, W - PAD * 2 - 260, 2);
+  nameLines.forEach((l, i) => (body += text(l, PAD, 330 + i * 120, { font: F.black, size: 132, fill: C.text })));
+  body += crest(s.club.crest, s.club.name, W - PAD - 110, 330, 240);
+  let y = 330 + nameLines.length * 120;
+  body += text(up(s.club.name), PAD, y, { font: F.bold, size: 40, fill: C.red, tracking: 0.08 });
+  y += 50;
+  const n = s.stats.length;
+  const gap = 20;
+  const bw = (W - PAD * 2 - gap * (n - 1)) / n;
+  s.stats.forEach((st, i) => (body += statBox(PAD + i * (bw + gap), y, bw, 230, st.value, st.label, i === 0)));
+  y += 290;
+  if (s.others?.length) {
+    body += text('NA COLA', PAD, y, { font: F.bold, size: 30, fill: C.muted, tracking: 0.12 });
+    s.others.slice(0, 3).forEach((o, i) => {
+      const ry = y + 30 + i * 84;
+      body += `<rect x="${PAD - 16}" y="${ry}" width="${W - PAD * 2 + 32}" height="70" rx="14" fill="${C.panel}"/>`;
+      body += text(up(o.name), PAD + 10, ry + 48, { font: F.bold, size: 36, fill: C.text, maxWidth: 700 });
+      body += text(o.value, W - PAD - 10, ry + 50, { font: F.black, size: 40, anchor: 'end', fill: C.text });
+    });
+  }
+  return frame({ kicker: s.kicker, footer: s.footer }, body).svg;
+}
+
+function headline(s: Extract<ArtSpec, { kind: 'headline' }>): string {
+  const { top } = frame({ ...s }, '', 4);
+  let body = '';
+  let y = top;
+  if (s.club) {
+    body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="300" rx="28" fill="${C.panel}"/>`;
+    body += crest(s.club.crest, s.club.name, PAD + 140, y + 150, 230);
+    body += text(up(s.club.name), PAD + 290, y + 130, { font: F.black, size: 62, fill: C.text, maxWidth: W - PAD * 2 - 300 });
+    if (s.form?.length) body += formPills(s.form, PAD + 292, y + 168, 40, 8);
+    y += 330;
+  }
+  if (s.stats?.length) {
+    const n = s.stats.length;
+    const gap = 18;
+    const bw = (W - PAD * 2 - gap * (n - 1)) / n;
+    s.stats.forEach((st, i) => (body += statBox(PAD + i * (bw + gap), y, bw, 170, st.value, st.label, i === 0)));
+    y += 200;
+  }
+  (s.lines ?? []).forEach((l) => {
+    const ls = wrap(l, F.body, 36, W - PAD * 2, 3);
+    ls.forEach((t) => {
+      if (y < H - 140) body += text(t, PAD, y + 40, { font: F.body, size: 36, fill: C.muted });
+      y += 48;
+    });
+    y += 16;
+  });
+  return frame(s, body, 4).svg;
+}
+
+function quotes(s: Extract<ArtSpec, { kind: 'quotes' }>): string {
+  const { top } = frame(s, '');
+  let body = '';
+  let y = top;
+  for (const q of s.quotes.slice(0, 3)) {
+    const lines = wrap(`“${q.text}”`, F.bodyBold, 38, W - PAD * 2 - 60, 3);
+    const h = 110 + lines.length * 50;
+    if (y + h > H - 120) break;
+    body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="${h}" rx="22" fill="${C.panel}"/>`;
+    lines.forEach((l, i) => (body += text(l, PAD + 20, y + 62 + i * 50, { font: F.bodyBold, size: 38, fill: C.text })));
+    const fy = y + 62 + lines.length * 50 + 6;
+    if (q.club) body += crest(q.club.crest, q.club.name, PAD + 40, fy, 44);
+    body += text(up(q.who) + (q.club ? `  ·  ${up(q.club.name)}` : ''), PAD + (q.club ? 74 : 20), fy + 10, { font: F.bold, size: 28, fill: C.red, tracking: 0.06, maxWidth: W - PAD * 2 - 100 });
+    y += h + 22;
+  }
+  return frame(s, body).svg;
+}
+
+export function artworkSvg(spec: ArtSpec): string {
+  switch (spec.kind) {
+    case 'ranking':
+      return ranking(spec);
+    case 'match':
+      return match(spec);
+    case 'fixtures':
+      return fixtures(spec);
+    case 'table':
+      return table(spec);
+    case 'player':
+      return player(spec);
+    case 'headline':
+      return headline(spec);
+    case 'quotes':
+      return quotes(spec);
   }
 }
 
-export async function renderArt(a: ArtInput): Promise<Buffer> {
-  return sharp(Buffer.from(artSvg(a))).png({ compressionLevel: 9 }).toBuffer();
+export async function renderArtwork(spec: ArtSpec): Promise<Buffer> {
+  return sharp(Buffer.from(artworkSvg(spec)), { density: 72 }).png({ compressionLevel: 9 }).toBuffer();
 }
+
+export { esc };

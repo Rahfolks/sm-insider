@@ -4,7 +4,7 @@ import pino from 'pino';
 import sharp from 'sharp';
 import { decrypt, encrypt, phoneToJid } from './crypto.js';
 import { introducesNewNumbers } from './ai.js';
-import { artSvg, renderArt } from './art.js';
+import { artworkSvg, renderArtwork } from './art.js';
 import { loadEnv } from './env.js';
 import { buildApp } from './server.js';
 import { createDb } from './context.js';
@@ -46,11 +46,13 @@ describe('IA', () => {
 });
 
 describe('arte', () => {
-  it('escapa texto e gera PNG 1080×1080', async () => {
-    expect(artSvg({ program: 'Cara a Cara', title: 'A & B <x>', league: 'Donos da Bola', clubs: ['Arsenal', 'Chelsea'] })).toContain('A &amp; B &lt;x&gt;');
-    const png = await renderArt({ program: 'Power Ranking', title: 'Power Ranking · Divisão 1: Arsenal no topo', league: 'Donos da Bola · Temporada 3', clubs: ['Arsenal'] });
-    const meta = await sharp(png).metadata();
-    expect([meta.width, meta.height, meta.format]).toEqual([1080, 1080, 'png']);
+  it('gera PNG 1080×1350 com texto em curvas (sem depender de fontes do sistema)', async () => {
+    const spec = { kind: 'headline' as const, kicker: 'Sem Filtro', title: 'A & B <x>', footer: 'Temporada 3' };
+    const svg = artworkSvg(spec);
+    expect(svg).not.toContain('<text');
+    expect(svg).not.toContain('<x>');
+    const meta = await sharp(await renderArtwork(spec)).metadata();
+    expect([meta.width, meta.height, meta.format]).toEqual([1080, 1350, 'png']);
   });
 });
 
