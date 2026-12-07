@@ -290,6 +290,40 @@ function bolao(div: DivisionView, tone: Tone): GenResult {
   };
 }
 
+function resultados(div: DivisionView, tone: Tone): GenResult {
+  const r = lastPlayedRound(div);
+  if (r === null) return fail('Nenhum resultado capturado nesta divisão.', [{ key: 'results', label: 'Resultados' }]);
+  const games = roundMatches(div, r).filter((m) => m.played);
+  const missing: MissingField[] = [];
+  if (games.some((m) => (m.homeGoals ?? 0) + (m.awayGoals ?? 0) > 0 && !m.goals.length)) missing.push({ key: 'scorers', label: 'Autores dos gols' });
+  const scorer = (m: Match, id: string) =>
+    m.goals
+      .filter((g) => g.smClubId === id && g.player)
+      .map((g) => `${g.player}${g.minute !== null ? ` ${g.minute}'` : ''}`)
+      .join(', ');
+  const lines = games.map((m) => {
+    const sh = scorer(m, m.homeId);
+    const sa = scorer(m, m.awayId);
+    const gl = [sh && `${m.home}: ${sh}`, sa && `${m.away}: ${sa}`].filter(Boolean).join(' · ');
+    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}`;
+  });
+  const goals = games.reduce((t, m) => t + (m.homeGoals ?? 0) + (m.awayGoals ?? 0), 0);
+  const big = [...games].sort((a, b) => Math.abs((b.homeGoals ?? 0) - (b.awayGoals ?? 0)) - Math.abs((a.homeGoals ?? 0) - (a.awayGoals ?? 0)))[0];
+  const leader = div.standings[0];
+  return {
+    ok: true,
+    title: `Resultados da rodada ${r} · ${div.name}`,
+    body:
+      `${OPENERS[tone]}Fim da rodada ${r} da ${div.name}: ${plural(goals, 'gol', 'gols')} em ${plural(games.length, 'jogo', 'jogos')}.\n\n` +
+      lines.join('\n') +
+      (big && big.homeGoals !== big.awayGoals ? `\n\nMaior placar: ${big.home} ${big.homeGoals} × ${big.awayGoals} ${big.away}.` : '') +
+      (leader ? `\nLíder: ${leader.name}, ${leader.points} pts.` : '') +
+      (CLOSERS[tone] ?? ''),
+    data: { round: r, matches: games.map((m) => m.smId) },
+    missing,
+  };
+}
+
 function raioX(div: DivisionView, tone: Tone): GenResult {
   const s = div.standings;
   const att = [...s].sort((a, b) => b.gf - a.gf)[0]!;
@@ -377,6 +411,8 @@ export function generate(league: LeagueView, programKey: string, scope: GenScope
       return bolao(div, t);
     case 'raio_x':
       return raioX(div, t);
+    case 'resultados':
+      return resultados(div, t);
     case 'craque':
       return craque(div, t);
   }

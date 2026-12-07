@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AUTOPILOT_LABEL, bestRated, lastPlayedRound, nextRound, powerRankingWithDelta, rowOf, roundMatches, topScorers, type AutopilotMode, type Match } from '@sm/core';
 import { ago, api, useAsync } from '../lib';
-import { atLeast, Crest, Empty, Form, Loading, MatchRow, StandingsTable, useApp } from '../ui';
+import { atLeast, Crest, Empty, Form, Loading, MatchGroup, matchStatus, StandingsTable, UTabs, useApp } from '../ui';
 import { MatchSheet } from './Competicoes';
 
 type Health = { whatsapp: { driver: string; state: string }; ai: boolean; officialSend: boolean };
@@ -25,6 +25,7 @@ export function Dashboard() {
   const { view, league, role, reloadView } = useApp();
   const [div, setDiv] = useState(0);
   const [open, setOpen] = useState<Match | null>(null);
+  const [games, setGames] = useState<'res' | 'prox'>('res');
   const health = useAsync(() => api<Health>('/health'), []);
   const content = useAsync(() => api<{ items: ContentItem[] }>(`/leagues/${league.id}/content`), [league.id]);
   const auto = useAsync(() => (atLeast(role, 'league_admin') ? api<{ state: { mode: AutopilotMode } | null }>(`/leagues/${league.id}/autopilot`) : Promise.resolve(null)), [league.id, role]);
@@ -80,18 +81,28 @@ export function Dashboard() {
         <div className="item"><span className="tag ok"><span className="dot" /></span><div><b>Grupos oficiais</b><div className="sm muted">{health.data?.officialSend ? 'Envio real liberado' : 'Bloqueados (homologação)'}</div></div></div>
       </section>
 
-      <section className="card c5">
-        <h2 className="h2">{lr ? `Rodada ${lr} · resultados` : 'Resultados'}<a className="more" href="#competicoes">Todos →</a></h2>
-        {lr ? roundMatches(d0, lr).map((m) => <MatchRow key={m.smId} m={m} onOpen={setOpen} />) : <Empty title="Sem resultados capturados" />}
+      <section className="c7">
+        <div>
+          <UTabs value={games} onChange={setGames} items={[['res', 'Resultados'], ['prox', 'Próximos jogos']]} />
+          {view.divisions.map((d) => {
+            const r = games === 'res' ? lastPlayedRound(d) : nextRound(d);
+            const ms = r === null ? [] : roundMatches(d, r).filter((m) => (games === 'res' ? m.played : !m.played));
+            return (
+              <div key={d.name} style={{ marginBottom: 12 }}>
+                <MatchGroup title={d.name} right={r === null ? undefined : `Rodada ${r}${ms[0] ? ` · ${matchStatus(ms[0])}` : ''}`} matches={ms} onOpen={setOpen} pills={games === 'prox'} />
+              </div>
+            );
+          })}
+        </div>
       </section>
 
-      <section className="card c7">
+      <section className="card c5">
         <h2 className="h2">Classificação<a className="more" href="#competicoes">Completa →</a></h2>
         <div className="tabs">{view.divisions.map((d, i) => <button key={d.name} className={i === div ? 'on' : ''} onClick={() => setDiv(i)}>{d.name}</button>)}</div>
         <StandingsTable rows={view.divisions[div]?.standings ?? []} compact />
       </section>
 
-      <section className="card c4">
+      <section className="card c5">
         <h2 className="h2">Líderes</h2>
         <div className="stats">
           {scorer && <div className="stat"><b>{scorer.goals}</b><span>gols · {scorer.name}</span></div>}
@@ -103,7 +114,7 @@ export function Dashboard() {
         ))}
       </section>
 
-      <section className="card c8">
+      <section className="card c7">
         <h2 className="h2">Últimos conteúdos<a className="more" href="#insider">Central Insider →</a></h2>
         {content.loading && !content.data ? <Loading /> : content.data?.items.length ? content.data.items.slice(0, 5).map((c) => (
           <div key={c.id} className="item"><span className="tag br">{c.programs.name}</span><div><b>{c.title}</b><div className="sm muted">{ago(c.created_at)}</div></div>{atLeast(role, 'editor') && <span className="tag">{c.status}</span>}</div>

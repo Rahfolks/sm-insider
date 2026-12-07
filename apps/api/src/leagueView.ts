@@ -2,12 +2,15 @@ import type { DivisionView, FormResult, LeagueView, Match, StandingRow } from '@
 import { must, type AppContext } from './context.js';
 import type { LeagueRow } from './sync.js';
 
+/** smId do jogo → % de palpites em casa / empate / fora e total. */
+export type Bolao = Record<string, { h: number; d: number; a: number; n: number }>;
+
 type Std = { competition_id: string; round_number: number; club_id: string; position: number; played: number; won: number; drawn: number; lost: number; gf: number; ga: number; points: number; form: string | null };
 
 /** Monta a visão da liga a partir das tabelas normalizadas (fonte da verdade para geradores e telas). */
-export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promise<LeagueView & { league: LeagueRow; lastSync: string | null; crests: Record<string, string> }> {
+export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promise<LeagueView & { league: LeagueRow; lastSync: string | null; crests: Record<string, string>; bolao: Bolao }> {
   const L = league.id;
-  const [comps, clubs, std, matches, players, coaches, tenures, events, lastRun] = await Promise.all([
+  const [comps, clubs, std, matches, players, coaches, tenures, events, lastRun, preds] = await Promise.all([
     ctx.db.from('competitions').select('id,name').eq('league_id', L).eq('season', league.season).eq('type', 'league'),
     ctx.db.from('clubs').select('id,sm_club_id,name,division,crest_url').eq('league_id', L),
     ctx.db.from('standings').select('competition_id,round_number,club_id,position,played,won,drawn,lost,gf,ga,points,form').eq('league_id', L).limit(5000),
@@ -17,6 +20,7 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     ctx.db.from('club_tenures').select('coach_id,club_id').eq('league_id', L).eq('season', league.season),
     ctx.db.from('match_events').select('match_id,player_name,club_id,minute').eq('league_id', L).eq('type', 'goal').limit(5000),
     ctx.db.from('sync_runs').select('finished_at').eq('league_id', L).eq('status', 'success').order('finished_at', { ascending: false }).limit(1),
+    ctx.db.from('predictions').select('home_goals,away_goals,matches!inner(sm_match_id)').eq('league_id', L).limit(5000),
   ]);
   const C = must(comps, 'competições') as Array<{ id: string; name: string }>;
   const CL = must(clubs, 'clubes') as Array<{ id: string; sm_club_id: number; name: string; division: string; crest_url: string | null }>;
@@ -81,8 +85,24 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
   const coachName = new Map(CO.map((c) => [c.id, c.name]));
   const coachList = T.map((t) => ({ name: coachName.get(t.coach_id) ?? '?', club: club.get(t.club_id)?.name ?? '', smClubId: sm(t.club_id) }));
 
+  const bolao: Bolao = {};
+  const tally = new Map<string, [number, number, number]>();
+  for (const p of (preds.data ?? []) as unknown as Array<{ home_goals: number; away_goals: number; matches: { sm_match_id: number } }>) {
+    const k = String(p.matches.sm_match_id);
+    const t = tally.get(k) ?? [0, 0, 0];
+    t[p.home_goals > p.away_goals ? 0 : p.home_goals === p.away_goals ? 1 : 2]++;
+    tally.set(k, t);
+  }
+  for (const [k, [h, d, a]] of tally) {
+    const n = h + d + a;
+    const ph = Math.round((h / n) * 100);
+    const pd = Math.round((d / n) * 100);
+    bolao[k] = { h: ph, d: pd, a: 100 - ph - pd, n };
+  }
+
   return {
     league,
+    bolao,
     gameWorldId: String(league.game_world_id),
     divisions,
     coaches: coachList,

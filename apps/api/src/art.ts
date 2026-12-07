@@ -246,7 +246,21 @@ export type ArtSpec =
   | { kind: 'table'; kicker: string; title: string; subtitle?: string; footer: string; rows: TableRow[]; stats?: Array<{ value: string; label: string }> }
   | { kind: 'player'; kicker: string; footer: string; name: string; club: ClubRef; stats: Array<{ value: string; label: string }>; others?: Array<{ name: string; value: string }> }
   | { kind: 'headline'; kicker: string; title: string; footer: string; club?: ClubRef; lines?: string[]; stats?: Array<{ value: string; label: string }>; form?: FormResult[] }
-  | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> };
+  | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
+  | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
+
+/** Jogo no placar estilo "ao vivo": placar ou status no centro, palpites do Bolão (1/X/2) e autores dos gols. */
+export interface ScoreGame {
+  home: ClubRef;
+  away: ClubRef;
+  hg: number | null;
+  ag: number | null;
+  status: string;
+  /** % de palpites em casa / empate / fora (0–100) e total de palpites */
+  bolao?: { h: number; d: number; a: number; n: number } | null;
+  homeGoals?: string[];
+  awayGoals?: string[];
+}
 
 function ranking(s: Extract<ArtSpec, { kind: 'ranking' }>): string {
   const rows = s.rows.slice(0, 10);
@@ -446,6 +460,86 @@ function quotes(s: Extract<ArtSpec, { kind: 'quotes' }>): string {
   return frame(s, body).svg;
 }
 
+function trophyIcon(cx: number, cy: number, r: number, fill: string): string {
+  const s = r / 12;
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.panel2}"/><g transform="translate(${cx - 12 * s},${cy - 12 * s}) scale(${s})"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3m10-4h3v1a3 3 0 0 1-3 3M12 14v4m-4 3h8" fill="none" stroke="${fill}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+}
+
+/** Pastilha do Bolão: "1 · 45%". */
+function pill(x: number, y: number, w: number, h: number, label: string, value: string, on: boolean): string {
+  const lw = width(label, F.black, h * 0.52);
+  const vw = value ? width(value, F.bold, h * 0.48) + 14 : 0;
+  const x0 = x + w / 2 - (lw + vw) / 2;
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${on ? C.text : '#06080B'}"${on ? '' : ` stroke="${C.line}" stroke-width="2"`}/>${text(label, x0, y + h * 0.7, { font: F.black, size: h * 0.52, fill: on ? C.bg : C.text })}${value ? text(value, x0 + lw + 14, y + h * 0.69, { font: F.bold, size: h * 0.48, fill: on ? C.bg : C.muted }) : ''}`;
+}
+
+function scoreboard(s: Extract<ArtSpec, { kind: 'scoreboard' }>): string {
+  const { top } = frame(s, '');
+  const games = s.games.slice(0, 8);
+  const headH = 92;
+  const hasPills = games.some((g) => g.bolao !== undefined);
+  const labelH = hasPills ? 60 : 0;
+  const ctaH = s.cta ? 92 : 0;
+  const avail = H - 116 - top - headH - ctaH - labelH;
+  const hasGoals = games.some((g) => (g.homeGoals?.length ?? 0) + (g.awayGoals?.length ?? 0) > 0);
+  const rowH = Math.min(hasPills || hasGoals ? 190 : 140, Math.floor(avail / Math.max(games.length, 1)));
+  const x0 = PAD - 16;
+  const cw = W - PAD * 2 + 32;
+  const cardH = headH + rowH * games.length;
+  let body = `<rect x="${x0}" y="${top}" width="${cw}" height="${cardH}" rx="30" fill="${C.panel}"/>`;
+  // cabeçalho da competição
+  body += trophyIcon(PAD + 30, top + headH / 2, 28, C.red);
+  body += text(s.comp, PAD + 76, top + headH / 2 + 13, { font: F.bodyBold, size: 36, fill: C.text, maxWidth: cw / 2 });
+  if (s.compRight) body += text(s.compRight, x0 + cw - 28, top + headH / 2 + 11, { font: F.body, size: 30, anchor: 'end', fill: C.muted, maxWidth: cw / 2 - 120 });
+  body += `<rect x="${x0}" y="${top + headH}" width="${cw}" height="2" fill="${C.line}"/>`;
+  const cx = W / 2;
+  const nameW = cx - 150 - PAD - 8;
+  games.forEach((g, i) => {
+    const y = top + headH + i * rowH;
+    const extra = (g.bolao !== undefined ? 1 : 0) + ((g.homeGoals?.length || g.awayGoals?.length) ? 1 : 0);
+    const mid = y + (extra ? rowH * 0.36 : rowH / 2);
+    if (i) body += `<rect x="${x0 + 24}" y="${y}" width="${cw - 48}" height="2" fill="${C.line}" opacity="0.7"/>`;
+    const played = g.hg !== null && g.ag !== null;
+    const hw = played && g.hg! > g.ag!;
+    const aw = played && g.ag! > g.hg!;
+    const nameSize = Math.min(42, rowH * 0.3);
+    body += text(g.home.name, cx - 150, mid + nameSize * 0.34, { font: hw ? F.black : F.semi, size: nameSize, anchor: 'end', fill: played && !hw ? C.muted : C.text, maxWidth: nameW });
+    body += crest(g.home.crest, g.home.name, cx - 104, mid, Math.min(64, rowH * 0.42));
+    body += crest(g.away.crest, g.away.name, cx + 104, mid, Math.min(64, rowH * 0.42));
+    body += text(g.away.name, cx + 150, mid + nameSize * 0.34, { font: aw ? F.black : F.semi, size: nameSize, fill: played && !aw ? C.muted : C.text, maxWidth: nameW });
+    if (g.status) body += text(up(g.status), cx, mid - rowH * 0.17, { font: F.bold, size: Math.min(24, rowH * 0.15), anchor: 'middle', fill: C.muted, tracking: 0.08 });
+    body += played
+      ? text(`${g.hg} - ${g.ag}`, cx, mid + rowH * 0.15, { font: F.black, size: Math.min(58, rowH * 0.4), anchor: 'middle', fill: C.text })
+      : text('×', cx, mid + rowH * 0.13, { font: F.black, size: Math.min(50, rowH * 0.34), anchor: 'middle', fill: C.red });
+    let ly = mid + rowH * 0.3;
+    if (g.homeGoals?.length || g.awayGoals?.length) {
+      const gs = Math.min(24, rowH * 0.13);
+      body += text(wrap((g.homeGoals ?? []).join(', '), F.body, gs, nameW + 60, 1)[0] ?? '', cx - 70, ly + gs * 0.4, { font: F.body, size: gs, anchor: 'end', fill: C.muted });
+      body += text(wrap((g.awayGoals ?? []).join(', '), F.body, gs, nameW + 60, 1)[0] ?? '', cx + 70, ly + gs * 0.4, { font: F.body, size: gs, fill: C.muted });
+      ly += gs + 14;
+    }
+    if (g.bolao !== undefined) {
+      const ph = Math.min(52, rowH * 0.34);
+      const pw = 196;
+      const b = g.bolao;
+      const pcts = b ? [b.h, b.d, b.a] : [0, 0, 0];
+      const winner = played ? (hw ? 0 : aw ? 2 : 1) : b && b.n ? pcts.indexOf(Math.max(...pcts)) : -1;
+      ['1', 'X', '2'].forEach((lab, k) => {
+        body += pill(cx - pw * 1.5 - 20 + k * (pw + 20), ly - ph * 0.35, pw, ph, lab, b && b.n ? `${pcts[k]}%` : '', k === winner);
+      });
+    }
+  });
+  if (hasPills) {
+    const n = games.reduce((t, g) => t + (g.bolao?.n ?? 0), 0);
+    body += text(n ? `PALPITES DO BOLÃO · ${n} NO TOTAL` : 'PALPITES DO BOLÃO · RESPONDA NO GRUPO', W / 2, top + cardH + 42, { font: F.bold, size: 24, anchor: 'middle', fill: C.faint, tracking: 0.1 });
+  }
+  if (s.cta) {
+    const y = top + cardH + labelH + 12;
+    body += `<rect x="${x0}" y="${y}" width="${cw}" height="72" rx="36" fill="${C.red}"/>${text(up(s.cta), W / 2, y + 48, { font: F.black, size: 36, anchor: 'middle', fill: '#fff', tracking: 0.06 })}`;
+  }
+  return frame(s, body).svg;
+}
+
 export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'ranking':
@@ -462,6 +556,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return headline(spec);
     case 'quotes':
       return quotes(spec);
+    case 'scoreboard':
+      return scoreboard(spec);
   }
 }
 

@@ -23,6 +23,7 @@ export const TONE_LABEL: Record<Tone, string> = {
 };
 
 export const PROGRAMS: ProgramDef[] = [
+  { key: 'resultados', name: 'Resultados da Rodada', description: 'Placar de todos os jogos da rodada com os autores dos gols', scope: 'division', defaultTone: 'jornalistico', art: 'resultados' },
   { key: 'previa', name: 'Prévia da Rodada', description: 'Todos os jogos da próxima rodada com o momento de cada clube', scope: 'division', defaultTone: 'jornalistico', art: 'pre_jogo' },
   { key: 'cara_a_cara', name: 'Cara a Cara', description: 'Perguntas diferentes para cada treinador do confronto', scope: 'match', defaultTone: 'jornalistico', art: 'cara_a_cara' },
   { key: 'power_ranking', name: 'Power Ranking', description: 'Ranking além da tabela, com subida e queda', scope: 'division', defaultTone: 'analitico', art: 'power_ranking' },

@@ -18,7 +18,8 @@ import {
   type LeagueView,
   type Match,
 } from '@sm/core';
-import { crestDataUri, type ArtSpec, type ClubRef } from './art.js';
+import { crestDataUri, type ArtSpec, type ClubRef, type ScoreGame } from './art.js';
+import type { Bolao } from './leagueView.js';
 
 export interface ContentForArt {
   title: string;
@@ -28,6 +29,12 @@ export interface ContentForArt {
   programName: string;
   data: Record<string, unknown>;
 }
+
+/** "Harry KANE" → "Kane" */
+const shortName = (n: string) => {
+  const last = n.trim().split(/\s+/).at(-1) ?? n;
+  return last.charAt(0) + last.slice(1).toLocaleLowerCase('pt-BR');
+};
 
 const weekday = (d: string | null) => {
   if (!d) return null;
@@ -57,6 +64,19 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     }
     return null;
   };
+
+  const bolao: Bolao = (view as LeagueView & { bolao?: Bolao }).bolao ?? {};
+  const scorers = (m: Match, id: string) => m.goals.filter((g) => g.smClubId === id && g.player).map((g) => `${shortName(g.player)}${g.minute !== null ? ` ${g.minute}'` : ''}`);
+  const game = async (m: Match, status: string, pills: boolean): Promise<ScoreGame> => ({
+    home: await ref(m.home, m.homeId),
+    away: await ref(m.away, m.awayId),
+    hg: m.played ? m.homeGoals : null,
+    ag: m.played ? m.awayGoals : null,
+    status,
+    bolao: pills ? (bolao[m.smId] ?? null) : undefined,
+    homeGoals: m.played ? scorers(m, m.homeId) : [],
+    awayGoals: m.played ? scorers(m, m.awayId) : [],
+  });
 
   switch (c.programKey) {
     case 'power_ranking': {
@@ -121,14 +141,35 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const nr = nextRound(div);
       if (nr === null) break;
       const games = roundMatches(div, nr);
+      const when = weekday(games[0]?.date ?? null);
       return {
-        kind: 'fixtures',
+        kind: 'scoreboard',
         kicker: c.programKey === 'previa' ? 'Prévia da Rodada' : 'Bolão Insider',
         title: `Rodada ${nr}`,
-        subtitle: [div.name, weekday(games[0]?.date ?? null)].filter(Boolean).join(' · '),
+        subtitle: `${games.length} jogos${when ? ` · ${when}` : ''}`,
+        comp: div.name,
+        compRight: when ?? undefined,
         footer,
-        rows: await Promise.all(games.map(async (m) => ({ home: await ref(m.home, m.homeId), away: await ref(m.away, m.awayId) }))),
+        games: await Promise.all(games.map((m) => game(m, '', true))),
         cta: c.programKey === 'bolao_insider' ? 'Crave o placar no grupo' : undefined,
+      };
+    }
+
+    case 'resultados': {
+      if (!div) break;
+      const r = lastPlayedRound(div);
+      if (r === null) break;
+      const games = roundMatches(div, r).filter((m) => m.played);
+      const withPreds = games.some((m) => bolao[m.smId]?.n);
+      return {
+        kind: 'scoreboard',
+        kicker: 'Resultados',
+        title: `Rodada ${r}`,
+        subtitle: `${games.reduce((t, m) => t + (m.homeGoals ?? 0) + (m.awayGoals ?? 0), 0)} gols em ${games.length} jogos`,
+        comp: div.name,
+        compRight: weekday(games[0]?.date ?? null) ?? undefined,
+        footer,
+        games: await Promise.all(games.map((m) => game(m, 'Fim', withPreds))),
       };
     }
 

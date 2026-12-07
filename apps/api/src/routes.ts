@@ -115,10 +115,16 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const u = await user(req);
     const role = requireRole(u, id, 'coach');
     const status = (req.query as { status?: string }).status;
-    let q = ctx.db.from('content_items').select('id,status,title,body,tone,scope,created_at,approved_at,programs(key,name),publications(id,status,mode,sent_at,scheduled_at,wa_groups(name))').eq('league_id', id).order('created_at', { ascending: false }).limit(60);
+    let q = ctx.db.from('content_items').select('id,status,title,body,tone,scope,created_at,approved_at,programs(key,name),publications(id,status,mode,sent_at,scheduled_at,wa_groups(name)),artworks(storage_path,status,created_at)').eq('league_id', id).order('created_at', { ascending: false }).limit(60);
     if (role === 'coach') q = q.eq('status', 'published');
     else if (status) q = q.eq('status', status);
-    return { items: must(await q, 'conteúdos') };
+    const items = must(await q, 'conteúdos') as Array<Record<string, unknown> & { artworks?: Array<{ storage_path: string | null; status: string; created_at: string }> }>;
+    // última arte pronta de cada conteúdo, com URL assinada (uma chamada para todas)
+    const latest = items.map((it) => (it.artworks ?? []).filter((a) => a.status === 'ready' && a.storage_path).sort((x, y) => y.created_at.localeCompare(x.created_at))[0]?.storage_path ?? null);
+    const paths = latest.filter((x): x is string => !!x);
+    const signed = paths.length ? ((await ctx.db.storage.from('artworks').createSignedUrls(paths, 3600)).data ?? []) : [];
+    const urlOf = new Map(signed.map((x) => [x.path, x.signedUrl]));
+    return { items: items.map(({ artworks: _a, ...it }, i) => ({ ...it, art_url: latest[i] ? (urlOf.get(latest[i]!) ?? null) : null })) };
   });
 
   app.patch('/content/:cid', async (req) => {

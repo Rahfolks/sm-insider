@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { nextRound, PROGRAMS, TONE_LABEL, TONES, type GenResult, type ProgramDef, type Tone } from '@sm/core';
 import { ago, api, ApiError, useAsync, useHash } from '../lib';
-import { atLeast, Empty, ErrorBox, Loading, Notice, Sheet, useApp, useToast } from '../ui';
+import { atLeast, Empty, ErrorBox, Icon, Loading, MatchCard, Notice, Sheet, UTabs, useApp, useToast } from '../ui';
 import { STATUS_LABEL, type ContentRow } from './Insider';
 
 type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; listen: boolean; jid: string | null };
@@ -91,10 +91,91 @@ function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () => void }
   );
 }
 
+type Row = ContentRow & { art_url?: string | null };
+
+/** Grupos de programas e o formato de arte de cada um. */
+const GROUPS: Array<{ name: string; keys: string[] }> = [
+  { name: 'Rodada', keys: ['resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
+  { name: 'Análise', keys: ['power_ranking', 'raio_x', 'craque', 'sem_filtro', 'cadeira_quente'] },
+  { name: 'Conversa com o grupo', keys: ['microfone_aberto', 'resenha_da_rodada'] },
+];
+const SOON = ['selecao_da_rodada', 'mercado_da_bola', 'tomou_uma_facada', 'giro_europeu', 'central_das_copas'];
+const FORMAT: Record<string, string> = {
+  resultados: 'Placar',
+  previa: 'Placar',
+  bolao_insider: 'Placar + palpites',
+  cara_a_cara: 'Confronto',
+  power_ranking: 'Ranking',
+  raio_x: 'Tabela',
+  craque: 'Destaque',
+  sem_filtro: 'Confronto',
+  cadeira_quente: 'Manchete',
+  microfone_aberto: 'Manchete',
+  resenha_da_rodada: 'Falas',
+};
+
+/** Miniatura esquemática do formato da arte. */
+function Thumb({ k }: { k: string }) {
+  const f = FORMAT[k] ?? 'Manchete';
+  const bar = (y: number, w = 44, o = 0.5) => <rect x={10} y={y} width={w} height={5} rx={2.5} fill="currentColor" opacity={o} />;
+  return (
+    <svg viewBox="0 0 64 80" className="thumb" aria-hidden="true">
+      <rect width="64" height="80" rx="8" fill="var(--bg)" />
+      <path d="M44 0h20v20z" fill="var(--brand)" />
+      {bar(10, 22, 0.9)}
+      {f.startsWith('Placar') && [26, 38, 50, 62].map((y) => (
+        <g key={y}>
+          <circle cx="16" cy={y} r="3.5" fill="currentColor" opacity=".6" />
+          <rect x="27" y={y - 3} width="10" height="6" rx="2" fill="currentColor" />
+          <circle cx="48" cy={y} r="3.5" fill="currentColor" opacity=".6" />
+        </g>
+      ))}
+      {f === 'Confronto' && (
+        <>
+          <circle cx="18" cy="38" r="9" fill="currentColor" opacity=".55" />
+          <circle cx="46" cy="38" r="9" fill="currentColor" opacity=".55" />
+          <rect x="28" y="35" width="8" height="6" rx="2" fill="var(--brand)" />
+          {bar(56, 44, 0.35)}
+          {bar(64, 30, 0.35)}
+        </>
+      )}
+      {(f === 'Ranking' || f === 'Tabela') && [24, 32, 40, 48, 56, 64].map((y, i) => <rect key={y} x="10" y={y} width="44" height="5" rx="2" fill={i === 0 && f === 'Ranking' ? 'var(--brand)' : 'currentColor'} opacity={i === 0 ? 1 : 0.4} />)}
+      {(f === 'Destaque' || f === 'Manchete') && (
+        <>
+          {bar(22, 40, 0.9)}
+          {bar(30, 32, 0.9)}
+          <rect x="10" y="44" width="13" height="14" rx="3" fill="currentColor" opacity=".35" />
+          <rect x="26" y="44" width="13" height="14" rx="3" fill="var(--brand)" />
+          <rect x="42" y="44" width="13" height="14" rx="3" fill="currentColor" opacity=".35" />
+        </>
+      )}
+      {f === 'Falas' && [24, 42, 60].map((y) => <rect key={y} x="10" y={y} width="44" height="13" rx="3" fill="currentColor" opacity=".3" />)}
+    </svg>
+  );
+}
+
+/** Prévia de como a mensagem chega no grupo (balão do WhatsApp). */
+function WaPreview({ title, body, art, busy }: { title: string; body: string; art?: string | null; busy?: boolean }) {
+  return (
+    <div className="wa">
+      <div className="wa-bar"><span className="wa-av">SM</span><div><b>La Liga</b><small>SM Insider, você</small></div></div>
+      <div className="wa-chat">
+        <div className="wa-bubble">
+          {art ? <img src={art} alt="Arte do conteúdo" /> : <div className="wa-art">{busy ? <span className="spin" /> : <span>A arte aparece aqui depois de salvar</span>}</div>}
+          <b>{title || 'Título'}</b>
+          <p>{body || 'O texto do conteúdo aparece aqui.'}</p>
+          <small>agora</small>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Editorial() {
   const { view, league, role } = useApp();
   const toast = useToast();
   const [, arg] = useHash();
+  const [tab, setTab] = useState<'criar' | 'fila' | 'publicados'>('criar');
   const [program, setProgram] = useState<ProgramDef | null>(null);
   const [division, setDivision] = useState(view?.divisions[0]?.name ?? '');
   const [matchId, setMatchId] = useState('');
@@ -105,11 +186,13 @@ export function Editorial() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [editing, setEditing] = useState<ContentRow | null>(null);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [saved, setSaved] = useState<Row | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [artUrl, setArtUrl] = useState<Record<string, string>>({});
   const programs = useAsync(() => api<{ ai: boolean }>('/programs'), []);
-  const queue = useAsync(() => api<{ items: ContentRow[] }>(`/leagues/${league.id}/content`), [league.id]);
+  const queue = useAsync(() => api<{ items: Row[] }>(`/leagues/${league.id}/content`), [league.id]);
+  const admin = atLeast(role, 'league_admin');
 
   // atalhos vindos de outras telas: #editorial/cara_a_cara:<matchId> ou #editorial/resenha_da_rodada:1,2,3
   useEffect(() => {
@@ -117,11 +200,10 @@ export function Editorial() {
     const [key, rest] = arg.split(':');
     const p = PROGRAMS.find((x) => x.key === key);
     if (!p) return;
-    setProgram(p);
-    setTone(p.defaultTone);
-    setPreview(null);
+    pick(p);
     if (p.key === 'cara_a_cara' && rest) setMatchId(rest);
     if (p.key === 'resenha_da_rodada' && rest) setQuoteIds(rest.split(',').map(Number).filter(Boolean));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arg]);
 
   const upcoming = useMemo(
@@ -133,20 +215,30 @@ export function Editorial() {
     [view],
   );
 
-  const scope = () =>
-    program?.scope === 'match' ? { matchId } : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : { division };
+  function pick(p: ProgramDef) {
+    setTab('criar');
+    setProgram(p);
+    setTone(p.defaultTone);
+    setPreview(null);
+    setEditing(null);
+    setSaved(null);
+    setTimeout(() => document.getElementById('ed-config')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
+
+  const scope = () => (program?.scope === 'match' ? { matchId } : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : { division });
 
   const runPreview = async () => {
     if (!program) return;
     if (program.scope === 'match' && !matchId) return toast('Escolha o confronto.', true);
     setBusy('preview');
-    setEditing(null);
+    setSaved(null);
     try {
       const p = await api<Preview>(`/leagues/${league.id}/content/preview`, { method: 'POST', body: { program: program.key, scope: scope(), tone, ai: useAI } });
       setPreview(p);
       if (p.result.ok) {
         setTitle(p.result.title);
         setBody(p.result.body + (p.result.questions ? '\n\n' + Object.entries(p.result.questions).map(([c, qs]) => `Para ${c}:\n${qs.map((q) => `• ${q}`).join('\n')}`).join('\n\n') : ''));
+        setTimeout(() => document.getElementById('ed-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
       }
     } catch (e) {
       toast((e as Error).message, true);
@@ -155,38 +247,56 @@ export function Editorial() {
     }
   };
 
+  const makeArt = async (id: string) => {
+    setBusy(`art:${id}`);
+    try {
+      const r = await api<{ signedUrl?: string | null }>(`/content/${id}/art`, { method: 'POST' });
+      if (r.signedUrl) setArtUrl((x) => ({ ...x, [id]: r.signedUrl! }));
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Salva (rascunho ou nova versão) e já gera a arte. */
   const save = async () => {
     if (title.trim().length < 3 || body.trim().length < 10) return toast('Título e texto estão curtos demais.', true);
     setBusy('save');
     try {
+      let id: string;
       if (editing) {
         await api(`/content/${editing.id}`, { method: 'PATCH', body: { title, body } });
+        id = editing.id;
         toast('Nova versão salva. Ela volta para rascunho e precisa de aprovação.');
       } else if (preview?.result.ok && program) {
-        await api(`/leagues/${league.id}/content`, {
+        const r = await api<{ id: string }>(`/leagues/${league.id}/content`, {
           method: 'POST',
           body: { program: program.key, scope: scope(), tone, title, body, data: { ...preview.result.data, poll: preview.result.poll }, missing: preview.result.missing },
         });
-        toast('Rascunho salvo. Aprove na fila editorial para publicar.');
-      }
-      setTimeout(() => document.getElementById('fila-editorial')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+        id = r.id;
+        toast('Rascunho salvo. Gerando a arte…');
+      } else return;
+      const row: Row = { ...(editing ?? ({} as Row)), id, title, body, status: 'draft', programs: editing?.programs ?? { key: program!.key, name: program!.name }, publications: editing?.publications ?? [], created_at: new Date().toISOString() } as Row;
+      setSaved(row);
       setPreview(null);
       setEditing(null);
       queue.reload();
+      await makeArt(id);
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
-      setBusy(null);
+      setBusy((b) => (b === 'save' ? null : b));
     }
   };
 
-  const act = async (c: ContentRow, action: 'approve' | 'reject' | 'art', thenPublish = false) => {
+  const act = async (c: Row, action: 'approve' | 'reject', thenPublish = false) => {
     setBusy(`${action}:${c.id}`);
     try {
-      const r = await api<{ signedUrl?: string | null }>(`/content/${c.id}/${action}`, { method: 'POST' });
-      if (action === 'art' && r.signedUrl) setArtUrl((x) => ({ ...x, [c.id]: r.signedUrl! }));
-      toast(action === 'approve' ? 'Aprovado.' : action === 'reject' ? 'Rejeitado.' : 'Arte gerada.');
+      await api(`/content/${c.id}/${action}`, { method: 'POST' });
+      toast(action === 'approve' ? 'Aprovado.' : 'Rejeitado.');
       if (thenPublish) setPublishing({ ...c, status: 'approved' });
+      if (saved?.id === c.id) setSaved({ ...c, status: action === 'approve' ? 'approved' : 'rejected' });
       queue.reload();
     } catch (e) {
       toast((e as Error).message, true);
@@ -195,145 +305,214 @@ export function Editorial() {
     }
   };
 
-  const res = preview?.result;
-  return (
-    <div className="wrap grid">
-      <section className="card c7">
-        {!editing && (
-          <>
-            <h2 className="h2">1. Programa</h2>
-            <div className="opts">
-              {PROGRAMS.map((p) => (
-                <button key={p.key} className={`opt ${program?.key === p.key ? 'on' : ''}`} onClick={() => { setProgram(p); setTone(p.defaultTone); setPreview(null); }}>
-                  <b>{p.name}</b>
-                  <span>{p.description}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
+  const edit = (c: Row) => {
+    setTab('criar');
+    setEditing(c);
+    setSaved(null);
+    setPreview(null);
+    setProgram(PROGRAMS.find((p) => p.key === c.programs.key) ?? null);
+    setTitle(c.title);
+    setBody(c.body);
+    setTimeout(() => document.getElementById('ed-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
 
-        {program && !editing && (
-          <>
-            <h2 className="h2" style={{ marginTop: 20 }}>2. Escopo e tom</h2>
-            <div className="row">
+  const items = queue.data?.items ?? [];
+  const pending = items.filter((c) => ['draft', 'in_review', 'approved', 'scheduled'].includes(c.status));
+  const published = items.filter((c) => c.status === 'published');
+  const res = preview?.result;
+  const art = (c: Row) => artUrl[c.id] ?? c.art_url ?? null;
+
+  const card = (c: Row) => {
+    const lastPub = c.publications?.[0];
+    return (
+      <article key={c.id} className="qcard">
+        <button className="qart" onClick={() => !art(c) && makeArt(c.id)} aria-label={art(c) ? `Arte: ${c.title}` : 'Gerar arte'}>
+          {art(c) ? <img src={art(c)!} alt="" loading="lazy" /> : busy === `art:${c.id}` ? <span className="spin" /> : <span className="sm muted">Gerar arte</span>}
+        </button>
+        <div className="qbody">
+          <div className="qtags">
+            <span className="tag br">{c.programs.name}</span>
+            <span className={`tag ${c.status === 'published' ? 'ok' : c.status === 'approved' || c.status === 'scheduled' ? 'warn' : ''}`}>{STATUS_LABEL[c.status]}</span>
+          </div>
+          <b className="qtitle">{c.title}</b>
+          <span className="sm muted">
+            {ago(c.created_at)}
+            {lastPub ? ` · ${lastPub.mode === 'simulation' ? 'simulação' : 'envio'} ${lastPub.status}${lastPub.wa_groups ? ` → ${lastPub.wa_groups.name}` : ''}` : ''}
+          </span>
+          <div className="qact">
+            {c.status === 'draft' && admin && <button className="btn pri" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve', true)}>{busy === `approve:${c.id}` ? <span className="spin" /> : 'Aprovar e publicar'}</button>}
+            {['approved', 'scheduled', 'published'].includes(c.status) && <button className="btn pri" onClick={() => setPublishing(c)}>{c.status === 'published' ? 'Publicar de novo' : 'Publicar'}</button>}
+            {c.status !== 'published' && <button className="mini" onClick={() => edit(c)}>Editar</button>}
+            {art(c) && <button className="mini" disabled={busy === `art:${c.id}`} onClick={() => makeArt(c.id)}>Refazer arte</button>}
+            {c.status === 'draft' && admin && <button className="mini" onClick={() => act(c, 'reject')}>Rejeitar</button>}
+            {c.status === 'draft' && !admin && <span className="sm faint">Aguardando aprovação do admin</span>}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="wrap">
+      <UTabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          ['criar', 'Criar'],
+          ['fila', `Fila${pending.length ? ` (${pending.length})` : ''}`],
+          ['publicados', 'Publicados'],
+        ]}
+      />
+
+      {tab === 'criar' && (
+        <div className="ed">
+          {!editing && program && (
+            <section className="picked">
+              <div className="pcard on">
+                <Thumb k={program.key} />
+                <span className="pinfo">
+                  <b>{program.name}</b>
+                  <span>{program.description}</span>
+                  <small>{FORMAT[program.key]}</small>
+                </span>
+              </div>
+              <button className="btn auto" onClick={() => { setProgram(null); setPreview(null); setSaved(null); }}>Trocar</button>
+            </section>
+          )}
+          {!editing && !program && (
+            <section>
+              {GROUPS.map((g) => (
+                <div key={g.name} className="pgroup">
+                  <h2 className="eyebrow">{g.name}</h2>
+                  <div className="pgrid">
+                    {g.keys.map((k) => {
+                      const p = PROGRAMS.find((x) => x.key === k);
+                      if (!p) return null;
+                      return (
+                        <button key={k} className="pcard" onClick={() => pick(p)}>
+                          <Thumb k={k} />
+                          <span className="pinfo">
+                            <b>{p.name}</b>
+                            <span>{p.description}</span>
+                            <small>{FORMAT[k]}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              <p className="sm faint">Em breve, quando houver dados: {SOON.map((k) => PROGRAMS.find((p) => p.key === k)?.name).filter(Boolean).join(', ')}.</p>
+            </section>
+          )}
+
+          {program && !editing && !saved && (
+            <section className="card estep" id="ed-config">
+              <h2 className="h2"><span className="stepn">2</span>Configurar</h2>
               {program.scope === 'match' && (
-                <label className="f">
-                  Confronto
-                  <select className="in" value={matchId} onChange={(e) => setMatchId(e.target.value)} id="ed-match">
-                    <option value="">Escolha…</option>
-                    {upcoming.map((m) => (
-                      <option key={m.smId} value={m.smId}>{m.division} · Rod. {m.round} · {m.home} × {m.away}</option>
-                    ))}
-                  </select>
-                </label>
+                <>
+                  <div className="eyebrow">Confronto</div>
+                  {upcoming.length ? (
+                    <div className="pickmatch">
+                      {upcoming.map((m) => (
+                        <div key={m.smId} className={matchId === m.smId ? 'sel' : ''}>
+                          <MatchCard m={m} pills={false} onOpen={() => setMatchId(m.smId)} />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <Empty title="Nenhum jogo futuro capturado" />
+                  )}
+                </>
               )}
               {(program.scope === 'division' || program.scope === 'division_or_all') && (
-                <label className="f">
-                  Divisão
-                  <select className="in" value={division} onChange={(e) => setDivision(e.target.value)} id="ed-div">
-                    {program.scope === 'division_or_all' && <option value="*">Geral (todas)</option>}
-                    {view?.divisions.map((d) => <option key={d.name}>{d.name}</option>)}
-                  </select>
-                </label>
+                <>
+                  <div className="eyebrow">Divisão</div>
+                  <div className="chips">
+                    {program.scope === 'division_or_all' && <button className={division === '*' ? 'on' : ''} onClick={() => setDivision('*')}>Todas</button>}
+                    {view?.divisions.map((d) => <button key={d.name} className={division === d.name ? 'on' : ''} onClick={() => setDivision(d.name)}>{d.name}</button>)}
+                  </div>
+                </>
               )}
               {program.scope === 'quotes' && (
-                <div className="f">
-                  Falas destacadas
-                  <span className="in" style={{ display: 'flex', alignItems: 'center' }}>{quoteIds.length ? `${quoteIds.length} fala(s)` : <a href="#resenha">Escolher na Resenha →</a>}</span>
+                <p className="sm">{quoteIds.length ? `${quoteIds.length} fala(s) escolhidas.` : <a href="#resenha">Escolha as falas na Resenha →</a>}</p>
+              )}
+              <div className="eyebrow">Tom</div>
+              <div className="chips">
+                {TONES.map((t) => <button key={t} className={tone === t ? 'on' : ''} onClick={() => setTone(t)}>{TONE_LABEL[t]}</button>)}
+              </div>
+              <div className="row" style={{ marginTop: 14, alignItems: 'center' }}>
+                <label className="check" title={programs.data?.ai ? '' : 'Configure AI_* no servidor para ativar'}>
+                  <input type="checkbox" checked={useAI} disabled={!programs.data?.ai} onChange={(e) => setUseAI(e.target.checked)} /> Reescrever o tom com IA {programs.data?.ai ? '' : '(não configurada)'}
+                </label>
+                <button className="btn pri auto" onClick={runPreview} disabled={busy === 'preview'}>
+                  {busy === 'preview' ? <span className="spin" /> : preview ? 'Gerar de novo' : 'Gerar conteúdo'}
+                </button>
+              </div>
+              {res && !res.ok && (
+                <div style={{ marginTop: 14 }}>
+                  <Notice title="Geração bloqueada: faltam dados">
+                    {res.reason} {res.missing.length > 0 && <>Faltando: {res.missing.map((m) => m.label).join(', ')}.</>}
+                  </Notice>
                 </div>
               )}
-              <label className="f">
-                Tom
-                <select className="in" value={tone} onChange={(e) => setTone(e.target.value as Tone)} id="ed-tone">
-                  {TONES.map((t) => <option key={t} value={t}>{TONE_LABEL[t]}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
-              <label className="check" title={programs.data?.ai ? '' : 'Configure AI_* no servidor para ativar'}>
-                <input type="checkbox" checked={useAI} disabled={!programs.data?.ai} onChange={(e) => setUseAI(e.target.checked)} /> Reescrever o tom com IA {programs.data?.ai ? '' : '(não configurada)'}
-              </label>
-              <button className="btn pri auto" onClick={runPreview} disabled={busy === 'preview'}>
-                {busy === 'preview' ? <span className="spin" /> : preview ? 'Gerar de novo' : 'Buscar dados e gerar'}
-              </button>
-            </div>
-          </>
-        )}
+            </section>
+          )}
 
-        {res && !res.ok && (
-          <div style={{ marginTop: 16 }}>
-            <Notice title="Geração bloqueada: faltam dados">
-              {res.reason} {res.missing.length > 0 && <>Faltando: {res.missing.map((m) => m.label).join(', ')}.</>}
-            </Notice>
-          </div>
-        )}
-
-        {((res && res.ok) || editing) && (
-          <>
-            <h2 className="h2" style={{ marginTop: 20 }}>{editing ? `Editando: ${editing.programs.name}` : '3. Revisar e editar'}</h2>
-            {preview?.ai?.note && <Notice title={preview.ai.note} />}
-            {res?.ok && res.missing.length > 0 && <p className="sm muted">Ficou de fora por falta de dado: {res.missing.map((m) => m.label).join(', ')}.</p>}
-            <div className="stack">
-              <label className="f">Título<input className="in" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} id="ed-title" /></label>
-              <label className="f">Texto<textarea className="in" value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} id="ed-body" /></label>
-              {res?.ok && res.poll && <p className="sm muted" style={{ margin: 0 }}>Enquete anexada: “{res.poll.question}” ({res.poll.options.length} opções).</p>}
-              <div className="row">
-                <button className="btn auto" onClick={() => { setPreview(null); setEditing(null); }}>Descartar</button>
-                <span />
-                <button className="btn pri auto" onClick={save} disabled={busy === 'save'}>{busy === 'save' ? <span className="spin" /> : editing ? 'Salvar nova versão' : 'Salvar rascunho'}</button>
+          {((res && res.ok) || editing || saved) && (
+            <section className="card estep review" id="ed-review">
+              <div>
+                <h2 className="h2"><span className="stepn">3</span>{saved ? 'Pronto para publicar' : editing ? `Editando: ${editing.programs.name}` : 'Revisar o texto'}</h2>
+                {preview?.ai?.note && <Notice title={preview.ai.note} />}
+                {res?.ok && res.missing.length > 0 && <p className="sm muted">Ficou de fora por falta de dado: {res.missing.map((m) => m.label).join(', ')}.</p>}
+                {saved ? (
+                  <div className="stack">
+                    <p className="muted" style={{ margin: 0 }}>Rascunho salvo{saved.status === 'approved' ? ' e aprovado' : ''}. Confira a arte ao lado.</p>
+                    <div className="qact">
+                      {saved.status === 'draft' && admin && <button className="btn pri" disabled={busy === `approve:${saved.id}`} onClick={() => act(saved, 'approve', true)}>Aprovar e publicar</button>}
+                      {saved.status === 'approved' && <button className="btn pri" onClick={() => setPublishing(saved)}>Publicar</button>}
+                      <button className="btn" onClick={() => edit(saved)}>Editar texto</button>
+                      <button className="btn" disabled={busy === `art:${saved.id}`} onClick={() => makeArt(saved.id)}>Refazer arte</button>
+                      <button className="btn ghost" onClick={() => { setSaved(null); setProgram(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Criar outro</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="stack">
+                    <label className="f">Título<input className="in" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} id="ed-title" /></label>
+                    <label className="f">Texto<textarea className="in" value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} id="ed-body" /></label>
+                    {res?.ok && res.poll && <p className="sm muted" style={{ margin: 0 }}>Enquete anexada: “{res.poll.question}” ({res.poll.options.length} opções).</p>}
+                    <div className="qact">
+                      <button className="btn pri" onClick={save} disabled={busy === 'save'}>{busy === 'save' ? <span className="spin" /> : editing ? 'Salvar versão e gerar arte' : 'Salvar e gerar arte'}</button>
+                      <button className="btn ghost" onClick={() => { setPreview(null); setEditing(null); }}>Descartar</button>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          </>
-        )}
-        {!program && !editing && <p className="sm faint" style={{ marginTop: 16 }}>Programas sem dados disponíveis avisam o que falta em vez de inventar números.</p>}
-      </section>
+              <WaPreview title={title} body={body} art={saved ? art(saved) : editing ? art(editing) : null} busy={!!saved && busy === `art:${saved.id}`} />
+            </section>
+          )}
+        </div>
+      )}
 
-      <section className="card c5" id="fila-editorial">
-        <h2 className="h2">Fila editorial</h2>
-        {queue.error && <ErrorBox error={queue.error} retry={queue.reload} />}
-        {queue.loading && !queue.data ? (
-          <Loading />
-        ) : queue.data?.items.filter((c) => c.status !== 'rejected').length ? (
-          queue.data.items
-            .filter((c) => c.status !== 'rejected')
-            .slice(0, 25)
-            .map((c) => {
-              const lastPub = c.publications?.[0];
-              return (
-                <div key={c.id} className="item" style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
-                  <div style={{ display: 'flex', gap: 8, width: '100%', alignItems: 'center' }}>
-                    <span className="tag br">{c.programs.name}</span>
-                    <span className={`tag ${c.status === 'published' ? 'ok' : c.status === 'approved' ? 'warn' : ''}`} style={{ marginLeft: 'auto' }}>{STATUS_LABEL[c.status]}</span>
-                  </div>
-                  <b>{c.title}</b>
-                  <span className="sm muted">
-                    {ago(c.created_at)}
-                    {lastPub ? ` · ${lastPub.mode === 'simulation' ? 'simulação' : 'envio'} ${lastPub.status}${lastPub.wa_groups ? ` → ${lastPub.wa_groups.name}` : ''}` : ''}
-                  </span>
-                  {artUrl[c.id] && <img className="artimg" src={artUrl[c.id]} alt={`Arte: ${c.title}`} style={{ maxWidth: 220 }} />}
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {c.status !== 'published' && <button className="mini" onClick={() => { setEditing(c); setPreview(null); setTitle(c.title); setBody(c.body); }}>Editar</button>}
-                    {c.status === 'draft' && atLeast(role, 'league_admin') && <button className="mini on" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve', true)}>{busy === `approve:${c.id}` ? 'Aprovando…' : 'Aprovar e publicar'}</button>}
-                    {c.status === 'draft' && !atLeast(role, 'league_admin') && <span className="sm faint">Aguardando aprovação do admin</span>}
-                    {c.status === 'draft' && atLeast(role, 'league_admin') && <button className="mini" onClick={() => act(c, 'reject')}>Rejeitar</button>}
-                    <button className="mini" disabled={busy === `art:${c.id}`} onClick={() => act(c, 'art')}>{busy === `art:${c.id}` ? 'Gerando…' : 'Gerar arte'}</button>
-                    {['approved', 'scheduled', 'published'].includes(c.status) && <button className="mini" onClick={() => setPublishing(c)}>Publicar</button>}
-                  </div>
-                </div>
-              );
-            })
-        ) : (
-          <Empty title="Fila vazia">Rascunhos, aprovados e publicados aparecem aqui.</Empty>
-        )}
-      </section>
+      {tab !== 'criar' && (
+        <section>
+          {queue.error && <ErrorBox error={queue.error} retry={queue.reload} />}
+          {queue.loading && !queue.data ? (
+            <Loading />
+          ) : (tab === 'fila' ? pending : published).length ? (
+            <div className="qgrid">{(tab === 'fila' ? pending : published).slice(0, 30).map(card)}</div>
+          ) : (
+            <Empty title={tab === 'fila' ? 'Fila vazia' : 'Nada publicado ainda'}>{tab === 'fila' ? 'Rascunhos e aprovados aparecem aqui.' : 'O que for enviado ao grupo aparece aqui.'}</Empty>
+          )}
+        </section>
+      )}
 
       <Sheet open={!!publishing} onClose={() => setPublishing(null)}>
         {publishing && (
           <>
-            <h2 className="h2" style={{ fontSize: 28 }}>Publicar</h2>
+            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Publicar</h2>
             <p className="muted" style={{ marginTop: 0 }}>{publishing.title}</p>
-            <PublishPanel item={publishing} onDone={() => { setPublishing(null); queue.reload(); }} />
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); queue.reload(); if (saved) setSaved(null); setTab('publicados'); }} />
           </>
         )}
       </Sheet>

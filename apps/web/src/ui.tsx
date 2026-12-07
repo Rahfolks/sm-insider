@@ -219,21 +219,91 @@ export function StandingsTable({ rows, compact, promote = 0, relegate = 0 }: { r
   );
 }
 
-export function MatchRow({ m, onOpen }: { m: Match; onOpen?: (m: Match) => void }) {
+export type BolaoPct = { h: number; d: number; a: number; n: number };
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+export const matchStatus = (m: Match) =>
+  m.played
+    ? 'Fim'
+    : !m.date
+      ? `Rodada ${m.round}`
+      : m.date === todayIso()
+        ? 'Hoje'
+        : new Date(`${m.date}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+
+/** Pastilhas do Bolão: % de palpites em casa / empate / fora. No jogo encerrado, acende o resultado. */
+export function BolaoPills({ m, b }: { m: Match; b?: BolaoPct }) {
+  const has = !!b?.n;
+  const pcts = b ? [b.h, b.d, b.a] : [0, 0, 0];
+  const on = m.played ? (m.homeGoals! > m.awayGoals! ? 0 : m.homeGoals! < m.awayGoals! ? 2 : 1) : has ? pcts.indexOf(Math.max(...pcts)) : -1;
   return (
-    <button className="match" onClick={() => onOpen?.(m)} aria-label={`${m.home} contra ${m.away}`}>
-      <span className="club h">
-        <span>{m.home}</span>
-        <Crest name={m.home} size={22} />
+    <div className="mc-pills" aria-label={has ? `Palpites do Bolão: casa ${b!.h}%, empate ${b!.d}%, fora ${b!.a}% (${b!.n} palpites)` : 'Sem palpites do Bolão ainda'}>
+      {['1', 'X', '2'].map((l, i) => (
+        <span key={l} className={`pill ${i === on ? 'on' : ''}`}>
+          <b>{l}</b>
+          {has ? `${pcts[i]}%` : '–'}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Card de jogo no estilo placar ao vivo: mandante à direita, placar/status no centro, visitante à esquerda. */
+export function MatchCard({ m, onOpen, pills = true }: { m: Match; onOpen?: (m: Match) => void; pills?: boolean }) {
+  const ctx = useContext(AppCtx);
+  const b = ctx?.view?.bolao?.[m.smId];
+  const hw = m.played && m.homeGoals! > m.awayGoals!;
+  const aw = m.played && m.awayGoals! > m.homeGoals!;
+  const showPills = pills && (!m.played || !!b?.n);
+  return (
+    <button className="mc" onClick={() => onOpen?.(m)} aria-label={`${m.home} ${m.played ? `${m.homeGoals} a ${m.awayGoals}` : 'contra'} ${m.away}`}>
+      <span className="mc-row">
+        <span className={`mc-team h ${hw ? 'win' : m.played ? 'lose' : ''}`}>{m.home}</span>
+        <Crest name={m.home} size={28} />
+        <span className="mc-mid">
+          <small>{matchStatus(m)}</small>
+          <b>{m.played ? `${m.homeGoals} - ${m.awayGoals}` : '×'}</b>
+        </span>
+        <Crest name={m.away} size={28} />
+        <span className={`mc-team ${aw ? 'win' : m.played ? 'lose' : ''}`}>{m.away}</span>
       </span>
-      <span className="score">
-        {m.played ? `${m.homeGoals}–${m.awayGoals}` : '×'}
-        <small>{m.played ? 'Encerrado' : m.date ? new Date(`${m.date}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : `Rod. ${m.round}`}</small>
-      </span>
-      <Club name={m.away} size={22} />
+      {showPills && <BolaoPills m={m} b={b} />}
     </button>
   );
 }
+
+/** Grupo de jogos com cabeçalho da competição (troféu + nome + complemento à direita). */
+export function MatchGroup({ title, right, matches, onOpen, pills, children }: { title: string; right?: ReactNode; matches: Match[]; onOpen?: (m: Match) => void; pills?: boolean; children?: ReactNode }) {
+  return (
+    <div className="mgroup">
+      <div className="mgroup-h">
+        <span className="ico"><Icon k="trophy" s={16} /></span>
+        <b>{title}</b>
+        {right && <span className="r">{right}</span>}
+      </div>
+      {children}
+      {matches.length ? matches.map((m) => <MatchCard key={m.smId} m={m} onOpen={onOpen} pills={pills} />) : <div style={{ padding: 16 }}><Empty title="Nenhum jogo capturado" /></div>}
+    </div>
+  );
+}
+
+/** Abas sublinhadas (estilo "Meus jogos / Todos os jogos"). */
+export function UTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<[T, string]> }) {
+  return (
+    <div className="utabs" role="tablist">
+      {items.map(([k, label]) => (
+        <button key={k} role="tab" aria-selected={value === k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export const MatchRow = MatchCard;
 
 /* ---------- contexto da liga ---------- */
 export type Role = 'superadmin' | 'league_admin' | 'editor' | 'coach';
@@ -252,7 +322,7 @@ export interface Me {
   memberships: Array<{ league_id: string; role: Role }>;
   leagues: LeagueInfo[];
 }
-export type ViewData = LeagueView & { lastSync: string | null; crests?: Record<string, string> };
+export type ViewData = LeagueView & { lastSync: string | null; crests?: Record<string, string>; bolao?: Record<string, BolaoPct> };
 export interface Ctx {
   me: Me;
   league: LeagueInfo;

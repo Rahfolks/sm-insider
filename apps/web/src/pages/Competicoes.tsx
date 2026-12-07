@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { headToHead, nextRound, lastPlayedRound, rowOf, topScorers, generate, type DivisionView, type Match } from '@sm/core';
 import { go } from '../lib';
-import { atLeast, Club, Crest, Empty, Form, MatchRow, Sheet, StandingsTable, useApp } from '../ui';
+import { atLeast, Club, Crest, Empty, Form, MatchCard, MatchGroup, matchStatus, Sheet, StandingsTable, useApp } from '../ui';
 
 /** Página de um confronto: prévia, retrospecto, números e perguntas editoriais (ou pós-jogo). */
 export function MatchSheet({ m, onClose }: { m: Match | null; onClose: () => void }) {
@@ -72,7 +72,7 @@ export function MatchSheet({ m, onClose }: { m: Match | null; onClose: () => voi
       )}
       <div className="card" style={{ marginTop: 12 }}>
         <h3 className="h2">Retrospecto na temporada</h3>
-        {h2h.length ? h2h.map((x) => <MatchRow key={x.smId} m={x} />) : <Empty title="Primeiro encontro nesta temporada">Temporadas anteriores ainda não foram importadas.</Empty>}
+        {h2h.length ? h2h.map((x) => <MatchCard key={x.smId} m={x} pills={false} />) : <Empty title="Primeiro encontro nesta temporada">Temporadas anteriores ainda não foram importadas.</Empty>}
       </div>
       {cara?.ok && (
         <div className="card" style={{ marginTop: 12 }}>
@@ -99,15 +99,22 @@ function Rounds({ div, onOpen }: { div: DivisionView; onOpen: (m: Match) => void
   const [r, setR] = useState(nextRound(div) ?? lastPlayedRound(div) ?? rounds[0] ?? 0);
   const i = rounds.indexOf(r);
   if (!rounds.length) return <Empty title="Nenhum jogo capturado">Abra resultados e calendário no Soccer Manager com a extensão ativa.</Empty>;
+  const ms = div.matches.filter((m) => m.round === r);
   return (
     <>
-      <div className="row" style={{ marginBottom: 8, alignItems: 'center' }}>
-        <button className="btn auto" disabled={i <= 0} onClick={() => setR(rounds[i - 1]!)}>← Anterior</button>
-        <b style={{ textAlign: 'center', font: '700 20px var(--disp)' }}>Rodada {r}</b>
-        <button className="btn auto" disabled={i >= rounds.length - 1} onClick={() => setR(rounds[i + 1]!)}>Próxima →</button>
-      </div>
-      {div.matches.filter((m) => m.round === r).map((m) => <MatchRow key={m.smId} m={m} onOpen={onOpen} />)}
-      <p className="sm faint">A extensão captura as rodadas que você abre no jogo; rodadas fora dessa janela não aparecem.</p>
+      <MatchGroup
+        title={div.name}
+        matches={ms}
+        onOpen={onOpen}
+        right={
+          <span className="rnav">
+            <button aria-label="Rodada anterior" disabled={i <= 0} onClick={() => setR(rounds[i - 1]!)}>‹</button>
+            <span>Rodada {r}{ms[0] ? ` · ${matchStatus(ms[0])}` : ''}</span>
+            <button aria-label="Próxima rodada" disabled={i >= rounds.length - 1} onClick={() => setR(rounds[i + 1]!)}>›</button>
+          </span>
+        }
+      />
+      <p className="sm faint">Jogos da rodada {r}. Toque em um jogo para ver gols, retrospecto e o Cara a Cara. As pastilhas 1 · X · 2 mostram os palpites do Bolão.</p>
     </>
   );
 }
@@ -132,7 +139,7 @@ export function Competicoes() {
           <button key={d.name} className={d.name === div.name ? 'on' : ''} onClick={() => setDivName(d.name)}>{d.name}</button>
         ))}
       </div>
-      <section className="card">
+      <section className={tab === 'rodadas' ? '' : 'card'}>
         {tab === 'tabela' && <StandingsTable rows={div.standings} promote={idx > 0 ? 2 : 0} relegate={idx < n - 1 ? 2 : 0} />}
         {tab === 'rodadas' && <Rounds div={div} onOpen={setOpen} />}
         {tab === 'artilharia' &&

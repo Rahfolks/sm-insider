@@ -56,6 +56,16 @@ describe('arte', () => {
   });
 });
 
+describe('arte placar', () => {
+  it('renderiza resultados e bolão sem texto solto', async () => {
+    const t = { name: 'A', smId: '1' };
+    const spec = { kind: 'scoreboard' as const, kicker: 'Resultados', title: 'Rodada 9', footer: 'T3', comp: 'Divisão 2', games: [{ home: t, away: { name: 'B', smId: '2' }, hg: 2, ag: 1, status: 'Fim', homeGoals: ["Kane 31'"] }, { home: t, away: t, hg: null, ag: null, status: '', bolao: { h: 50, d: 25, a: 25, n: 4 } }], cta: 'Crave' };
+    expect(artworkSvg(spec)).not.toContain('<text');
+    const meta = await sharp(await renderArtwork(spec)).metadata();
+    expect([meta.width, meta.height]).toEqual([1080, 1350]);
+  });
+});
+
 describe('HTTP', () => {
   const app = buildApp({ env, db: createDb(env), wa: new SimulatedDriver(), log: pino({ level: 'silent' }) });
   it('/health responde sem login', async () => {

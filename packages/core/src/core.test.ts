@@ -65,11 +65,14 @@ describe('geradores', () => {
     expect(r.body).not.toMatch(/NaN|undefined/);
   });
   it('todos os programas com dados geram texto sem NaN/undefined', () => {
-    for (const k of ['previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
+    for (const k of ['resultados', 'previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
       const r = generate(league, k, { division: 'Divisão 1' });
       expect(r.ok, k).toBe(true);
       if (r.ok) expect(r.title + r.body, k).not.toMatch(/NaN|undefined|null/);
     }
+    const res = generate(league, 'resultados', { division: 'Divisão 1' });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.body).toMatch(/×/);
     const m = generate(league, 'microfone_aberto', { division: '*' });
     expect(m.ok).toBe(true);
   });
