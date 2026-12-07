@@ -247,6 +247,9 @@ export type ArtSpec =
   | { kind: 'player'; kicker: string; footer: string; name: string; club: ClubRef; stats: Array<{ value: string; label: string }>; others?: Array<{ name: string; value: string }> }
   | { kind: 'headline'; kicker: string; title: string; footer: string; club?: ClubRef; lines?: string[]; stats?: Array<{ value: string; label: string }>; form?: FormResult[] }
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
+  | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string }
+  | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
+  | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
 /** Jogo no placar estilo "ao vivo": placar ou status no centro, palpites do Bolão (1/X/2) e autores dos gols. */
@@ -540,6 +543,129 @@ function scoreboard(s: Extract<ArtSpec, { kind: 'scoreboard' }>): string {
   return frame(s, body).svg;
 }
 
+/* ---------- Jornal da Rodada: capa de jornal em papel ---------- */
+const PAPER = { bg: '#F2EDE3', ink: '#15130F', soft: '#5C564B', rule: '#15130F', box: '#E7E0D2' };
+
+function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
+  const P = 56;
+  let b = '';
+  // cabeçalho
+  b += `<rect x="${P}" y="54" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text('O INSIDER', W / 2, 186, { font: F.black, size: 150, anchor: 'middle', fill: PAPER.ink, tracking: 0.02 });
+  b += `<rect x="${P}" y="212" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="262" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text(up(s.edition), P, 248, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
+  b += text(up(s.date), W - P, 248, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
+  b += text('DONOS DA BOLA', W / 2, 248, { font: F.black, size: 26, anchor: 'middle', fill: C.red, tracking: 0.14 });
+  // manchete
+  let y = 330;
+  const hl = wrap(up(s.headline), F.black, 96, W - P * 2, 3);
+  hl.forEach((l, i) => (b += text(l, P, y + 70 + i * 90, { font: F.black, size: 96, fill: PAPER.ink })));
+  y += 70 + (hl.length - 1) * 90 + 26;
+  // faixa com escudos e placar
+  if (s.win && s.lose && s.score) {
+    b += `<rect x="${P}" y="${y}" width="${W - P * 2}" height="150" fill="${PAPER.ink}"/>`;
+    b += crest(s.win.crest, s.win.name, P + 90, y + 75, 110);
+    b += crest(s.lose.crest, s.lose.name, W - P - 90, y + 75, 110);
+    b += text(s.score, W / 2, y + 104, { font: F.black, size: 100, anchor: 'middle', fill: PAPER.bg });
+    b += text(up(s.win.name), P + 170, y + 86, { font: F.bold, size: 34, fill: PAPER.bg, maxWidth: W / 2 - P - 260 });
+    b += text(up(s.lose.name), W - P - 170, y + 86, { font: F.bold, size: 34, anchor: 'end', fill: '#B9B2A4', maxWidth: W / 2 - P - 260 });
+    y += 150;
+  }
+  const sl = wrap(s.sub, F.bodyBold, 32, W - P * 2, 2);
+  sl.forEach((l, i) => (b += text(l, P, y + 52 + i * 42, { font: F.bodyBold, size: 32, fill: PAPER.ink })));
+  y += 52 + sl.length * 42 + 10;
+  // duas colunas
+  const colW = (W - P * 2 - 40) / 2;
+  const x2 = P + colW + 40;
+  b += `<rect x="${P}" y="${y}" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P + colW + 19}" y="${y + 20}" width="2" height="${H - 120 - y - 20}" fill="${PAPER.rule}" opacity="0.4"/>`;
+  y += 48;
+  b += text('GIRO DA RODADA', P, y, { font: F.black, size: 34, fill: C.red, tracking: 0.06 });
+  b += text('CLASSIFICADOS', x2, y, { font: F.black, size: 34, fill: C.red, tracking: 0.06 });
+  const maxY = H - 130;
+  let ly = y + 24;
+  for (const n of s.notes) {
+    const ls = wrap(n, F.body, 25, colW, 4);
+    if (ly + ls.length * 31 + 10 > maxY) break;
+    ls.forEach((l, i) => (b += text(l, P, ly + 28 + i * 31, { font: F.body, size: 25, fill: PAPER.ink })));
+    ly += ls.length * 31 + 18;
+  }
+  let ry = y + 24;
+  for (const a of s.ads) {
+    const ls = wrap(a, F.body, 22, colW - 32, 4);
+    const h = ls.length * 27 + 28;
+    if (ry + h > maxY - 8) break;
+    b += `<rect x="${x2}" y="${ry + 4}" width="${colW}" height="${h}" fill="${PAPER.box}" stroke="${PAPER.ink}" stroke-width="2"/>`;
+    ls.forEach((l, i) => (b += text(l, x2 + 16, ry + 32 + i * 27, { font: i === 0 ? F.bodyBold : F.body, size: 22, fill: PAPER.ink })));
+    ry += h + 12;
+  }
+  if (s.question && ry + 100 < maxY) {
+    b += text('PERGUNTA DO DIA', x2, ry + 34, { font: F.black, size: 28, fill: PAPER.ink, tracking: 0.06 });
+    wrap(s.question, F.bodyBold, 24, colW, 3).forEach((l, i) => (b += text(l, x2, ry + 70 + i * 30, { font: F.bodyBold, size: 24, fill: PAPER.ink })));
+  }
+  b += `<rect x="${P}" y="${H - 98}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text(up(s.footer), P, H - 50, { font: F.bold, size: 24, fill: PAPER.soft, tracking: 0.1, maxWidth: W - P * 2 - 260 });
+  b += text('SM INSIDER', W - P, H - 50, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
+}
+
+/* ---------- Manchetes: lista de manchetes sensacionalistas ---------- */
+function headlinesArt(s: Extract<ArtSpec, { kind: 'headlines' }>): string {
+  const { top } = frame(s, '');
+  let y = top;
+  let body = '';
+  for (const it of s.items.slice(0, 5)) {
+    const hl = wrap(up(it.text), F.black, 50, W - PAD * 2 - 150, 2);
+    const sl = wrap(it.sub, F.body, 27, W - PAD * 2 - 150, 1);
+    const h = 40 + hl.length * 50 + sl.length * 34 + 22;
+    if (y + h > H - 118) break;
+    body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="${h}" rx="20" fill="${C.panel}"/>`;
+    body += `<rect x="${PAD - 16}" y="${y}" width="10" height="${h}" rx="5" fill="${C.red}"/>`;
+    if (it.club) body += crest(it.club.crest, it.club.name, PAD + 50, y + h / 2, Math.min(92, h - 30));
+    const tx = PAD + (it.club ? 120 : 20);
+    hl.forEach((l, i) => (body += text(l, tx, y + 74 + i * 50, { font: F.black, size: 50, fill: C.text })));
+    sl.forEach((l, i) => (body += text(l, tx, y + 74 + hl.length * 50 + 4 + i * 34, { font: F.body, size: 27, fill: C.muted })));
+    y += h + 16;
+  }
+  return frame(s, body).svg;
+}
+
+/* ---------- Meme: post em card branco ---------- */
+function meme(s: Extract<ArtSpec, { kind: 'meme' }>): string {
+  let body = '';
+  const cx = PAD - 16;
+  const cw = W - PAD * 2 + 32;
+  const paras = s.text.split('\n').filter(Boolean);
+  const size = 60;
+  const lines: string[][] = paras.map((p) => wrap(p, F.bodyBold, size, cw - 100, 4));
+  const total = lines.reduce((t, l) => t + l.length, 0);
+  const lh = size * 1.22;
+  const textH = total * lh + (paras.length - 1) * 28;
+  const ch = Math.max(560, textH + 300);
+  const y0 = Math.max(230, (H - ch) / 2 + 20);
+  body += `<rect x="${cx}" y="${y0}" width="${cw}" height="${ch}" rx="34" fill="#FFFFFF"/>`;
+  // cabeçalho do post
+  body += `<circle cx="${cx + 78}" cy="${y0 + 78}" r="34" fill="${C.red}"/>${text('SM', cx + 78, y0 + 90, { font: F.black, size: 30, anchor: 'middle', fill: '#fff' })}`;
+  body += text('SM Insider', cx + 128, y0 + 72, { font: F.bodyBold, size: 32, fill: '#0F1419' });
+  body += text('Donos da Bola · meme da rodada', cx + 128, y0 + 106, { font: F.body, size: 26, fill: '#536471' });
+  if (s.index) body += text(s.index, cx + cw - 40, y0 + 86, { font: F.black, size: 34, anchor: 'end', fill: '#C7CDD3' });
+  let y = y0 + 190;
+  lines.forEach((ls, pi) => {
+    ls.forEach((l) => {
+      body += text(l, cx + 50, y, { font: F.bodyBold, size, fill: '#0F1419' });
+      y += lh;
+    });
+    if (pi < lines.length - 1) y += 28;
+  });
+  // rodapé do post: escudo + técnico
+  if (s.club || s.handle) {
+    const fy = y0 + ch - 70;
+    body += `<rect x="${cx + 50}" y="${fy - 46}" width="${cw - 100}" height="2" fill="#EFF3F4"/>`;
+    if (s.club) body += crest(s.club.crest, s.club.name, cx + 86, fy, 64);
+    body += text([s.handle, s.club?.name].filter(Boolean).join(' · '), cx + (s.club ? 136 : 50), fy + 11, { font: F.bodyBold, size: 30, fill: '#536471', maxWidth: cw - 200 });
+  }
+  return frame({ kicker: s.kicker, footer: s.footer }, body).svg;
+}
+
 export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'ranking':
@@ -558,6 +684,12 @@ export function artworkSvg(spec: ArtSpec): string {
       return quotes(spec);
     case 'scoreboard':
       return scoreboard(spec);
+    case 'newspaper':
+      return newspaper(spec);
+    case 'headlines':
+      return headlinesArt(spec);
+    case 'meme':
+      return meme(spec);
   }
 }
 

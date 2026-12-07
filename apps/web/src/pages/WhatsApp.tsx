@@ -5,6 +5,66 @@ import { Empty, ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
 type Status = { driver: 'simulated' | 'baileys'; state: string; qr?: string; me?: string; lastError?: string; since: string };
 type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; listen: boolean; jid: string | null };
 type WaGroup = { jid: string; name: string; size: number };
+type Participant = { jid: string; phoneJid: string | null; phone: string | null; admin: boolean; coachId: string | null };
+type CoachOpt = { id: string; name: string; club: string };
+
+/** Liga cada participante do grupo a um técnico, para o Insider marcar (@) nas mensagens. */
+function Mentions({ groups }: { groups: Group[] }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const linked = groups.filter((g) => g.jid);
+  const [gid, setGid] = useState(linked.find((g) => g.kind === 'test')?.id ?? linked[0]?.id ?? '');
+  const data = useAsync(() => (gid ? api<{ group: string; participants: Participant[]; coaches: CoachOpt[] }>(`/leagues/${league.id}/groups/${gid}/participants`) : Promise.resolve(null)), [league.id, gid]);
+  const [saving, setSaving] = useState<string | null>(null);
+  if (!linked.length) return <Empty title="Vincule um grupo primeiro">O número do Insider precisa estar no grupo.</Empty>;
+  const d = data.data;
+  const taken = new Map((d?.participants ?? []).filter((p) => p.coachId).map((p) => [p.coachId!, p.jid]));
+  const set = async (p: Participant, coachId: string) => {
+    setSaving(p.jid);
+    try {
+      if (coachId) await api(`/leagues/${league.id}/coach-contacts/${coachId}`, { method: 'PUT', body: { jid: p.jid, phoneJid: p.phoneJid } });
+      else if (p.coachId) await api(`/leagues/${league.id}/coach-contacts/${p.coachId}`, { method: 'PUT', body: { jid: null } });
+      data.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setSaving(null);
+    }
+  };
+  const done = d ? d.participants.filter((p) => p.coachId).length : 0;
+  return (
+    <>
+      {linked.length > 1 && (
+        <div className="chips" style={{ marginBottom: 10 }}>
+          {linked.map((g) => <button key={g.id} className={gid === g.id ? 'on' : ''} onClick={() => setGid(g.id)}>{g.name}</button>)}
+        </div>
+      )}
+      {data.error && <ErrorBox error={data.error} retry={data.reload} />}
+      {data.loading && !d ? <Loading /> : d && (
+        <>
+          <p className="sm muted" style={{ marginTop: 0 }}>{done} de {d.coaches.length} técnicos ligados. Quem estiver ligado é marcado de verdade quando o texto tiver “@Nome”.</p>
+          <div className="stack" style={{ gap: 0 }}>
+            {d.participants.map((p) => (
+              <div key={p.jid} className="item" style={{ flexWrap: 'wrap' }}>
+                <div style={{ minWidth: 150 }}>
+                  <b className="num">{p.phone ?? 'Número oculto'}</b>
+                  {p.admin && <span className="tag" style={{ marginLeft: 6 }}>admin</span>}
+                </div>
+                <select className="in" style={{ flex: '1 1 200px', width: 'auto' }} value={p.coachId ?? ''} disabled={saving === p.jid} onChange={(e) => set(p, e.target.value)} aria-label={`Técnico do número ${p.phone ?? ''}`}>
+                  <option value="">Não é técnico da liga</option>
+                  {d.coaches.map((c) => (
+                    <option key={c.id} value={c.id} disabled={taken.has(c.id) && taken.get(c.id) !== p.jid}>{c.name}{c.club ? ` · ${c.club}` : ''}</option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+          <p className="sm faint">Os números ficam criptografados no servidor e só aparecem para o admin da liga.</p>
+        </>
+      )}
+    </>
+  );
+}
 
 const STATE: Record<string, string> = {
   disabled: 'Desligado',
@@ -124,6 +184,11 @@ export function WhatsApp() {
           <button className="btn auto" disabled={st?.state !== 'connected'} onClick={loadWa}>Listar grupos do número conectado</button>
         </div>
         {st?.state !== 'connected' && <p className="sm faint">Conecte o número para listar os grupos em que ele está.</p>}
+      </section>
+
+      <section className="card c12">
+        <h2 className="h2">Marcar técnicos (@)</h2>
+        {st?.state !== 'connected' ? <Empty title="Conecte o WhatsApp para ver os participantes" /> : groups.data ? <Mentions groups={groups.data.items} /> : <Loading />}
       </section>
     </div>
   );

@@ -11,13 +11,15 @@ export function attachResenhaCapture(ctx: AppContext) {
 
   const contacts = async () => {
     if (contactCache && Date.now() - contactCache.at < 10 * 60_000) return contactCache.map;
-    const { data, error } = await ctx.db.from('coach_contacts').select('coach_id,whatsapp_jid,opt_out');
+    const { data, error } = await ctx.db.from('coach_contacts').select('coach_id,whatsapp_jid,whatsapp_alt,opt_out');
     if (error) throw new Error(error.message);
     const map = new Map<string, { coachId: string; optOut: boolean }>();
     for (const c of data ?? []) {
       if (!c.whatsapp_jid) continue;
       try {
-        map.set(decrypt(c.whatsapp_jid as string, ctx.env.APP_ENCRYPTION_KEY), { coachId: c.coach_id as string, optOut: Boolean(c.opt_out) });
+        const v = { coachId: c.coach_id as string, optOut: Boolean(c.opt_out) };
+        map.set(decrypt(c.whatsapp_jid as string, ctx.env.APP_ENCRYPTION_KEY), v);
+        if (c.whatsapp_alt) map.set(decrypt(c.whatsapp_alt as string, ctx.env.APP_ENCRYPTION_KEY), v);
       } catch {
         /* contato gravado com outra chave: ignora */
       }

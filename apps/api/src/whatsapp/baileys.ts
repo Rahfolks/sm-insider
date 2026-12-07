@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import QRCode from 'qrcode';
 import { useLegacyAuthState, useSupabaseAuthState } from './authState.js';
-import type { IncomingMessage, WaGroupInfo, WhatsAppDriver, WaStatus } from './types.js';
+import type { IncomingMessage, WaGroupInfo, WaParticipant, WhatsAppDriver, WaStatus } from './types.js';
 
 const MAX_RETRIES = 6;
 
@@ -135,6 +135,15 @@ export class BaileysDriver implements WhatsAppDriver {
     return Object.values(all)
       .map((g) => ({ jid: g.id, name: g.subject, size: g.participants?.length ?? 0 }))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async groupParticipants(jid: string): Promise<WaParticipant[]> {
+    const meta = await this.ready().groupMetadata(jid);
+    return meta.participants.map((p) => {
+      const x = p as typeof p & { phoneNumber?: string; lid?: string; jid?: string };
+      const phone = [x.phoneNumber, x.jid, x.id].find((v) => typeof v === 'string' && v.endsWith('@s.whatsapp.net')) ?? null;
+      return { jid: x.id, phoneJid: phone, admin: Boolean(x.admin) };
+    });
   }
 
   async sendText(jid: string, text: string, mentions: string[] = []) {

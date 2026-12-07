@@ -36,6 +36,23 @@ const shortName = (n: string) => {
   return last.charAt(0) + last.slice(1).toLocaleLowerCase('pt-BR');
 };
 
+/** Tira marcação do WhatsApp e emojis (a fonte da arte não tem emoji). */
+const clean = (t: string) => t.replace(/\*/g, '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/^\s*[•—-]\s*/, '').trim();
+/** Seções do jornal no texto: "TÍTULO" em linha própria seguido das linhas. */
+const sections = (body: string) => {
+  const out: Record<string, string[]> = {};
+  let cur = '_';
+  for (const raw of body.split('\n')) {
+    const l = clean(raw);
+    if (!l) continue;
+    if (/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ ]{6,}$/.test(l)) {
+      cur = l;
+      out[cur] = [];
+    } else (out[cur] ??= []).push(l);
+  }
+  return out;
+};
+
 const weekday = (d: string | null) => {
   if (!d) return null;
   const dt = new Date(`${d}T12:00:00Z`);
@@ -170,6 +187,65 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         compRight: weekday(games[0]?.date ?? null) ?? undefined,
         footer,
         games: await Promise.all(games.map((m) => game(m, 'Fim', withPreds))),
+      };
+    }
+
+    case 'jornal_da_rodada': {
+      const sec = sections(c.body);
+      const head = (sec['_'] ?? []).filter((l) => !/^O INSIDER/i.test(l));
+      const mainId = typeof c.data.main === 'string' ? c.data.main : undefined;
+      const f = findMatch(mainId);
+      const m = f?.m;
+      const homeWon = m ? (m.homeGoals ?? 0) >= (m.awayGoals ?? 0) : true;
+      const today = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+      return {
+        kind: 'newspaper',
+        edition: `Edição da rodada ${c.data.round ?? ''}`.trim(),
+        date: today,
+        headline: head[0] ?? c.title,
+        sub: head[1] ?? '',
+        win: m ? await ref(homeWon ? m.home : m.away, homeWon ? m.homeId : m.awayId) : undefined,
+        lose: m ? await ref(homeWon ? m.away : m.home, homeWon ? m.awayId : m.homeId) : undefined,
+        score: m && m.played ? `${Math.max(m.homeGoals ?? 0, m.awayGoals ?? 0)}×${Math.min(m.homeGoals ?? 0, m.awayGoals ?? 0)}` : undefined,
+        notes: sec['GIRO DA RODADA'] ?? [],
+        ads: sec['CLASSIFICADOS'] ?? [],
+        question: (sec['PERGUNTA DO DIA'] ?? [])[0],
+        footer: baseFooter,
+      };
+    }
+
+    case 'manchetes': {
+      const blocks = c.body.split(/\n\s*\n/).map((b) => b.split('\n').map(clean).filter(Boolean)).filter((b) => b.length >= 1 && /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9 .,:×!?-]{8,}$/.test(b[0]!));
+      const ids = Array.isArray(c.data.headlines) ? (c.data.headlines as string[]) : [];
+      return {
+        kind: 'headlines',
+        kicker: 'Manchetes',
+        title: `Rodada ${c.data.round ?? ''}`.trim(),
+        footer: baseFooter,
+        items: await Promise.all(
+          blocks.map(async (b, i) => {
+            const m = findMatch(ids[i])?.m;
+            const w = m && ((m.homeGoals ?? 0) >= (m.awayGoals ?? 0) ? { n: m.home, id: m.homeId } : { n: m.away, id: m.awayId });
+            return { text: b[0]!, sub: b.slice(1).join(' '), club: w ? await ref(w.n, w.id) : undefined };
+          }),
+        ),
+      };
+    }
+
+    case 'memes': {
+      const parts = c.body.split(/\n\s*— — —\s*\n/).map((t) => t.trim()).filter(Boolean);
+      const list = Array.isArray(c.data.memes) ? (c.data.memes as Array<{ club?: string }>) : [];
+      const first = parts[0] ?? c.body;
+      const clubId = list[0]?.club;
+      const clubName = clubId ? view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === clubId)?.name : undefined;
+      return {
+        kind: 'meme',
+        kicker: 'Memes da Rodada',
+        footer: baseFooter,
+        text: first.split('\n').map((l) => l.replace(/\*/g, '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim()).join('\n'),
+        club: clubId && clubName ? await ref(clubName, clubId) : undefined,
+        handle: clubId ? coach(clubId) ?? undefined : undefined,
+        index: parts.length > 1 ? `1/${parts.length}` : undefined,
       };
     }
 

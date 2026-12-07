@@ -1,3 +1,4 @@
+import { applyMentions } from './mentions.js';
 import { canPublish, zonedParts } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
 
@@ -64,7 +65,8 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
   });
   if (!guard.ok) return fail('blocked', guard.reason);
 
-  const text = `*${pub.content_items.title}*\n\n${pub.content_items.body}`;
+  const tagged = await applyMentions(ctx, pub.league_id, `*${pub.content_items.title}*\n\n${pub.content_items.body}`);
+  const text = tagged.text;
   try {
     let messageId: string;
     if (pub.mode === 'simulation') {
@@ -72,7 +74,7 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
     } else {
       if (ctx.wa.status().state !== 'connected') return fail('failed', 'WhatsApp desconectado no momento do envio.');
       const img = await artworkBuffer(ctx, pub.content_id);
-      messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text)).messageId;
+      messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text, tagged.mentions)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text, tagged.mentions)).messageId;
       const poll = pub.content_items.data_snapshot?.poll as { question?: string; options?: string[] } | undefined;
       if (poll?.question && poll.options && poll.options.length >= 2) await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);
     }

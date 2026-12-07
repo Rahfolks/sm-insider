@@ -1,0 +1,265 @@
+/*
+ * Motor de provocações do SM Insider.
+ * Tom: resenha de amigos. Zoa o resultado, a tabela e a fase; nunca a pessoa.
+ * Cada frase tem um id ("situação:índice"). O sorteio evita as frases usadas nos
+ * conteúdos recentes da liga, então o grupo não lê a mesma piada duas vezes seguidas.
+ */
+import { rowOf } from './stats.js';
+import type { DivisionView, LeagueView, Match, StandingRow } from './types.js';
+
+export const BANK = {
+  goleada: [
+    '{perdedor}, o {clube_p} tomou {placar}. Dá pra pedir música no Fantástico?',
+    'Teve torcedor do {clube_p} saindo no intervalo. {perdedor}, foi {placar}.',
+    '{vencedor} passou o carro no {clube_p}: {placar}. Respira, {perdedor}.',
+    '{placar}. {perdedor}, o goleiro do {clube_p} mandou avisar que está procurando outro clube.',
+    'Placar de handebol? Não: {clube_v} {placar} {clube_p}. Tamo junto, {perdedor}.',
+    'O {clube_p} entrou em campo, mas esqueceram de avisar o time. {placar}, {perdedor}.',
+    'Depois desse {placar}, a diretoria do {clube_p} marcou reunião de emergência. {perdedor}, leva café.',
+    '{perdedor}, o {clube_v} fez {gols_v} e só parou por educação.',
+    'O {clube_p} jogou com 11? Pergunta sincera, {perdedor}. Foi {placar}.',
+    '{vencedor} deu aula. {perdedor} assistiu da primeira fila: {placar}.',
+  ],
+  derrota_casa: [
+    '{perdedor} perdeu dentro de casa. O {clube_p} vai devolver o ingresso da torcida?',
+    'Casa cheia e {clube_p} derrotado: {placar}. {perdedor}, a torcida quer explicação.',
+    '{vencedor} foi na casa do {perdedor}, comeu, bebeu e levou os 3 pontos.',
+    'Mando de campo serviu de quê, {perdedor}? {placar} pro {clube_v}.',
+    'O {clube_v} visitou o {clube_p} e saiu com a sacola cheia. {perdedor}, tranca a porta da próxima vez.',
+    '{perdedor}, dizem que em casa a gente se sente à vontade. O {clube_v} se sentiu.',
+  ],
+  derrota: [
+    '{perdedor}, perder de {placar} até dá pra explicar… mas o grupo quer ouvir.',
+    'A culpa foi do gramado ou da escalação, {perdedor}? {placar} pro {clube_v}.',
+    '{vencedor}: 3 pontos. {perdedor}: 0 desculpas aceitas.',
+    'Faltou pouco, {perdedor}. Faltou, principalmente, fazer gol.',
+    '{perdedor} jura que o {clube_p} jogou bem. O placar ({placar}) discorda.',
+    'O {clube_p} perdeu e o grupo já está aquecendo os memes, {perdedor}.',
+    '{vencedor} venceu e já está escolhendo a figurinha pra mandar pro {perdedor}.',
+    '{perdedor}, o {clube_v} mandou um abraço. E levou os pontos junto.',
+  ],
+  empate: [
+    '{a} e {b} empataram em {placar}. Ninguém ganhou, mas alguém está mais chateado.',
+    '{placar} entre {clube_a} e {clube_b}. {a}, {b}: quem vai dizer que foi bom resultado?',
+    'Empate em {placar}. {a} e {b} dividiram o ponto e as críticas.',
+    '{clube_a} {placar} {clube_b}: foi xadrez ou medo de perder? {a}, {b}, a palavra é de vocês.',
+    '{a} e {b} saíram de mãos dadas com o {placar}. Que bonito.',
+  ],
+  zebra: [
+    'Zebra solta! {vencedor} ({pos_v}º) derrubou o {clube_p} ({pos_p}º). {perdedor}, explica pro grupo.',
+    'Ninguém apostava no {clube_v}. Ninguém, menos o {vencedor}. {perdedor} ficou sem palavras?',
+    '{perdedor}, perder pro {pos_v}º colocado não estava no roteiro.',
+    'O {clube_p} era favorito. Era. {vencedor} mandou lembranças, {perdedor}.',
+  ],
+  sequencia: [
+    '{perdedor} chegou a {n} derrotas seguidas. A cadeira está esquentando.',
+    '{n} jogos sem vencer. {perdedor}, a diretoria do {clube_p} já está com o telefone na mão.',
+    'Alguém avisa o {perdedor} que o {clube_p} pode vencer também? Já são {n} derrotas seguidas.',
+  ],
+  lider_tropeca: [
+    'O líder tropeçou! {perdedor}, o {clube_p} sentiu a pressão de estar lá em cima?',
+    'Lá de cima a queda é maior, {perdedor}. O {clube_v} que o diga.',
+  ],
+  lanterna: [
+    '{clube} na lanterna. {tecnico}, o elevador pra parte de baixo chegou.',
+    '{tecnico}, o {clube} segura a lanterna com muito carinho: {pts} pontos.',
+    'Último lugar não é fim de mundo, {tecnico}. É só o fim da tabela.',
+    'O {clube} está tão embaixo que já dá pra ver a Divisão de baixo. Força, {tecnico}.',
+  ],
+  // prévia
+  confronto_direto: [
+    'Duelo de gente grande: {a} × {b}. Quem perder ouve até a próxima rodada.',
+    '{clube_a} ({pos_a}º) × {clube_b} ({pos_b}º). {a} e {b}, o grupo está de olho.',
+    'Jogo de seis pontos. {a}, {b}: quem pisca primeiro?',
+    'Clássico da rodada: {clube_a} × {clube_b}. Perdedor paga o meme, {a} e {b} já sabem.',
+  ],
+  favorito: [
+    '{fav} chega como favorito contra o {clube_zebra}. {zebra}, vai deixar barato?',
+    'No papel, o {clube_fav} ganha fácil. {zebra}, rasga esse papel.',
+    '{zebra}, o {clube_fav} já está contando os pontos. Vai deixar?',
+    'Diferença de {dif} pontos na tabela. {fav}, cuidado com o salto alto.',
+  ],
+  fundo: [
+    'Jogo pra fugir do vexame: {clube_a} × {clube_b}. Quem perder ganha um meme de brinde, {a} e {b}.',
+    '{a} × {b}: o confronto que ninguém quer perder, porque o grupo não perdoa.',
+    'Quem perder {clube_a} × {clube_b} vai morar na zona de baixo. {a}, {b}, boa sorte.',
+  ],
+  jogo: [
+    '{clube_a} × {clube_b}. {a} ou {b}: quem some do grupo depois do jogo?',
+    'Aposta aberta: {a} ou {b}? Quem errar paga o meme.',
+    '{a} contra {b}. Já separamos a figurinha do perdedor.',
+    '{clube_a} recebe o {clube_b}. {b}, vai estragar a festa do {a}?',
+    'Palpites pra {clube_a} × {clube_b}? {a} e {b}, podem começar a provocação.',
+  ],
+  // manchetes (tabloide)
+  verbo_goleada: ['ATROPELA', 'PASSEIA SOBRE', 'DÁ AULA EM', 'HUMILHA', 'AMASSA'],
+  verbo_vitoria: ['SUPERA', 'VENCE', 'BATE', 'DERRUBA', 'DESPACHA'],
+  verbo_sufoco: ['VENCE NO SUFOCO', 'ARRANCA A VITÓRIA CONTRA', 'SUPERA', 'BATE', 'SEGURA'],
+  manchete_sub: [
+    '{perdedor}, alguma declaração?',
+    'A assessoria de {perdedor} informou que não vai comentar.',
+    '{perdedor} foi procurado pela reportagem e saiu pela porta dos fundos.',
+    'Fontes próximas a {perdedor} dizem que o clima no {clube_p} está pesado.',
+    '{vencedor} comemorou. {perdedor}, o grupo aguarda sua resposta.',
+    'Exclusivo: {perdedor} já pediu a reprise do jogo para entender o que houve.',
+    '{perdedor}, a coletiva está aberta. Pode falar.',
+  ],
+  manchete_empate: ['{a} e {b}, quem saiu mais satisfeito?', 'Ponto pra cada um. {a} e {b}, alguém ficou devendo?', '{a} e {b} preferiram não arriscar. O grupo pergunta: por quê?'],
+  verbo_zebra: ['CHOCA A LIGA E VENCE', 'DERRUBA O FAVORITO', 'APRONTA CONTRA'],
+  // classificados do jornal
+  classificado_defesa: [
+    'VENDE-SE: defesa do {clube}. {ga} gols sofridos, pouco usada. Tratar com {tecnico}.',
+    'DOA-SE: zaga do {clube}, com {ga} gols na conta. Retirar com {tecnico}.',
+  ],
+  classificado_ataque: [
+    'PROCURA-SE: atacante para o {clube}. Só {gf} gols em {j} jogos. Falar com {tecnico}.',
+    'RECOMPENSA para quem achar o ataque do {clube} ({gf} gols em {j} jogos). Contato: {tecnico}.',
+  ],
+  classificado_lanterna: [
+    'ALUGA-SE: vaga na lanterna, mobiliada, vista para a tabela inteira. Falar com {tecnico}.',
+    'TROCA-SE: último lugar por qualquer posição acima. Interessados, procurar {tecnico}.',
+  ],
+  // memes (formatos próprios, só texto)
+  meme_ninguem: ['Ninguém:\n{perdedor} depois do {placar}: "o time jogou bem, faltou detalhe."', 'Ninguém:\nAbsolutamente ninguém:\n{perdedor} no grupo depois do {placar}: *visualizou*'],
+  meme_expectativa: ['EXPECTATIVA: {clube} brigando lá em cima.\nREALIDADE: {pos}º lugar, {pts} pontos. Né, {tecnico}?'],
+  meme_plantao: [
+    'PLANTÃO INSIDER: {perdedor} foi visto pesquisando "como montar uma defesa" depois do {placar}.',
+    'URGENTE: {perdedor} pediu pra trocar o nome do grupo depois do {placar}.',
+    'PLANTÃO INSIDER: {perdedor} anunciou que "o importante é competir". O placar foi {placar}.',
+  ],
+  meme_regra: ['REGRA DO GRUPO: quem perdeu de {placar} não fala hoje. {perdedor}, a palavra está suspensa.', 'Hoje {perdedor} só manda figurinha. Depois do {placar}, texto não é permitido.'],
+  meme_sobre: ['Não é sobre ganhar.\nÉ sobre tomar {ga} gols em {j} jogos e seguir sorrindo. Força, {tecnico}.'],
+} as const;
+
+export type Situation = keyof typeof BANK;
+
+/** Maiúscula no início de cada frase (o fallback \"técnico do X\" pode abrir a frase). */
+export const capitalize = (t: string) => t.replace(/(^|[.!?:]\s+|\n)([a-zà-ú])/g, (_, a: string, b: string) => a + b.toLocaleUpperCase('pt-BR'));
+
+/** PRNG pequeno e determinístico (mulberry32). */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface Picker {
+  /** Sorteia uma frase da situação, evitando as recentes, e preenche as variáveis. */
+  line(s: Situation, vars: Record<string, string | number>): string;
+  /** Sorteia um item cru (sem variáveis), também sem repetir. */
+  raw(s: Situation): string;
+  /** Ids das frases usadas neste conteúdo (vão para data.phrases). */
+  used: string[];
+  rand(): number;
+}
+
+export function makePicker(seed: number, avoid: readonly string[] = []): Picker {
+  const r = rng(seed);
+  const recent = new Set(avoid);
+  const used: string[] = [];
+  const choose = (s: Situation): string => {
+    const list = BANK[s] as readonly string[];
+    const ids = list.map((_, i) => `${s}:${i}`);
+    let pool = ids.filter((id) => !recent.has(id) && !used.includes(id));
+    if (!pool.length) pool = ids.filter((id) => !used.includes(id));
+    if (!pool.length) pool = ids;
+    // entre as recentes, prefere a mais antiga (fim da lista avoid = mais antiga)
+    const id = pool[Math.floor(r() * pool.length)]!;
+    used.push(id);
+    return list[Number(id.split(':')[1])]!;
+  };
+  const fill = (t: string, vars: Record<string, string | number>) => capitalize(t.replace(/\{(\w+)\}/g, (_, k: string) => (vars[k] !== undefined ? String(vars[k]) : `{${k}}`)));
+  return { line: (s, vars) => fill(choose(s), vars), raw: (s) => choose(s), used, rand: r };
+}
+
+/** "@Técnico" quando o clube tem técnico vinculado; senão "o técnico do Clube". */
+export function who(league: LeagueView, smClubId: string, club: string): string {
+  const c = league.coaches.find((x) => x.smClubId === smClubId)?.name;
+  return c ? `@${c}` : `técnico do ${club}`;
+}
+
+/** Sequência de derrotas mais recente (forma em ordem cronológica). */
+export function losingStreak(r: StandingRow | undefined): number {
+  if (!r) return 0;
+  let n = 0;
+  for (let i = r.form.length - 1; i >= 0 && r.form[i] === 'D'; i--) n++;
+  return n;
+}
+
+/** Provocação para um resultado. */
+export function resultJab(p: Picker, league: LeagueView, div: DivisionView, m: Match): string {
+  const hg = m.homeGoals ?? 0;
+  const ag = m.awayGoals ?? 0;
+  const placar = `${hg}×${ag}`;
+  if (hg === ag) {
+    return p.line('empate', { a: who(league, m.homeId, m.home), b: who(league, m.awayId, m.away), clube_a: m.home, clube_b: m.away, placar });
+  }
+  const homeWon = hg > ag;
+  const [wId, wName, lId, lName] = homeWon ? [m.homeId, m.home, m.awayId, m.away] : [m.awayId, m.away, m.homeId, m.home];
+  const wRow = rowOf(div, wId);
+  const lRow = rowOf(div, lId);
+  const vars = {
+    vencedor: who(league, wId, wName),
+    perdedor: who(league, lId, lName),
+    clube_v: wName,
+    clube_p: lName,
+    placar: homeWon ? placar : `${ag}×${hg}`,
+    gols_v: Math.max(hg, ag),
+    pos_v: wRow?.position ?? '?',
+    pos_p: lRow?.position ?? '?',
+    n: losingStreak(lRow),
+  };
+  const diff = Math.abs(hg - ag);
+  const zebra = wRow && lRow && wRow.position - lRow.position >= 4;
+  const streak = losingStreak(lRow);
+  if (lRow?.position === 1 && p.rand() < 0.7) return p.line('lider_tropeca', vars);
+  if (zebra && p.rand() < 0.8) return p.line('zebra', vars);
+  if (streak >= 3 && p.rand() < 0.6) return p.line('sequencia', vars);
+  if (diff >= 3) return p.line('goleada', vars);
+  if (!homeWon && p.rand() < 0.6) return p.line('derrota_casa', vars);
+  return p.line('derrota', vars);
+}
+
+/** Provocação para um jogo que ainda vai acontecer. */
+export function fixtureJab(p: Picker, league: LeagueView, div: DivisionView, m: Match): string {
+  const h = rowOf(div, m.homeId);
+  const a = rowOf(div, m.awayId);
+  const base = { a: who(league, m.homeId, m.home), b: who(league, m.awayId, m.away), clube_a: m.home, clube_b: m.away, pos_a: h?.position ?? '?', pos_b: a?.position ?? '?' };
+  if (!h || !a) return p.line('jogo', base);
+  const n = div.standings.length;
+  if (h.position <= 4 && a.position <= 4) return p.line('confronto_direto', base);
+  if (h.position > n - 3 && a.position > n - 3) return p.line('fundo', base);
+  const dif = Math.abs(h.points - a.points);
+  if (dif >= 6) {
+    const homeFav = h.points > a.points;
+    return p.line('favorito', {
+      ...base,
+      fav: homeFav ? base.a : base.b,
+      zebra: homeFav ? base.b : base.a,
+      clube_fav: homeFav ? m.home : m.away,
+      clube_zebra: homeFav ? m.away : m.home,
+      dif,
+    });
+  }
+  return p.line('jogo', base);
+}
+
+/** Linha de manchete em caixa alta para um resultado. */
+export function headline(p: Picker, div: DivisionView, m: Match): string {
+  const hg = m.homeGoals ?? 0;
+  const ag = m.awayGoals ?? 0;
+  const up = (s: string) => s.toLocaleUpperCase('pt-BR');
+  if (hg === ag) return `${up(m.home)} E ${up(m.away)} FICAM NO ${hg}×${ag}`;
+  const homeWon = hg > ag;
+  const [w, l, wId, lId] = homeWon ? [m.home, m.away, m.homeId, m.awayId] : [m.away, m.home, m.awayId, m.homeId];
+  const wRow = rowOf(div, wId);
+  const lRow = rowOf(div, lId);
+  const d = Math.abs(hg - ag);
+  const verb = wRow && lRow && wRow.position - lRow.position >= 4 ? p.raw('verbo_zebra') : d >= 3 ? p.raw('verbo_goleada') : d === 2 ? p.raw('verbo_vitoria') : p.raw('verbo_sufoco');
+  return `${up(w)} ${verb} ${up(l)}: ${Math.max(hg, ag)}×${Math.min(hg, ag)}`;
+}

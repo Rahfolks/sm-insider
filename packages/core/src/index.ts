@@ -5,3 +5,4 @@ export * from './programs.js';
 export * from './generators.js';
 export * from './guards.js';
 export * from './autopilot.js';
+export * from './zoeira.js';

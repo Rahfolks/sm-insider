@@ -157,6 +157,7 @@ tr:last-child td { border-bottom: 0; }
 .wa-art { display: grid; place-items: center; background: #0a3f35; color: #9fd7c7; font-size: 13px; text-align: center; padding: 16px; }
 .wa-bubble b { display: block; padding: 8px 6px 0; }
 .wa-bubble p { margin: 4px 0 0; padding: 0 6px; white-space: pre-line; line-height: 1.4; }
+.wa-at { color: #53bdeb; font-weight: 600; }
 .wa-bubble small { display: block; text-align: right; font-size: 11px; color: #a8d5cb; padding: 2px 6px 0; }
 .qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .qcard { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }

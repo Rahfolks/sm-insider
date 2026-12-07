@@ -95,6 +95,7 @@ type Row = ContentRow & { art_url?: string | null };
 
 /** Grupos de programas e o formato de arte de cada um. */
 const GROUPS: Array<{ name: string; keys: string[] }> = [
+  { name: 'Zoeira', keys: ['jornal_da_rodada', 'manchetes', 'memes'] },
   { name: 'Rodada', keys: ['resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
   { name: 'Análise', keys: ['power_ranking', 'raio_x', 'craque', 'sem_filtro', 'cadeira_quente'] },
   { name: 'Conversa com o grupo', keys: ['microfone_aberto', 'resenha_da_rodada'] },
@@ -112,6 +113,9 @@ const FORMAT: Record<string, string> = {
   cadeira_quente: 'Manchete',
   microfone_aberto: 'Manchete',
   resenha_da_rodada: 'Falas',
+  jornal_da_rodada: 'Jornal',
+  manchetes: 'Manchetes',
+  memes: 'Meme',
 };
 
 /** Miniatura esquemática do formato da arte. */
@@ -149,6 +153,32 @@ function Thumb({ k }: { k: string }) {
           <rect x="42" y="44" width="13" height="14" rx="3" fill="currentColor" opacity=".35" />
         </>
       )}
+      {f === 'Jornal' && (
+        <>
+          <rect x="4" y="4" width="56" height="72" rx="4" fill="#F2EDE3" />
+          <rect x="10" y="10" width="44" height="7" rx="1" fill="#15130F" />
+          <rect x="10" y="21" width="44" height="1.5" fill="#15130F" />
+          <rect x="10" y="26" width="40" height="5" rx="1" fill="#15130F" />
+          <rect x="10" y="34" width="30" height="5" rx="1" fill="#15130F" />
+          <rect x="10" y="43" width="44" height="9" fill="#15130F" />
+          {[56, 61, 66].map((y) => <rect key={y} x="10" y={y} width="20" height="2.5" fill="#15130F" opacity=".5" />)}
+          <rect x="34" y="55" width="20" height="14" fill="none" stroke="#15130F" strokeWidth="1.5" />
+        </>
+      )}
+      {f === 'Manchetes' && [24, 40, 56].map((y) => (
+        <g key={y}>
+          <rect x="8" y={y} width="48" height="12" rx="3" fill="currentColor" opacity=".25" />
+          <rect x="8" y={y} width="3" height="12" rx="1.5" fill="var(--brand)" />
+          <rect x="15" y={y + 3} width="34" height="3" rx="1.5" fill="currentColor" />
+        </g>
+      ))}
+      {f === 'Meme' && (
+        <>
+          <rect x="8" y="24" width="48" height="40" rx="6" fill="#fff" />
+          <circle cx="15" cy="31" r="3" fill="var(--brand)" />
+          {[40, 47, 54].map((y, i) => <rect key={y} x="13" y={y} width={i === 2 ? 22 : 38} height="4" rx="2" fill="#0F1419" />)}
+        </>
+      )}
       {f === 'Falas' && [24, 42, 60].map((y) => <rect key={y} x="10" y={y} width="44" height="13" rx="3" fill="currentColor" opacity=".3" />)}
     </svg>
   );
@@ -156,6 +186,10 @@ function Thumb({ k }: { k: string }) {
 
 /** Prévia de como a mensagem chega no grupo (balão do WhatsApp). */
 function WaPreview({ title, body, art, busy }: { title: string; body: string; art?: string | null; busy?: boolean }) {
+  const { view } = useApp();
+  const names = (view?.coaches ?? []).map((c) => c.name).sort((a, b) => b.length - a.length);
+  const re = names.length ? new RegExp(`(@(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'g') : null;
+  const rich = (t: string) => (re ? t.split(re).map((part, i) => (i % 2 ? <span key={i} className="wa-at">{part}</span> : part.replace(/\*/g, ''))) : t.replace(/\*/g, ''));
   return (
     <div className="wa">
       <div className="wa-bar"><span className="wa-av">SM</span><div><b>La Liga</b><small>SM Insider, você</small></div></div>
@@ -163,7 +197,7 @@ function WaPreview({ title, body, art, busy }: { title: string; body: string; ar
         <div className="wa-bubble">
           {art ? <img src={art} alt="Arte do conteúdo" /> : <div className="wa-art">{busy ? <span className="spin" /> : <span>A arte aparece aqui depois de salvar</span>}</div>}
           <b>{title || 'Título'}</b>
-          <p>{body || 'O texto do conteúdo aparece aqui.'}</p>
+          <p>{body ? rich(body) : 'O texto do conteúdo aparece aqui.'}</p>
           <small>agora</small>
         </div>
       </div>
@@ -222,6 +256,8 @@ export function Editorial() {
     setPreview(null);
     setEditing(null);
     setSaved(null);
+    if (p.scope === 'division_or_all') setDivision('*');
+    else if (division === '*') setDivision(view?.divisions[0]?.name ?? '');
     setTimeout(() => document.getElementById('ed-config')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 

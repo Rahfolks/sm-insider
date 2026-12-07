@@ -16,6 +16,10 @@ import {
   topScorers,
 } from './stats.js';
 import type { DivisionView, LeagueView, Match, MissingField, StandingRow } from './types.js';
+import { capitalize, fixtureJab, headline, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
+
+/** Sorteador de provocações do conteúdo em geração (definido em generate()). */
+let Z: Picker = makePicker(1);
 
 export interface QuoteInput {
   coach: string;
@@ -29,6 +33,10 @@ export interface GenScope {
   matchId?: string;
   /** Falas destacadas (Resenha). */
   quotes?: QuoteInput[];
+  /** Ids de frases usadas em conteúdos recentes (não repetir). */
+  avoid?: string[];
+  /** Semente do sorteio (testes). */
+  seed?: number;
 }
 
 export interface Poll {
@@ -99,7 +107,7 @@ function previa(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
     const h = rowOf(div, m.homeId);
     const a = rowOf(div, m.awayId);
     const pos = h && a ? ` (${h.position}º × ${a.position}º)` : '';
-    return `• ${m.home} × ${m.away}${pos}`;
+    return `• ${m.home} × ${m.away}${pos}\n  💬 ${fixtureJab(Z, league, div, m)}`;
   });
   const top = games
     .map((m) => ({ m, h: rowOf(div, m.homeId), a: rowOf(div, m.awayId) }))
@@ -178,6 +186,7 @@ function caraACara(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
       `${when ? ` ${when}` : ''}, pela rodada ${m.round} da ${div.name}. ` +
       (h2h.length ? `Já se enfrentaram nesta temporada: ${h2h.map((x) => `${x.home} ${x.homeGoals}–${x.awayGoals} ${x.away}`).join('; ')}.` : 'É o primeiro encontro dos dois nesta temporada.') +
       ' O Insider levou perguntas diferentes para cada treinador.' +
+      `\n\n💬 ${fixtureJab(Z, league, div, m)}` +
       (CLOSERS[tone] ?? ''),
     questions,
     data: { match: m.smId, home: h, away: a, h2h: h2h.map((x) => x.smId) },
@@ -185,7 +194,7 @@ function caraACara(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   };
 }
 
-function powerRankingGen(div: DivisionView, tone: Tone): GenResult {
+function powerRankingGen(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
   const pr = powerRankingWithDelta(div);
   const top = pr[0]!;
   const withDelta = pr.filter((e) => e.delta !== null);
@@ -200,6 +209,10 @@ function powerRankingGen(div: DivisionView, tone: Tone): GenResult {
       (up && (up.delta ?? 0) > 0 ? ` Quem mais subiu: ${up.row.name} (+${up.delta}).` : '') +
       (down && (down.delta ?? 0) < 0 ? ` Maior queda: ${down.row.name} (${down.delta}).` : '') +
       `\n\n${pr.map((e) => `${e.rank}. ${e.row.name}${arrow(e.delta)}`).join('\n')}` +
+      (() => {
+        const last = pr.at(-1)!.row;
+        return `\n\n💬 ${Z.line('lanterna', { clube: last.name, tecnico: who(league, last.smClubId, last.name), pts: last.points })}`;
+      })() +
       '\n\nCritério: aproveitamento (50%), forma recente (35%) e saldo por jogo (15%).' +
       (CLOSERS[tone] ?? ''),
     data: { entries: pr.map((e) => ({ club: e.row.smClubId, rank: e.rank, delta: e.delta, score: Number(e.score.toFixed(4)) })) },
@@ -207,7 +220,7 @@ function powerRankingGen(div: DivisionView, tone: Tone): GenResult {
   };
 }
 
-function semFiltro(div: DivisionView, tone: Tone): GenResult {
+function semFiltro(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
   const lr = lastPlayedRound(div);
   if (lr === null) return fail('Nenhum resultado capturado nesta divisão.', [{ key: 'results', label: 'Resultados' }]);
   const up = biggestUpset(div, lr);
@@ -229,7 +242,7 @@ function semFiltro(div: DivisionView, tone: Tone): GenResult {
   return {
     ok: true,
     title: `Sem Filtro: ninguém apostava no ${w}`,
-    body: `${OPENERS[tone]}${m.home} ${m.homeGoals}–${m.awayGoals} ${m.away}, pela rodada ${lr}. O ${w} estava ${up.gap} posição(ões) abaixo do ${l} e levou os três pontos. Mérito de quem venceu ou descuido de quem perdeu?${CLOSERS[tone] ?? ''}`,
+    body: `${OPENERS[tone]}${m.home} ${m.homeGoals}–${m.awayGoals} ${m.away}, pela rodada ${lr}. O ${w} estava ${up.gap} posição(ões) abaixo do ${l} e levou os três pontos. Mérito de quem venceu ou descuido de quem perdeu?\n\n💬 ${resultJab(Z, league, div, m)}${CLOSERS[tone] ?? ''}`,
     data: { round: lr, match: m.smId, gap: up.gap },
     missing: [],
   };
@@ -251,7 +264,13 @@ function cadeiraQuente(league: LeagueView, div: DivisionView, tone: Tone): GenRe
   return {
     ok: true,
     title: `Cadeira Quente: a pressão está ${coach ? `em ${coach}` : `no ${pick.name}`}`,
-    body: `${OPENERS[tone]}O ${pick.name} ${reason}. Está em ${pick.position}º com ${pick.points} pontos e somou ${formPoints(pick.form)} de 15 possíveis nos últimos cinco jogos (${formLabel(pick)}). A cobrança aumenta a cada rodada.${CLOSERS[tone] ?? ''}`,
+    body: `${OPENERS[tone]}O ${pick.name} ${reason}. Está em ${pick.position}º com ${pick.points} pontos e somou ${formPoints(pick.form)} de 15 possíveis nos últimos cinco jogos (${formLabel(pick)}). A cobrança aumenta a cada rodada.${
+      losingStreak(pick) >= 2
+        ? `\n\n💬 ${Z.line('sequencia', { perdedor: who(league, pick.smClubId, pick.name), clube_p: pick.name, n: losingStreak(pick) })}`
+        : pick.position === div.standings.length
+          ? `\n\n💬 ${Z.line('lanterna', { clube: pick.name, tecnico: who(league, pick.smClubId, pick.name), pts: pick.points })}`
+          : `\n\n💬 ${who(league, pick.smClubId, pick.name)}, a palavra é sua: o que muda na próxima rodada?`
+    }${CLOSERS[tone] ?? ''}`,
     data: { club: pick.smClubId },
     missing: coach ? [] : [{ key: 'coach', label: 'Treinador vinculado ao clube' }],
   };
@@ -276,21 +295,21 @@ function microfone(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   };
 }
 
-function bolao(div: DivisionView, tone: Tone): GenResult {
+function bolao(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
   const nr = nextRound(div);
   if (nr === null) return fail('Não há próxima rodada capturada.', [{ key: 'fixtures', label: 'Próximos jogos' }]);
   const games = roundMatches(div, nr);
   return {
     ok: true,
     title: `Bolão Insider: rodada ${nr} · ${div.name}`,
-    body: `${OPENERS[tone]}Cravem o placar de cada jogo respondendo a esta mensagem. Placar exato vale 3 pontos; vencedor certo vale 1.\n\n${games.map((m) => `• ${m.home} × ${m.away}`).join('\n')}${CLOSERS[tone] ?? ''}`,
+    body: `${OPENERS[tone]}Cravem o placar de cada jogo respondendo a esta mensagem. Placar exato vale 3 pontos; vencedor certo vale 1.\n\n${games.map((m) => `• ${m.home} × ${m.away}`).join('\n')}${games[0] ? `\n\n💬 ${fixtureJab(Z, league, div, [...games].sort((x, y) => (rowOf(div, x.homeId)?.position ?? 99) + (rowOf(div, x.awayId)?.position ?? 99) - ((rowOf(div, y.homeId)?.position ?? 99) + (rowOf(div, y.awayId)?.position ?? 99)))[0]!)}` : ''}${CLOSERS[tone] ?? ''}`,
     poll: { question: `Jogo mais difícil de cravar na rodada ${nr}?`, options: games.slice(0, 12).map((m) => `${m.home} × ${m.away}`) },
     data: { round: nr, matches: games.map((m) => m.smId) },
     missing: [],
   };
 }
 
-function resultados(div: DivisionView, tone: Tone): GenResult {
+function resultados(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
   const r = lastPlayedRound(div);
   if (r === null) return fail('Nenhum resultado capturado nesta divisão.', [{ key: 'results', label: 'Resultados' }]);
   const games = roundMatches(div, r).filter((m) => m.played);
@@ -305,7 +324,7 @@ function resultados(div: DivisionView, tone: Tone): GenResult {
     const sh = scorer(m, m.homeId);
     const sa = scorer(m, m.awayId);
     const gl = [sh && `${m.home}: ${sh}`, sa && `${m.away}: ${sa}`].filter(Boolean).join(' · ');
-    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}`;
+    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}\n  💬 ${resultJab(Z, league, div, m)}`;
   });
   const goals = games.reduce((t, m) => t + (m.homeGoals ?? 0) + (m.awayGoals ?? 0), 0);
   const big = [...games].sort((a, b) => Math.abs((b.homeGoals ?? 0) - (b.awayGoals ?? 0)) - Math.abs((a.homeGoals ?? 0) - (a.awayGoals ?? 0)))[0];
@@ -372,6 +391,110 @@ function resenha(scope: GenScope, tone: Tone): GenResult {
   };
 }
 
+/* ------------------------- Zoeira ------------------------- */
+
+/** Divisões do escopo (uma ou todas) com rodada jogada. */
+function playedDivs(league: LeagueView, scope: GenScope): Array<{ div: DivisionView; round: number; games: Match[] }> {
+  const all = !scope.division || scope.division === '*';
+  return (all ? league.divisions : league.divisions.filter((d) => d.name === scope.division))
+    .map((div) => {
+      const round = lastPlayedRound(div);
+      return { div, round: round ?? -1, games: round === null ? [] : roundMatches(div, round).filter((m) => m.played) };
+    })
+    .filter((x) => x.games.length);
+}
+const margin = (m: Match) => Math.abs((m.homeGoals ?? 0) - (m.awayGoals ?? 0));
+const loserOf = (m: Match) => ((m.homeGoals ?? 0) > (m.awayGoals ?? 0) ? { id: m.awayId, name: m.away } : (m.awayGoals ?? 0) > (m.homeGoals ?? 0) ? { id: m.homeId, name: m.home } : null);
+const scoreW = (m: Match) => `${Math.max(m.homeGoals ?? 0, m.awayGoals ?? 0)}×${Math.min(m.homeGoals ?? 0, m.awayGoals ?? 0)}`;
+
+function jornal(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const ds = playedDivs(league, scope);
+  if (!ds.length) return fail('Nenhum resultado capturado para fazer o jornal.', [{ key: 'results', label: 'Resultados' }]);
+  const all = ds.flatMap((x) => x.games.map((m) => ({ ...x, m })));
+  const main = [...all].sort((a, b) => margin(b.m) - margin(a.m) || (b.m.homeGoals ?? 0) + (b.m.awayGoals ?? 0) - ((a.m.homeGoals ?? 0) + (a.m.awayGoals ?? 0)))[0]!;
+  const round = Math.max(...ds.map((x) => x.round));
+  const parts: string[] = [];
+  parts.push(`📰 *O INSIDER* · Edição da rodada ${round}`);
+  parts.push(`*${headline(Z, main.div, main.m)}*\n${resultJab(Z, league, main.div, main.m)}`);
+  const notes = all.filter((x) => x !== main && loserOf(x.m)).slice(0, 6).map((x) => `• ${resultJab(Z, league, x.div, x.m)}`);
+  const draws = all.filter((x) => !loserOf(x.m) && x !== main).slice(0, 2).map((x) => `• ${resultJab(Z, league, x.div, x.m)}`);
+  if (notes.length || draws.length) parts.push(`🗞️ *GIRO DA RODADA*\n${[...notes, ...draws].join('\n')}`);
+  const ads: string[] = [];
+  for (const { div } of ds) {
+    const s = div.standings;
+    if (!s.length) continue;
+    const worstDef = [...s].sort((a, b) => b.ga - a.ga)[0]!;
+    const worstAtt = [...s].sort((a, b) => a.gf - b.gf)[0]!;
+    const last = s[s.length - 1]!;
+    ads.push(Z.line('classificado_defesa', { clube: worstDef.name, ga: worstDef.ga, tecnico: who(league, worstDef.smClubId, worstDef.name) }));
+    if (worstAtt.smClubId !== worstDef.smClubId) ads.push(Z.line('classificado_ataque', { clube: worstAtt.name, gf: worstAtt.gf, j: worstAtt.played, tecnico: who(league, worstAtt.smClubId, worstAtt.name) }));
+    if (last.smClubId !== worstDef.smClubId && last.smClubId !== worstAtt.smClubId) ads.push(Z.line('classificado_lanterna', { tecnico: who(league, last.smClubId, last.name) }));
+  }
+  if (ads.length) parts.push(`🏷️ *CLASSIFICADOS*\n${ads.slice(0, 4).map((a) => `• ${a}`).join('\n')}`);
+  const hot = ds.map(({ div }) => [...div.standings].sort((a, b) => formPoints(b.form) - formPoints(a.form))[0]!).filter(Boolean);
+  if (hot.length) parts.push(`📈 *EM ALTA*\n${hot.map((r) => `• ${r.name} (${who(league, r.smClubId, r.name)}): ${formPoints(r.form)} de 15 nos últimos 5`).join('\n')}`);
+  const ml = loserOf(main.m);
+  if (ml) parts.push(`❓ *PERGUNTA DO DIA*\n${capitalize(`${who(league, ml.id, ml.name)}, o que deu errado no ${scoreW(main.m)}? O grupo quer ouvir.`)}`);
+  return {
+    ok: true,
+    title: `O Insider · Edição da rodada ${round}`,
+    body: `${parts.join('\n\n')}${CLOSERS[tone] ?? ''}`.trim(),
+    data: { round, main: main.m.smId, divisions: ds.map((x) => x.div.name) },
+    missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],
+  };
+}
+
+function manchetes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const ds = playedDivs(league, scope);
+  if (!ds.length) return fail('Nenhum resultado capturado para as manchetes.', [{ key: 'results', label: 'Resultados' }]);
+  const all = ds.flatMap((x) => x.games.map((m) => ({ ...x, m }))).sort((a, b) => margin(b.m) - margin(a.m));
+  const round = Math.max(...ds.map((x) => x.round));
+  const lines = all.slice(0, 6).map((x) => {
+    const l = loserOf(x.m);
+    const w = l && (l.id === x.m.homeId ? { id: x.m.awayId, name: x.m.away } : { id: x.m.homeId, name: x.m.home });
+    const sub = l && w
+      ? Z.line('manchete_sub', { perdedor: who(league, l.id, l.name), vencedor: who(league, w.id, w.name), clube_p: l.name })
+      : Z.line('manchete_empate', { a: who(league, x.m.homeId, x.m.home), b: who(league, x.m.awayId, x.m.away) });
+    return `🔴 *${headline(Z, x.div, x.m)}*\n${sub}`;
+  });
+  return {
+    ok: true,
+    title: `Manchetes da rodada ${round}`,
+    body: `As manchetes da rodada ${round}:\n\n${lines.join('\n\n')}${CLOSERS[tone] ?? ''}`,
+    data: { round, headlines: all.slice(0, 6).map((x) => x.m.smId) },
+    missing: [],
+  };
+}
+
+function memes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const ds = playedDivs(league, scope);
+  if (!ds.length) return fail('Nenhum resultado capturado para os memes.', [{ key: 'results', label: 'Resultados' }]);
+  const losers = ds.flatMap((x) => x.games.filter((m) => loserOf(m)).map((m) => ({ ...x, m }))).sort((a, b) => margin(b.m) - margin(a.m));
+  const out: Array<{ format: string; text: string; club: string }> = [];
+  for (const x of losers.slice(0, 3)) {
+    const l = loserOf(x.m)!;
+    const vars = { perdedor: who(league, l.id, l.name), placar: scoreW(x.m), clube_p: l.name };
+    const fmt = (['meme_ninguem', 'meme_plantao', 'meme_regra'] as const)[Math.floor(Z.rand() * 3)]!;
+    out.push({ format: fmt, text: Z.line(fmt, vars), club: l.id });
+  }
+  for (const { div } of ds) {
+    const s = div.standings;
+    const bottom = s.slice(Math.ceil(s.length / 2));
+    const b = bottom[Math.floor(Z.rand() * bottom.length)];
+    if (b) out.push({ format: 'meme_expectativa', text: Z.line('meme_expectativa', { clube: b.name, pos: b.position, pts: b.points, tecnico: who(league, b.smClubId, b.name) }), club: b.smClubId });
+    const leaky = [...s].sort((a, c) => c.ga - a.ga)[0];
+    if (leaky && out.length < 5) out.push({ format: 'meme_sobre', text: Z.line('meme_sobre', { ga: leaky.ga, j: leaky.played, tecnico: who(league, leaky.smClubId, leaky.name) }), club: leaky.smClubId });
+  }
+  const list = out.slice(0, 5);
+  return {
+    ok: true,
+    title: `Memes da rodada ${Math.max(...ds.map((x) => x.round))}`,
+    body: `${list.map((m) => m.text).join('\n\n— — —\n\n')}${CLOSERS[tone] ?? ''}`,
+    data: { memes: list },
+    missing: [],
+  };
+}
+
 const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> = {
   selecao_da_rodada: { reason: 'A extensão captura a média de nota na temporada, não a nota de cada jogo. Sem isso não há seleção da rodada.', missing: [{ key: 'match_ratings', label: 'Nota individual por partida' }] },
   mercado_da_bola: { reason: 'Transferências ainda não são capturadas pela extensão.', missing: [{ key: 'transfers', label: 'Transferências' }] },
@@ -382,6 +505,12 @@ const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> =
 
 /** Gera um conteúdo a partir de dados reais. Nunca inventa estatística: sem dado, retorna ok:false. */
 export function generate(league: LeagueView, programKey: string, scope: GenScope, tone?: Tone): GenResult {
+  Z = makePicker(scope.seed ?? (Date.now() ^ Math.floor(Math.random() * 1e9)), scope.avoid ?? []);
+  const r = generateInner(league, programKey, scope, tone);
+  return r.ok ? { ...r, data: { ...r.data, phrases: [...Z.used] } } : r;
+}
+
+function generateInner(league: LeagueView, programKey: string, scope: GenScope, tone?: Tone): GenResult {
   const prog = programByKey(programKey);
   if (!prog) return fail(`Programa desconhecido: ${programKey}`);
   const t: Tone = tone ?? prog.defaultTone;
@@ -395,6 +524,12 @@ export function generate(league: LeagueView, programKey: string, scope: GenScope
       return microfone(league, scope, t);
     case 'resenha_da_rodada':
       return resenha(scope, t);
+    case 'jornal_da_rodada':
+      return jornal(league, scope, t);
+    case 'manchetes':
+      return manchetes(league, scope, t);
+    case 'memes':
+      return memes(league, scope, t);
   }
   const div = needDivision(league, scope);
   if (isFail(div)) return div;
@@ -402,17 +537,17 @@ export function generate(league: LeagueView, programKey: string, scope: GenScope
     case 'previa':
       return previa(league, div, t);
     case 'power_ranking':
-      return powerRankingGen(div, t);
+      return powerRankingGen(league, div, t);
     case 'sem_filtro':
-      return semFiltro(div, t);
+      return semFiltro(league, div, t);
     case 'cadeira_quente':
       return cadeiraQuente(league, div, t);
     case 'bolao_insider':
-      return bolao(div, t);
+      return bolao(league, div, t);
     case 'raio_x':
       return raioX(div, t);
     case 'resultados':
-      return resultados(div, t);
+      return resultados(league, div, t);
     case 'craque':
       return craque(div, t);
   }

@@ -17,6 +17,14 @@ export interface WaGroupInfo {
   size: number;
 }
 
+export interface WaParticipant {
+  /** JID usado no grupo (pode ser @lid) — é o que a menção usa. */
+  jid: string;
+  /** JID de telefone (@s.whatsapp.net), quando o WhatsApp informa. */
+  phoneJid: string | null;
+  admin: boolean;
+}
+
 export interface IncomingMessage {
   groupJid: string;
   senderJid: string;
@@ -37,6 +45,7 @@ export interface WhatsAppDriver {
   start(): Promise<void>;
   stop(): Promise<void>;
   listGroups(): Promise<WaGroupInfo[]>;
+  groupParticipants(jid: string): Promise<WaParticipant[]>;
   sendText(jid: string, text: string, mentions?: string[]): Promise<{ messageId: string }>;
   sendImage(jid: string, image: Buffer, caption: string, mentions?: string[]): Promise<{ messageId: string }>;
   sendPoll(jid: string, question: string, options: string[]): Promise<{ messageId: string }>;

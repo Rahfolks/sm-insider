@@ -65,7 +65,7 @@ describe('geradores', () => {
     expect(r.body).not.toMatch(/NaN|undefined/);
   });
   it('todos os programas com dados geram texto sem NaN/undefined', () => {
-    for (const k of ['resultados', 'previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
+    for (const k of ['jornal_da_rodada', 'manchetes', 'memes', 'resultados', 'previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
       const r = generate(league, k, { division: 'Divisão 1' });
       expect(r.ok, k).toBe(true);
       if (r.ok) expect(r.title + r.body, k).not.toMatch(/NaN|undefined|null/);
@@ -125,5 +125,27 @@ describe('autopilot', () => {
     const now = new Date('2026-12-07T13:05:00Z');
     const rules = [{ weekday: 1, run_at: '10:00' }, { weekday: 1, run_at: '11:00' }, { weekday: 2, run_at: '10:00' }];
     expect(dueRules(rules, now, 'America/Sao_Paulo')).toHaveLength(1);
+  });
+});
+
+describe('zoeira', () => {
+  it('provoca nos programas da rodada e não repete frases recentes', () => {
+    const a = generate(league, 'resultados', { division: 'Divisão 1', seed: 7 });
+    expect(a.ok).toBe(true);
+    if (!a.ok) return;
+    expect(a.body).toMatch(/💬/);
+    const used = a.data.phrases as string[];
+    expect(used.length).toBeGreaterThan(0);
+    const b = generate(league, 'resultados', { division: 'Divisão 1', seed: 7, avoid: used });
+    if (!b.ok) throw new Error('b');
+    const again = (b.data.phrases as string[]).filter((x) => used.includes(x));
+    expect(again.length).toBeLessThan(used.length);
+  });
+  it('jornal, manchetes e memes sem placeholders soltos', () => {
+    for (const k of ['jornal_da_rodada', 'manchetes', 'memes']) {
+      const r = generate(league, k, { division: '*', seed: 3 });
+      expect(r.ok, k).toBe(true);
+      if (r.ok) expect(r.body, k).not.toMatch(/\{\w+\}|undefined|NaN/);
+    }
   });
 });

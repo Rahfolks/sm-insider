@@ -15,6 +15,9 @@ export class SimulatedDriver implements WhatsAppDriver {
   async listGroups() {
     return [];
   }
+  async groupParticipants() {
+    return [];
+  }
   private id() {
     return `sim-${randomUUID()}`;
   }

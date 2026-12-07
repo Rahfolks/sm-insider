@@ -23,6 +23,9 @@ export const TONE_LABEL: Record<Tone, string> = {
 };
 
 export const PROGRAMS: ProgramDef[] = [
+  { key: 'jornal_da_rodada', name: 'Jornal da Rodada', description: 'Capa de jornal: manchete, giro da rodada, classificados e pergunta do dia, zoando quem perdeu', scope: 'division_or_all', defaultTone: 'humoristico', art: 'jornal' },
+  { key: 'manchetes', name: 'Manchetes', description: 'Manchetes sensacionalistas de cada resultado, marcando os técnicos', scope: 'division_or_all', defaultTone: 'provocativo', art: 'manchetes' },
+  { key: 'memes', name: 'Memes da Rodada', description: 'Memes em texto sobre os derrotados e a tabela', scope: 'division_or_all', defaultTone: 'humoristico', art: 'meme' },
   { key: 'resultados', name: 'Resultados da Rodada', description: 'Placar de todos os jogos da rodada com os autores dos gols', scope: 'division', defaultTone: 'jornalistico', art: 'resultados' },
   { key: 'previa', name: 'Prévia da Rodada', description: 'Todos os jogos da próxima rodada com o momento de cada clube', scope: 'division', defaultTone: 'jornalistico', art: 'pre_jogo' },
   { key: 'cara_a_cara', name: 'Cara a Cara', description: 'Perguntas diferentes para cada treinador do confronto', scope: 'match', defaultTone: 'jornalistico', art: 'cara_a_cara' },

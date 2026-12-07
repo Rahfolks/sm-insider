@@ -9,6 +9,7 @@ import { loadEnv } from './env.js';
 import { buildApp } from './server.js';
 import { createDb } from './context.js';
 import { SimulatedDriver } from './whatsapp/simulated.js';
+import { tagMentions } from './mentions.js';
 
 const key = randomBytes(32).toString('base64');
 const env = loadEnv({ SUPABASE_URL: 'https://exemplo.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'x'.repeat(40), APP_ENCRYPTION_KEY: key, JOBS_ENABLED: 'false' } as NodeJS.ProcessEnv);
@@ -63,6 +64,17 @@ describe('arte placar', () => {
     expect(artworkSvg(spec)).not.toContain('<text');
     const meta = await sharp(await renderArtwork(spec)).metadata();
     expect([meta.width, meta.height]).toEqual([1080, 1350]);
+  });
+});
+
+describe('marcações', () => {
+  it('troca @Nome pelo número e não confunde nomes parecidos', () => {
+    const r = tagMentions('@Rafael (Deschamps) × @Rafael, quem ganha? @Pep Carioca', [
+      { name: 'Rafael', jid: '111@lid' },
+      { name: 'Rafael (Deschamps)', jid: '5511999990000@s.whatsapp.net' },
+    ]);
+    expect(r.text).toBe('@5511999990000 × @111, quem ganha? @Pep Carioca');
+    expect(r.mentions.sort()).toEqual(['111@lid', '5511999990000@s.whatsapp.net']);
   });
 });
 
