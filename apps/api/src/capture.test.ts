@@ -33,6 +33,7 @@ describe('captura pelo celular', () => {
   it('atalho só relê competition-ajax.php?action=league', () => {
     const b = decodeURIComponent(bookmarklet('https://api.exemplo', 'tok'));
     expect(b.startsWith('javascript:')).toBe(true);
+    expect(() => new Function(b.slice('javascript:'.length))).not.toThrow();
     expect(b).toContain("searchParams.get('action')==='league'");
     expect(b).toContain('https://api.exemplo/capture');
   });
