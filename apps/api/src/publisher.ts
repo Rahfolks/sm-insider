@@ -66,7 +66,9 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
   });
   if (!guard.ok) return fail('blocked', guard.reason);
 
-  const tagged = await applyMentions(ctx, pub.league_id, `*${pub.content_items.title}*\n\n${pub.content_items.body}`);
+  // mensagens de conversa (Resenha do dia) vão sem título, como um papo normal
+  const plain = Boolean(pub.content_items.data_snapshot?.plain);
+  const tagged = await applyMentions(ctx, pub.league_id, plain ? pub.content_items.body : `*${pub.content_items.title}*\n\n${pub.content_items.body}`);
   const text = tagged.text;
   try {
     let messageId: string;

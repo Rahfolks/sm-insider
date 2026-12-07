@@ -6,3 +6,4 @@ export * from './generators.js';
 export * from './guards.js';
 export * from './autopilot.js';
 export * from './zoeira.js';
+export * from './papo.js';

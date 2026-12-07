@@ -221,6 +221,8 @@ export interface Picker {
   line(s: Situation, vars: Record<string, string | number>): string;
   /** Sorteia um item cru (sem variáveis), também sem repetir. */
   raw(s: Situation): string;
+  /** Mesmo sorteio para um banco externo (ex.: Resenha do dia). */
+  lineAny(key: string, list: readonly string[], vars: Record<string, string | number>): string;
   /** Ids das frases usadas neste conteúdo (vão para data.phrases). */
   used: string[];
   rand(): number;
@@ -230,8 +232,7 @@ export function makePicker(seed: number, avoid: readonly string[] = []): Picker 
   const r = rng(seed);
   const recent = new Set(avoid);
   const used: string[] = [];
-  const choose = (s: Situation): string => {
-    const list = BANK[s] as readonly string[];
+  const choose = (s: string, list: readonly string[] = BANK[s as Situation] as readonly string[]): string => {
     const ids = list.map((_, i) => `${s}:${i}`);
     let pool = ids.filter((id) => !recent.has(id) && !used.includes(id));
     if (!pool.length) pool = ids.filter((id) => !used.includes(id));
@@ -242,7 +243,7 @@ export function makePicker(seed: number, avoid: readonly string[] = []): Picker 
     return list[Number(id.split(':')[1])]!;
   };
   const fill = (t: string, vars: Record<string, string | number>) => capitalize(t.replace(/\{(\w+)\}/g, (_, k: string) => (vars[k] !== undefined ? String(vars[k]) : `{${k}}`)));
-  return { line: (s, vars) => fill(choose(s), vars), raw: (s) => choose(s), used, rand: r };
+  return { line: (s, vars) => fill(choose(s), vars), raw: (s) => choose(s), lineAny: (k, list, vars) => fill(choose(k, list), vars), used, rand: r };
 }
 
 /** "@Técnico" quando o clube tem técnico vinculado; senão "o técnico do Clube". */

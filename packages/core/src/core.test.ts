@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildPapo, zonedToUtc } from './papo.js';
 import { payload } from './fixture.test-data.js';
 import { parseSnapshot, extractContacts, SnapshotError } from './snapshot.js';
 import { powerRankingWithDelta, biggestUpset, nextRound, lastPlayedRound, bestRated, positionDelta } from './stats.js';
@@ -155,5 +156,27 @@ describe('zoeira', () => {
       expect(r.ok, k).toBe(true);
       if (r.ok) expect(r.body, k).not.toMatch(/\{\w+\}|undefined|NaN/);
     }
+  });
+});
+
+describe('resenha do dia', () => {
+  it('monta a pauta com horários, marcações e sem placeholders', () => {
+    const r = buildPapo(league, { seed: 5, today: '2026-12-05' });
+    expect(r.items.length).toBeGreaterThan(0);
+    expect(r.items.length).toBeLessThanOrEqual(3);
+    for (const it of r.items) {
+      expect(it.slot).toMatch(/^\d\d:\d\d$/);
+      expect(it.text).not.toMatch(/\{\w+\}|undefined|NaN/);
+      if (it.poll) expect(it.poll.options.length).toBeGreaterThanOrEqual(2);
+    }
+    expect(new Set(r.items.map((i) => i.kind)).size).toBe(r.items.length);
+    const again = buildPapo(league, { seed: 5, today: '2026-12-05', avoid: r.phrases });
+    expect(again.phrases.filter((x) => r.phrases.includes(x)).length).toBeLessThan(r.phrases.length || 1);
+  });
+});
+
+describe('fuso', () => {
+  it('10:30 em São Paulo é 13:30 UTC', () => {
+    expect(zonedToUtc('2026-12-07', '10:30', 'America/Sao_Paulo').toISOString()).toBe('2026-12-07T13:30:00.000Z');
   });
 });

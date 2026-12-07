@@ -6,6 +6,7 @@ import { Competicoes } from './pages/Competicoes';
 import { Insider } from './pages/Insider';
 import { Editorial } from './pages/Editorial';
 import { Resenha } from './pages/Resenha';
+import { Papo } from './pages/Papo';
 import { WhatsApp } from './pages/WhatsApp';
 import { Autopilot } from './pages/Autopilot';
 import { Atividades, Publicacoes } from './pages/Logs';
@@ -17,7 +18,8 @@ const ROUTES: Route[] = [
   { key: 'insider', label: 'Central Insider', icon: 'news', min: 'coach', page: Insider },
   { key: 'competicoes', label: 'Competições', icon: 'trophy', min: 'coach', page: Competicoes },
   { key: 'editorial', label: 'Central Editorial', icon: 'pen', min: 'editor', group: 'Produção', page: Editorial },
-  { key: 'resenha', label: 'Resenha', icon: 'chat', min: 'editor', group: 'Produção', page: Resenha },
+  { key: 'papo', label: 'Resenha do dia', icon: 'chat', min: 'editor', group: 'Produção', page: Papo },
+  { key: 'resenha', label: 'Respostas do grupo', icon: 'chat', min: 'editor', group: 'Produção', page: Resenha },
   { key: 'publicacoes', label: 'Publicações', icon: 'send', min: 'editor', group: 'Produção', page: Publicacoes },
   { key: 'autopilot', label: 'Autopilot', icon: 'bolt', min: 'league_admin', group: 'Produção', page: Autopilot },
   { key: 'whatsapp', label: 'WhatsApp Connect', icon: 'wa', min: 'superadmin', group: 'Sistema', page: WhatsApp },

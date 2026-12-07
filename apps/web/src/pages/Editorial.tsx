@@ -412,7 +412,7 @@ export function Editorial() {
   };
 
   const items = queue.data?.items ?? [];
-  const pending = items.filter((c) => ['draft', 'in_review', 'approved', 'scheduled'].includes(c.status));
+  const pending = items.filter((c) => c.programs.key !== 'papo' && ['draft', 'in_review', 'approved', 'scheduled'].includes(c.status));
   const published = items.filter((c) => c.status === 'published');
   const res = preview?.result;
   const art = (c: Row) => artUrl[c.id] ?? c.art_url ?? null;
