@@ -10,6 +10,16 @@ export function Config() {
   const runs = useAsync(() => api<{ runs: Run[] }>(`/leagues/${league.id}/sync`), [league.id]);
   const [busy, setBusy] = useState(false);
   const [mark, setMark] = useState<string | null>(null);
+  const settings = useAsync(() => api<{ auto_pos_jogo: boolean }>(`/leagues/${league.id}/settings`), [league.id]);
+  const togglePos = async (v: boolean) => {
+    try {
+      await api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_pos_jogo: v } });
+      settings.reload();
+      toast(v ? 'Pós-jogo automático ligado.' : 'Pós-jogo automático desligado.');
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
   const genMark = async () => {
     try {
       const r = await api<{ bookmarklet: string }>(`/leagues/${league.id}/capture-token`, { method: 'POST' });
@@ -69,6 +79,14 @@ export function Config() {
             <div><b className="sm">{fmtDate(r.started_at, true)}</b><div className="sm muted">{r.error ?? Object.entries(r.counts ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ')}</div></div>
           </div>
         )) : <Empty title="Nenhuma sincronização ainda" />}
+      </section>
+      <section className="card c12">
+        <h2 className="h2">Pós-jogo automático</h2>
+        <label className="check">
+          <input type="checkbox" checked={!!settings.data?.auto_pos_jogo} disabled={!settings.data} onChange={(e) => togglePos(e.target.checked)} />
+          Quando a rodada terminar, preparar um pós-jogo por confronto, com arte e uma pergunta para cada técnico
+        </label>
+        <p className="sm faint">Os rascunhos aparecem na Fila da Central Editorial. Nada é enviado sem a sua aprovação: lá você envia todos de uma vez, um a cada 3 minutos.</p>
       </section>
       <section className="card c12">
         <h2 className="h2">Atualizar a tabela pelo celular</h2>

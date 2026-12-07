@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { nextRound, PROGRAMS, TONE_LABEL, TONES, type GenResult, type ProgramDef, type Tone } from '@sm/core';
+import { lastPlayedRound, nextRound, PROGRAMS, TONE_LABEL, TONES, type GenResult, type ProgramDef, type Tone } from '@sm/core';
 import { ago, api, ApiError, useAsync, useHash } from '../lib';
 import { atLeast, Empty, ErrorBox, Icon, Loading, MatchCard, Notice, Sheet, UTabs, useApp, useToast } from '../ui';
 import { STATUS_LABEL, type ContentRow } from './Insider';
@@ -96,7 +96,7 @@ type Row = ContentRow & { art_url?: string | null };
 /** Grupos de programas e o formato de arte de cada um. */
 const GROUPS: Array<{ name: string; keys: string[] }> = [
   { name: 'Zoeira', keys: ['jornal_da_rodada', 'craques_bagres', 'manchetes', 'memes'] },
-  { name: 'Rodada', keys: ['resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
+  { name: 'Rodada', keys: ['pos_jogo', 'resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
   { name: 'Análise', keys: ['power_ranking', 'raio_x', 'craque', 'sem_filtro', 'cadeira_quente'] },
   { name: 'Conversa com o grupo', keys: ['microfone_aberto', 'resenha_da_rodada'] },
 ];
@@ -116,6 +116,7 @@ const FORMAT: Record<string, string> = {
   jornal_da_rodada: 'Jornal',
   manchetes: 'Manchetes',
   memes: 'Meme',
+  pos_jogo: 'Confronto',
   craques_bagres: 'Craques × Bagres',
 };
 
@@ -212,6 +213,48 @@ function WaPreview({ title, body, art, busy }: { title: string; body: string; ar
   );
 }
 
+/** Envio em lote do pós-jogo da rodada: aprova e agenda um confronto a cada 3 minutos. */
+function PosJogoBatch({ items, onDone }: { items: Row[]; onDone: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const groups = useAsync(() => api<{ items: Group[] }>(`/leagues/${league.id}/groups`), [league.id]);
+  const [gid, setGid] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ok = (groups.data?.items ?? []).filter((g) => g.allowed && g.jid);
+  useEffect(() => {
+    if (!gid && ok.length) setGid((ok.find((g) => g.kind === 'official') ?? ok[0]!).id);
+  }, [ok, gid]);
+  if (!items.length) return null;
+  const g = ok.find((x) => x.id === gid);
+  const send = async () => {
+    if (!g) return toast('Escolha um grupo liberado.', true);
+    if (!confirm(`Aprovar e enviar ${items.length} pós-jogo(s) para "${g.name}", um a cada 3 minutos?`)) return;
+    setBusy(true);
+    try {
+      const r = await api<{ scheduled: number; items: Array<{ status: string; error?: string }> }>(`/leagues/${league.id}/content/publish-batch`, { method: 'POST', body: { ids: items.map((c) => c.id), groupId: g.id, mode: 'live', spacingMin: 3 } });
+      const errs = r.items.filter((x) => x.status === 'error');
+      toast(`${r.scheduled} agendado(s) para ${g.name}. O primeiro sai em instantes.${errs.length ? ` ${errs.length} com erro: ${errs[0]!.error}` : ''}`, errs.length > 0);
+      onDone();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card batch">
+      <div>
+        <b>Pós-jogo da rodada pronto</b>
+        <div className="sm muted">{items.length} confronto(s) com perguntas para os técnicos. Confira as artes abaixo e envie todos de uma vez.</div>
+      </div>
+      <select className="in" value={gid} onChange={(e) => setGid(e.target.value)} aria-label="Grupo do envio">
+        {ok.map((x) => <option key={x.id} value={x.id}>{x.name}{x.kind === 'official' ? ' (oficial)' : ' (teste)'}</option>)}
+      </select>
+      <button className="btn pri" disabled={busy || !g} onClick={send}>{busy ? <span className="spin" /> : `Aprovar e enviar ${items.length}`}</button>
+    </div>
+  );
+}
+
 export function Editorial() {
   const { view, league, role } = useApp();
   const toast = useToast();
@@ -255,6 +298,15 @@ export function Editorial() {
       }),
     [view],
   );
+  const finished = useMemo(
+    () =>
+      (view?.divisions ?? []).flatMap((d) => {
+        const lr = lastPlayedRound(d);
+        return lr === null ? [] : d.matches.filter((m) => m.round === lr && m.played);
+      }),
+    [view],
+  );
+  const matchList = program?.key === 'pos_jogo' ? finished : upcoming;
 
   function pick(p: ProgramDef) {
     setTab('criar');
@@ -455,9 +507,9 @@ export function Editorial() {
               {program.scope === 'match' && (
                 <>
                   <div className="eyebrow">Confronto</div>
-                  {upcoming.length ? (
+                  {matchList.length ? (
                     <div className="pickmatch">
-                      {upcoming.map((m) => (
+                      {matchList.map((m) => (
                         <div key={m.smId} className={matchId === m.smId ? 'sel' : ''}>
                           <MatchCard m={m} pills={false} onOpen={() => setMatchId(m.smId)} />
                         </div>
@@ -543,7 +595,10 @@ export function Editorial() {
           {queue.loading && !queue.data ? (
             <Loading />
           ) : (tab === 'fila' ? pending : published).length ? (
+            <>
+            {tab === 'fila' && admin && <PosJogoBatch items={pending.filter((c) => c.programs.key === 'pos_jogo' && ['draft', 'in_review', 'approved'].includes(c.status))} onDone={() => queue.reload()} />}
             <div className="qgrid">{(tab === 'fila' ? pending : published).slice(0, 30).map(card)}</div>
+            </>
           ) : (
             <Empty title={tab === 'fila' ? 'Fila vazia' : 'Nada publicado ainda'}>{tab === 'fila' ? 'Rascunhos e aprovados aparecem aqui.' : 'O que for enviado ao grupo aparece aqui.'}</Empty>
           )}

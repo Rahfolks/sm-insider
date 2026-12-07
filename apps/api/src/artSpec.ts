@@ -265,6 +265,34 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       };
     }
 
+    case 'pos_jogo': {
+      const f = findMatch(typeof c.data.match === 'string' ? c.data.match : c.scope.matchId);
+      if (!f) break;
+      const { d, m } = f;
+      const h = rowOf(d, m.homeId);
+      const a = rowOf(d, m.awayId);
+      const lines = c.body.split('\n').map((l) => l.trim());
+      const jab = lines.find((l) => l.startsWith('💬'))?.replace(/^💬\s*/, '');
+      const quotes = lines
+        .filter((l) => l.startsWith('❓'))
+        .map((l) => l.replace(/^❓\s*/, ''))
+        .map((l) => {
+          const mm = l.match(/^@?(.+?), (.+)$/);
+          return mm ? { to: mm[1]!, text: mm[2]!.replace(/^./, (ch) => ch.toUpperCase()) } : { to: 'Técnico', text: l };
+        });
+      return {
+        kind: 'match',
+        kicker: `Pós-jogo · ${d.name}`,
+        footer: `${d.name} · Rodada ${m.round}`,
+        when: `Rodada ${m.round} · Fim`,
+        score: `${m.homeGoals}–${m.awayGoals}`,
+        home: { ...(await ref(m.home, m.homeId)), pos: h?.position, points: h?.points, form: h?.form },
+        away: { ...(await ref(m.away, m.awayId)), pos: a?.position, points: a?.points, form: a?.form },
+        headline: jab && quotes.length < 2 ? jab : undefined,
+        quotes,
+      };
+    }
+
     case 'raio_x': {
       if (!div) break;
       const s = div.standings;

@@ -211,6 +211,14 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
       results.push({ run: run.id, status: 'error', error: msg });
     }
   }
+  if (results.some((r) => r.status === 'success')) {
+    try {
+      const { autoPosJogo } = await import('./posJogo.js');
+      await autoPosJogo(ctx, league);
+    } catch (e) {
+      ctx.log.error({ err: (e as Error).message }, 'pós-jogo automático falhou');
+    }
+  }
   return results;
 }
 

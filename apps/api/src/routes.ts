@@ -222,6 +222,65 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { id: pubId, ...(await processPublication(ctx, pubId)) };
   });
 
+  /** Aprova e agenda vários conteúdos para o mesmo grupo, espaçados (ex.: pós-jogo da rodada). */
+  app.post('/leagues/:id/content/publish-batch', async (req) => {
+    const { id } = req.params as { id: string };
+    const u = await user(req);
+    requireRole(u, id, 'league_admin');
+    const b = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(20), groupId: z.string().uuid(), mode: z.enum(['simulation', 'live']).default('live'), spacingMin: z.number().int().min(1).max(30).default(3) }), req.body);
+    const g = must(await ctx.db.from('wa_groups').select('id,name,league_id,allowed').eq('id', b.groupId).single(), 'grupo') as { id: string; name: string; league_id: string; allowed: boolean };
+    if (g.league_id !== id) throw new HttpError(400, 'Grupo de outra liga.');
+    if (!g.allowed) throw new HttpError(409, `O grupo ${g.name} não está liberado para envio.`);
+    const out: Array<{ id: string; status: string; error?: string }> = [];
+    let i = 0;
+    for (const cid of b.ids) {
+      try {
+        const c = await contentLeague(cid);
+        if (c.league_id !== id) throw new HttpError(400, 'Conteúdo de outra liga.');
+        if (['draft', 'in_review'].includes(c.status)) {
+          must(await ctx.db.from('content_items').update({ status: 'approved', approved_by: u.id, approved_at: new Date().toISOString() }).eq('id', cid), 'aprovação');
+        }
+        const at = new Date(Date.now() + 15_000 + i * (b.spacingMin ?? 3) * 60_000).toISOString();
+        const last = must(await ctx.db.from('content_versions').select('version').eq('content_id', cid).order('version', { ascending: false }).limit(1), 'versões') as Array<{ version: number }>;
+        const ins = await ctx.db.from('publications').insert({
+          league_id: id,
+          content_id: cid,
+          group_id: g.id,
+          mode: b.mode,
+          status: 'scheduled',
+          scheduled_at: at,
+          dedupe_key: dedupeKey(cid, g.id, last[0]?.version ?? 1) + (b.mode === 'simulation' ? ':sim' : ''),
+          created_by: u.id,
+        });
+        if (ins.error) throw new Error(ins.error.code === '23505' ? 'já enviado para esse grupo' : ins.error.message);
+        must(await ctx.db.from('content_items').update({ status: 'scheduled' }).eq('id', cid), 'agendamento');
+        out.push({ id: cid, status: 'scheduled' });
+        i++;
+      } catch (e) {
+        out.push({ id: cid, status: 'error', error: (e as Error).message });
+      }
+    }
+    await activity(ctx, { leagueId: id, actorId: u.id, action: 'publication.batch', entity: 'publications', metadata: { group: g.name, scheduled: i, mode: b.mode } });
+    return { items: out, scheduled: i };
+  });
+
+  /** Liga/desliga o pós-jogo automático da liga. */
+  app.patch('/leagues/:id/settings', async (req) => {
+    const { id } = req.params as { id: string };
+    const u = await user(req);
+    requireRole(u, id, 'league_admin');
+    const b = parse(z.object({ auto_pos_jogo: z.boolean().optional() }), req.body);
+    must(await ctx.db.from('leagues').update(b).eq('id', id), 'configuração');
+    await activity(ctx, { leagueId: id, actorId: u.id, action: 'league.settings', entity: 'leagues', entityId: id, metadata: b });
+    return { ok: true };
+  });
+
+  app.get('/leagues/:id/settings', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await user(req), id, 'editor');
+    return must(await ctx.db.from('leagues').select('auto_pos_jogo,allow_official_send').eq('id', id).single(), 'configuração');
+  });
+
   app.get('/leagues/:id/publications', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await user(req), id, 'editor');

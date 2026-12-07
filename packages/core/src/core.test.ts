@@ -141,6 +141,14 @@ describe('zoeira', () => {
     const again = (b.data.phrases as string[]).filter((x) => used.includes(x));
     expect(again.length).toBeLessThan(used.length);
   });
+  it('pós-jogo de um confronto encerrado pergunta aos dois técnicos', () => {
+    const m = league.divisions.flatMap((d) => d.matches).find((x) => x.played)!;
+    const r = generate(league, 'pos_jogo', { matchId: m.smId, seed: 2 });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((r.body.match(/❓/g) ?? []).length).toBe(2);
+    const future = league.divisions.flatMap((d) => d.matches).find((x) => !x.played);
+    if (future) expect(generate(league, 'pos_jogo', { matchId: future.smId }).ok).toBe(false);
+  });
   it('jornal, manchetes e memes sem placeholders soltos', () => {
     for (const k of ['jornal_da_rodada', 'manchetes', 'memes', 'craques_bagres']) {
       const r = generate(league, k, { division: '*', seed: 3 });

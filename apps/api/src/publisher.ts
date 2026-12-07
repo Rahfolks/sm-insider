@@ -2,7 +2,8 @@ import { applyMentions } from './mentions.js';
 import { canPublish, zonedParts } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
 
-const DEFAULT_MAX_PER_DAY = 6;
+/** Limite de envios reais por grupo por dia (comporta o pós-jogo de uma rodada inteira + extras). */
+const DEFAULT_MAX_PER_DAY = 16;
 
 type PubRow = {
   id: string;

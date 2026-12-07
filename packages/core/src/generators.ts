@@ -578,6 +578,34 @@ function craquesBagres(league: LeagueView, scope: GenScope, tone: Tone): GenResu
   };
 }
 
+/** Pós-jogo de um confronto: placar, autores dos gols, provocação e uma pergunta para cada técnico. */
+function posJogo(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  if (!scope.matchId) return fail('Escolha o confronto.', [{ key: 'match', label: 'Confronto' }]);
+  const div = league.divisions.find((d) => d.matches.some((x) => x.smId === scope.matchId));
+  const m = div?.matches.find((x) => x.smId === scope.matchId);
+  if (!div || !m) return fail('Confronto não encontrado nos dados sincronizados.', [{ key: 'match', label: 'Confronto' }]);
+  if (!m.played) return fail('Este jogo ainda não terminou.', [{ key: 'results', label: 'Resultado' }]);
+  const g = (id: string) =>
+    m.goals
+      .filter((x) => x.smClubId === id && x.player)
+      .map((x) => `${x.player.split(/\s+/).at(-1)!.charAt(0)}${x.player.split(/\s+/).at(-1)!.slice(1).toLocaleLowerCase('pt-BR')}${x.minute !== null ? ` ${x.minute}'` : ''}`)
+      .join(', ');
+  const gh = g(m.homeId);
+  const ga = g(m.awayId);
+  return {
+    ok: true,
+    title: `Pós-jogo: ${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}`,
+    body:
+      `${OPENERS[tone]}Fim de jogo pela rodada ${m.round} da ${div.name}: *${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}*.` +
+      (gh || ga ? `\n⚽ ${[gh && `${m.home}: ${gh}`, ga && `${m.away}: ${ga}`].filter(Boolean).join(' · ')}` : '') +
+      `\n\n💬 ${resultJab(Z, league, div, m)}` +
+      `\n\n${matchQuestions(Z, league, m)}` +
+      `\n\nResponde aqui no grupo 👇`,
+    data: { match: m.smId, round: m.round, division: div.name },
+    missing: league.coaches.some((c) => c.smClubId === m.homeId) && league.coaches.some((c) => c.smClubId === m.awayId) ? [] : [{ key: 'coach', label: 'Técnico vinculado aos dois clubes' }],
+  };
+}
+
 const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> = {
   selecao_da_rodada: { reason: 'A extensão captura a média de nota na temporada, não a nota de cada jogo. Sem isso não há seleção da rodada.', missing: [{ key: 'match_ratings', label: 'Nota individual por partida' }] },
   mercado_da_bola: { reason: 'Transferências ainda não são capturadas pela extensão.', missing: [{ key: 'transfers', label: 'Transferências' }] },
@@ -615,6 +643,8 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return memes(league, scope, t);
     case 'craques_bagres':
       return craquesBagres(league, scope, t);
+    case 'pos_jogo':
+      return posJogo(league, scope, t);
   }
   const div = needDivision(league, scope);
   if (isFail(div)) return div;
