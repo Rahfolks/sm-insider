@@ -10,6 +10,12 @@ export interface Draft {
   ai?: { used: boolean; note?: string };
 }
 
+/** Frases usadas nos últimos conteúdos da liga (o sorteio evita repetir). */
+export async function recentPhrases(ctx: AppContext, leagueId: string): Promise<string[]> {
+  const rows = must(await ctx.db.from('content_items').select('data_snapshot').eq('league_id', leagueId).order('created_at', { ascending: false }).limit(40), 'recentes') as Array<{ data_snapshot: { phrases?: unknown } | null }>;
+  return rows.flatMap((r) => (Array.isArray(r.data_snapshot?.phrases) ? (r.data_snapshot!.phrases as unknown[]).filter((x): x is string => typeof x === 'string') : []));
+}
+
 export async function draftContent(ctx: AppContext, view: LeagueView, program: string, scope: GenScope, tone: Tone, useAI: boolean): Promise<Draft> {
   const result = generate(view, program, scope, tone);
   if (!result.ok || !useAI) return { result };

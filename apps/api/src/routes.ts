@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { dedupeKey, PROGRAMS, TONES, type GenScope, type Tone } from '@sm/core';
 import { authenticate, HttpError, requireRole, requireSuperadmin, type AuthedUser } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
-import { createArtwork, draftContent, saveContent } from './content.js';
+import { createArtwork, draftContent, recentPhrases, saveContent } from './content.js';
 import { loadLeagueView } from './leagueView.js';
 import { processPublication } from './publisher.js';
 import { syncLeague, type LeagueRow } from './sync.js';
@@ -94,7 +94,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     requireRole(await user(req), id, 'editor');
     const b = parse(z.object({ program: z.string(), scope: Scope, tone: Tone, ai: z.boolean().default(false) }), req.body);
     const view = await loadLeagueView(ctx, await getLeague(id));
-    const scope: GenScope = { ...b.scope, quotes: await quotesFor(id, b.scope.quoteIds) };
+    const avoid = await recentPhrases(ctx, id);
+    const scope: GenScope = { ...b.scope, quotes: await quotesFor(id, b.scope.quoteIds), avoid };
     return draftContent(ctx, view, b.program, scope, b.tone as Tone, b.ai ?? false);
   });
 

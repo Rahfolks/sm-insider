@@ -1,6 +1,6 @@
 import { autopilotAction, dedupeKey, dueRules, externalKey, nextRound, programByKey, zonedParts, type AutopilotMode, type GenScope, type Tone } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
-import { createArtwork, draftContent, saveContent } from './content.js';
+import { createArtwork, draftContent, recentPhrases, saveContent } from './content.js';
 import { loadLeagueView } from './leagueView.js';
 import type { LeagueRow } from './sync.js';
 
@@ -44,7 +44,7 @@ export async function runAutopilot(ctx: AppContext) {
 
       for (const scope of scopes) {
         const key = externalKey(league.game_world_id, today, prog.key, scope.matchId ?? scope.division ?? '*');
-        const draft = await draftContent(ctx, view, prog.key, scope, r.programs.default_tone, true);
+        const draft = await draftContent(ctx, view, prog.key, { ...scope, avoid: await recentPhrases(ctx, league.id) }, r.programs.default_tone, true);
         if (!draft.result.ok) {
           await activity(ctx, { leagueId: league.id, action: 'autopilot.skipped', entity: 'autopilot_rules', entityId: r.id, metadata: { program: prog.key, reason: draft.result.reason } });
           continue;
