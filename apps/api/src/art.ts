@@ -551,11 +551,12 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   let b = '';
   // cabeçalho
   b += `<rect x="${P}" y="54" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
-  b += text('O INSIDER', W / 2, 186, { font: F.black, size: 150, anchor: 'middle', fill: PAPER.ink, tracking: 0.02 });
-  b += `<rect x="${P}" y="212" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="262" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
-  b += text(up(s.edition), P, 248, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
-  b += text(up(s.date), W - P, 248, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
-  b += text('DONOS DA BOLA', W / 2, 248, { font: F.black, size: 26, anchor: 'middle', fill: C.red, tracking: 0.14 });
+  b += text('A CORNETA', W / 2, 176, { font: F.black, size: 140, anchor: 'middle', fill: PAPER.ink, tracking: 0.02 });
+  b += text('O JORNAL QUE O PERDEDOR NÃO QUER LER', W / 2, 204, { font: F.bold, size: 22, anchor: 'middle', fill: C.red, tracking: 0.18 });
+  b += `<rect x="${P}" y="222" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="270" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text(up(s.edition), P, 256, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
+  b += text(up(s.date), W - P, 256, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
+  b += text('DONOS DA BOLA', W / 2, 256, { font: F.black, size: 26, anchor: 'middle', fill: C.red, tracking: 0.14 });
   // manchete
   let y = 330;
   const hl = wrap(up(s.headline), F.black, 96, W - P * 2, 3);

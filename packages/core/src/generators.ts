@@ -414,7 +414,7 @@ function jornal(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   const main = [...all].sort((a, b) => margin(b.m) - margin(a.m) || (b.m.homeGoals ?? 0) + (b.m.awayGoals ?? 0) - ((a.m.homeGoals ?? 0) + (a.m.awayGoals ?? 0)))[0]!;
   const round = Math.max(...ds.map((x) => x.round));
   const parts: string[] = [];
-  parts.push(`📰 *O INSIDER* · Edição da rodada ${round}`);
+  parts.push(`📯 *A CORNETA* · Edição da rodada ${round}\n_O jornal que o perdedor não quer ler_`);
   parts.push(`*${headline(Z, main.div, main.m)}*\n${resultJab(Z, league, main.div, main.m)}`);
   const notes = all.filter((x) => x !== main && loserOf(x.m)).slice(0, 6).map((x) => `• ${resultJab(Z, league, x.div, x.m)}`);
   const draws = all.filter((x) => !loserOf(x.m) && x !== main).slice(0, 2).map((x) => `• ${resultJab(Z, league, x.div, x.m)}`);
@@ -437,7 +437,7 @@ function jornal(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   if (ml) parts.push(`❓ *PERGUNTA DO DIA*\n${capitalize(`${who(league, ml.id, ml.name)}, o que deu errado no ${scoreW(main.m)}? O grupo quer ouvir.`)}`);
   return {
     ok: true,
-    title: `O Insider · Edição da rodada ${round}`,
+    title: `A Corneta · Edição da rodada ${round}`,
     body: `${parts.join('\n\n')}${CLOSERS[tone] ?? ''}`.trim(),
     data: { round, main: main.m.smId, divisions: ds.map((x) => x.div.name) },
     missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],

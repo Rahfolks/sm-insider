@@ -192,7 +192,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
 
     case 'jornal_da_rodada': {
       const sec = sections(c.body);
-      const head = (sec['_'] ?? []).filter((l) => !/^O INSIDER/i.test(l));
+      const head = (sec['_'] ?? []).filter((l) => !/^(O INSIDER|A CORNETA)/i.test(l) && !/^_?O jornal que/i.test(l));
       const mainId = typeof c.data.main === 'string' ? c.data.main : undefined;
       const f = findMatch(mainId);
       const m = f?.m;
