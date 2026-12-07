@@ -110,7 +110,17 @@ export function WhatsApp() {
       toast((e as Error).message, true);
     }
   };
+  const add = async (w: WaGroup, kind: 'official' | 'test') => {
+    try {
+      await api(`/leagues/${league.id}/groups`, { method: 'POST', body: { name: w.name, kind, jid: w.jid } });
+      groups.reload();
+      toast(`"${w.name}" cadastrado como ${kind === 'test' ? 'teste' : 'oficial'}. Libere o envio quando quiser.`);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
   const patch = async (g: Group, body: Partial<Group>) => {
+    if (body.jid !== undefined && body.jid !== g.jid && !confirm(`Trocar o grupo do WhatsApp de "${g.name}"? O cadastro passa a usar o nome do grupo escolhido e o envio fica bloqueado até você liberar de novo.`)) return;
     if (body.allowed && g.kind === 'official' && !confirm(`Liberar o grupo oficial "${g.name}"? Envios reais continuam travados enquanto ALLOW_OFFICIAL_SEND=false no servidor.`)) return;
     try {
       await api(`/groups/${g.id}`, { method: 'PATCH', body });
@@ -183,6 +193,22 @@ export function WhatsApp() {
         <div className="row" style={{ marginTop: 12 }}>
           <button className="btn auto" disabled={st?.state !== 'connected'} onClick={loadWa}>Listar grupos do número conectado</button>
         </div>
+        {waGroups && groups.data && (() => {
+          const known = new Set(groups.data.items.map((g) => g.jid));
+          const free = waGroups.filter((w) => !known.has(w.jid));
+          return free.length ? (
+            <div style={{ marginTop: 12 }}>
+              <div className="eyebrow">Grupos do número ainda não cadastrados</div>
+              {free.map((w) => (
+                <div key={w.jid} className="item" style={{ flexWrap: 'wrap' }}>
+                  <div><b>{w.name}</b><div className="sm muted">{w.size} participantes</div></div>
+                  <button className="mini" onClick={() => add(w, 'official')}>Cadastrar como oficial</button>
+                  <button className="mini" onClick={() => add(w, 'test')}>Cadastrar como teste</button>
+                </div>
+              ))}
+            </div>
+          ) : null;
+        })()}
         {st?.state !== 'connected' && <p className="sm faint">Conecte o número para listar os grupos em que ele está.</p>}
       </section>
 

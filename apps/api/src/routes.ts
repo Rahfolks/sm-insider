@@ -251,7 +251,21 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const u = await user(req);
     requireSuperadmin(u);
     const b = parse(z.object({ jid: z.string().regex(/@g\.us$/).nullable().optional(), allowed: z.boolean().optional(), listen: z.boolean().optional(), kind: z.enum(['official', 'test']).optional(), name: z.string().min(2).optional() }), req.body);
-    const g = must(await ctx.db.from('wa_groups').update(b).eq('id', gid).select('id,league_id,name,kind,allowed,listen,jid').single(), 'grupo') as { league_id: string };
+    const cur = must(await ctx.db.from('wa_groups').select('id,league_id,jid').eq('id', gid).single(), 'grupo') as { league_id: string; jid: string | null };
+    const patch: Record<string, unknown> = { ...b };
+    if (b.jid !== undefined && b.jid !== cur.jid) {
+      if (b.jid) {
+        const dup = must(await ctx.db.from('wa_groups').select('name').eq('league_id', cur.league_id).eq('jid', b.jid).neq('id', gid), 'duplicado') as Array<{ name: string }>;
+        if (dup.length) throw new HttpError(409, `Este grupo do WhatsApp já está cadastrado como "${dup[0]!.name}".`);
+        // o cadastro passa a ter o nome real do grupo, para nunca aparecer um nome trocado
+        const real = ctx.wa.status().state === 'connected' ? (await ctx.wa.listGroups()).find((x) => x.jid === b.jid) : undefined;
+        if (real?.name) patch.name = real.name;
+      }
+      // trocou o grupo: envio e captura voltam a ficar bloqueados até nova liberação
+      patch.allowed = false;
+      patch.listen = false;
+    }
+    const g = must(await ctx.db.from('wa_groups').update(patch).eq('id', gid).select('id,league_id,name,kind,allowed,listen,jid').single(), 'grupo') as { league_id: string };
     await activity(ctx, { leagueId: g.league_id, actorId: u.id, action: 'group.updated', entity: 'wa_groups', entityId: gid, metadata: b });
     return g;
   });
@@ -261,6 +275,10 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const u = await user(req);
     requireSuperadmin(u);
     const b = parse(z.object({ name: z.string().min(2), kind: z.enum(['official', 'test']), jid: z.string().regex(/@g\.us$/).nullable().optional() }), req.body);
+    if (b.jid) {
+      const dup = must(await ctx.db.from('wa_groups').select('name').eq('league_id', id).eq('jid', b.jid), 'duplicado') as Array<{ name: string }>;
+      if (dup.length) throw new HttpError(409, `Este grupo do WhatsApp já está cadastrado como "${dup[0]!.name}".`);
+    }
     // grupo novo nasce bloqueado; liberar é um passo explícito
     const g = must(await ctx.db.from('wa_groups').insert({ league_id: id, name: b.name, kind: b.kind, jid: b.jid ?? null, allowed: false, listen: false }).select('*').single(), 'grupo');
     await activity(ctx, { leagueId: id, actorId: u.id, action: 'group.created', entity: 'wa_groups', metadata: b });
