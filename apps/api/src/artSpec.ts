@@ -249,6 +249,22 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       };
     }
 
+    case 'craques_bagres': {
+      type P = { name: string; clubId: string; club: string; badge: string; line: string };
+      const strip = (t: string) => t.replace(/\*/g, '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim();
+      const map = async (list: unknown) => Promise.all((Array.isArray(list) ? (list as P[]) : []).map(async (p) => ({ name: p.name, club: await ref(p.club, p.clubId), badge: p.badge, line: strip(p.line) })));
+      return {
+        kind: 'players',
+        kicker: 'Craques e Bagres',
+        title: `Rodada ${c.data.round ?? ''}`.trim(),
+        footer: baseFooter,
+        sections: [
+          { label: 'Craques da rodada', tone: 'win', items: await map(c.data.craques) },
+          { label: 'Bagres da rodada', tone: 'loss', items: await map(c.data.bagres) },
+        ],
+      };
+    }
+
     case 'raio_x': {
       if (!div) break;
       const s = div.standings;

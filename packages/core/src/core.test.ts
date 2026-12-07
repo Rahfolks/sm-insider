@@ -65,7 +65,7 @@ describe('geradores', () => {
     expect(r.body).not.toMatch(/NaN|undefined/);
   });
   it('todos os programas com dados geram texto sem NaN/undefined', () => {
-    for (const k of ['jornal_da_rodada', 'manchetes', 'memes', 'resultados', 'previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
+    for (const k of ['craques_bagres', 'jornal_da_rodada', 'manchetes', 'memes', 'resultados', 'previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {
       const r = generate(league, k, { division: 'Divisão 1' });
       expect(r.ok, k).toBe(true);
       if (r.ok) expect(r.title + r.body, k).not.toMatch(/NaN|undefined|null/);
@@ -142,7 +142,7 @@ describe('zoeira', () => {
     expect(again.length).toBeLessThan(used.length);
   });
   it('jornal, manchetes e memes sem placeholders soltos', () => {
-    for (const k of ['jornal_da_rodada', 'manchetes', 'memes']) {
+    for (const k of ['jornal_da_rodada', 'manchetes', 'memes', 'craques_bagres']) {
       const r = generate(league, k, { division: '*', seed: 3 });
       expect(r.ok, k).toBe(true);
       if (r.ok) expect(r.body, k).not.toMatch(/\{\w+\}|undefined|NaN/);

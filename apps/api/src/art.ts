@@ -249,6 +249,7 @@ export type ArtSpec =
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
   | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string }
   | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
+  | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
@@ -667,6 +668,54 @@ function meme(s: Extract<ArtSpec, { kind: 'meme' }>): string {
   return frame({ kicker: s.kicker, footer: s.footer }, body).svg;
 }
 
+/** Camisa ilustrada com as iniciais do jogador (sem foto de pessoa real). */
+function jersey(cx: number, cy: number, h: number, name: string, accent: string): string {
+  const s = h / 100;
+  const ini = name
+    .split(/\s+/)
+    .filter((w) => /^[A-ZÁ-Úa-zá-ú]/.test(w))
+    .map((w) => w[0]!.toLocaleUpperCase('pt-BR'))
+    .slice(0, 2)
+    .join('');
+  return `<g transform="translate(${cx - 50 * s},${cy - 50 * s}) scale(${s})"><path d="M30 6 L42 2 Q50 10 58 2 L70 6 L96 22 L86 42 L76 36 L76 96 L24 96 L24 36 L14 42 L4 22 Z" fill="${C.panel2}" stroke="${accent}" stroke-width="3" stroke-linejoin="round"/></g>${text(ini, cx, cy + h * 0.2, { font: F.black, size: h * 0.36, anchor: 'middle', fill: C.text })}`;
+}
+
+function playersArt(s: Extract<ArtSpec, { kind: 'players' }>): string {
+  const { top } = frame(s, '');
+  let y = top - 10;
+  let body = '';
+  const sections = s.sections.filter((x) => x.items.length);
+  const rows = sections.reduce((t, x) => t + Math.min(3, x.items.length), 0);
+  const rowH = Math.min(132, Math.floor((H - 130 - top - sections.length * 62) / Math.max(rows, 1)));
+  for (const sec of sections) {
+    const col = sec.tone === 'win' ? C.win : C.loss;
+    body += `<rect x="${PAD - 16}" y="${y}" width="8" height="40" rx="4" fill="${col}"/>`;
+    body += text(up(sec.label), PAD + 6, y + 33, { font: F.black, size: 40, fill: col, tracking: 0.06 });
+    y += 58;
+    for (const it of sec.items.slice(0, 3)) {
+      const mid = y + rowH / 2;
+      body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="${rowH - 10}" rx="18" fill="${C.panel}"/>`;
+      const jh = rowH - 34;
+      const team = /^(Zaga|Ataque|Defesa) d[oa] /.test(it.name);
+      if (team && it.club) body += crest(it.club.crest, it.club.name, PAD + 44, mid - 5, jh);
+      else {
+        body += jersey(PAD + 44, mid - 5, jh, it.name, col);
+        if (it.club) body += crest(it.club.crest, it.club.name, PAD + 44 + jh * 0.42, mid + jh * 0.28, jh * 0.42);
+      }
+      const tx = PAD + 120;
+      const bw = Math.min(300, width(it.badge, F.black, 26, 0.04) + 36);
+      body += `<rect x="${W - PAD - bw}" y="${y + 16}" width="${bw}" height="40" rx="20" fill="${col}"/>`;
+      body += text(it.badge, W - PAD - bw / 2, y + 45, { font: F.black, size: 26, anchor: 'middle', fill: '#0A0D12', tracking: 0.04, maxWidth: bw - 20 });
+      body += text(up(it.name), tx, y + 46, { font: F.black, size: Math.min(42, rowH * 0.33), fill: C.text, maxWidth: W - PAD - bw - tx - 20 });
+      const ls = wrap(it.line, F.body, 22, W - PAD * 2 - 140, 2);
+      ls.forEach((l, i) => (body += text(l, tx, y + 76 + i * 26, { font: F.body, size: 22, fill: C.muted })));
+      y += rowH;
+    }
+    y += 4;
+  }
+  return frame(s, body).svg;
+}
+
 export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'ranking':
@@ -691,6 +740,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return headlinesArt(spec);
     case 'meme':
       return meme(spec);
+    case 'players':
+      return playersArt(spec);
   }
 }
 

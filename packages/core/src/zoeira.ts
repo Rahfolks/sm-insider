@@ -119,6 +119,74 @@ export const BANK = {
     'ALUGA-SE: vaga na lanterna, mobiliada, vista para a tabela inteira. Falar com {tecnico}.',
     'TROCA-SE: último lugar por qualquer posição acima. Interessados, procurar {tecnico}.',
   ],
+  // perguntas para os técnicos em cada confronto
+  pergunta_pre: [
+    '{a}, qual placar você crava contra o {clube_b}?',
+    '{a}, quem do seu time decide contra o {clube_b}?',
+    '{a}, vai jogar pra ganhar ou só segurar o {clube_b}?',
+    '{a}, o que o {clube_b} tem que te tira o sono?',
+    '{a}, se perder pro {clube_b}, quem paga o pato?',
+    '{a}, vai mexer no time pra pegar o {clube_b}?',
+    '{a}, o {clube_b} é favorito ou é conversa?',
+    '{a}, aceita um empate com o {clube_b} hoje?',
+  ],
+  pergunta_vitoria: [
+    '{v}, o que fez a diferença contra o {clube_p}?',
+    '{v}, quem foi o melhor em campo?',
+    '{v}, dá pra sonhar mais alto depois dessa?',
+    '{v}, vai mandar mensagem pro {p} ou deixa quieto?',
+    '{v}, a tática foi sua ou foi sorte?',
+  ],
+  pergunta_derrota: [
+    '{p}, o que deu errado contra o {clube_v}?',
+    '{p}, foi o time ou foi a escalação?',
+    '{p}, já sabe o que muda pra próxima rodada?',
+    '{p}, culpa do juiz, do gramado ou da zaga?',
+    '{p}, o {clube_v} mereceu ou foi acidente?',
+    '{p}, a diretoria do {clube_p} já ligou?',
+  ],
+  pergunta_empate: [
+    '{a}, empate foi bom ou faltou ousadia?',
+    '{a}, quem saiu mais satisfeito, você ou {b}?',
+    '{a}, dava pra ter ganhado do {clube_b}?',
+  ],
+  // craques e bagres
+  craque_hat: [
+    '{jogador} fez {n} e levou a bola pra casa. {tecnico}, renova esse contrato agora.',
+    'Hat-trick de {jogador}! A defesa do {adversario} ainda está procurando ele.',
+    '{jogador} marcou {n} vezes. O {adversario} pediu pra ele parar, ele não ouviu.',
+  ],
+  craque_doblete: [
+    '{jogador} fez dois e saiu de campo pedindo música. Merecido, {tecnico}.',
+    'Dois gols de {jogador}. O goleiro do {adversario} vai sonhar com ele hoje.',
+    '{jogador} deixou dois no {adversario}. {perdedor}, anota o nome.',
+  ],
+  craque_decisivo: [
+    '{jogador} fez o gol que valeu {pts}. Sem ele, {tecnico} estaria explicando outro resultado.',
+    'Gol de {jogador} e {clube} com os pontos no bolso. Decisivo.',
+    '{jogador} resolveu. {perdedor}, a culpa é dele.',
+  ],
+  craque_gol: [
+    '{jogador} deixou o dele. Faz parte da lista, {tecnico} agradece.',
+    '{jogador} marcou e já pediu aumento ao {tecnico}.',
+    'Gol de {jogador}. Simples assim.',
+  ],
+  bagre_sumido: [
+    '{jogador} tem {g} gols na temporada e nesta rodada não deu as caras. {tecnico}, alguém viu?',
+    'Procura-se {jogador}: visto pela última vez fazendo gol. Nesta rodada, nada. {tecnico} já registrou o B.O.',
+    '{jogador} ({g} gols no ano) passou a rodada em modo avião. Chama no grupo, {tecnico}.',
+    'Cadê o {jogador}? O {clube} sentiu falta dos gols dele. {tecnico} também.',
+  ],
+  bagre_zaga: [
+    'A zaga do {clube} levou {n} e ainda pediu desculpa ao atacante. {tecnico}, faz alguma coisa.',
+    'Defesa do {clube} na rodada: {n} gols sofridos. Tinha porteiro e ele abriu o portão, {tecnico}.',
+    '{n} gols sofridos. A linha de trás do {clube} jogou de chinelo, {tecnico}?',
+  ],
+  bagre_branco: [
+    'O ataque do {clube} passou em branco. {tecnico}, o gol estava lá o tempo todo.',
+    'Zero gols do {clube}. Ninguém chutou ou ninguém acertou, {tecnico}?',
+    '{clube} sem marcar. O atacante estava de folga, {tecnico}?',
+  ],
   // memes (formatos próprios, só texto)
   meme_ninguem: ['Ninguém:\n{perdedor} depois do {placar}: "o time jogou bem, faltou detalhe."', 'Ninguém:\nAbsolutamente ninguém:\n{perdedor} no grupo depois do {placar}: *visualizou*'],
   meme_expectativa: ['EXPECTATIVA: {clube} brigando lá em cima.\nREALIDADE: {pos}º lugar, {pts} pontos. Né, {tecnico}?'],
@@ -247,6 +315,23 @@ export function fixtureJab(p: Picker, league: LeagueView, div: DivisionView, m: 
     });
   }
   return p.line('jogo', base);
+}
+
+/** Uma pergunta para cada técnico do confronto (antes ou depois do jogo). */
+export function matchQuestions(p: Picker, league: LeagueView, m: Match): string {
+  const A = who(league, m.homeId, m.home);
+  const B = who(league, m.awayId, m.away);
+  if (!m.played) {
+    return `❓ ${p.line('pergunta_pre', { a: A, clube_b: m.away })}\n❓ ${p.line('pergunta_pre', { a: B, clube_b: m.home })}`;
+  }
+  const hg = m.homeGoals ?? 0;
+  const ag = m.awayGoals ?? 0;
+  if (hg === ag) return `❓ ${p.line('pergunta_empate', { a: A, b: B, clube_b: m.away })}\n❓ ${p.line('pergunta_empate', { a: B, b: A, clube_b: m.home })}`;
+  const homeWon = hg > ag;
+  const v = homeWon ? A : B;
+  const l = homeWon ? B : A;
+  const vars = { v, p: l, clube_v: homeWon ? m.home : m.away, clube_p: homeWon ? m.away : m.home };
+  return `❓ ${p.line('pergunta_derrota', vars)}\n❓ ${p.line('pergunta_vitoria', vars)}`;
 }
 
 /** Linha de manchete em caixa alta para um resultado. */

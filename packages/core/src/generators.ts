@@ -16,7 +16,7 @@ import {
   topScorers,
 } from './stats.js';
 import type { DivisionView, LeagueView, Match, MissingField, StandingRow } from './types.js';
-import { capitalize, fixtureJab, headline, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
+import { capitalize, fixtureJab, headline, matchQuestions, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
 
 /** Sorteador de provocações do conteúdo em geração (definido em generate()). */
 let Z: Picker = makePicker(1);
@@ -107,7 +107,7 @@ function previa(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
     const h = rowOf(div, m.homeId);
     const a = rowOf(div, m.awayId);
     const pos = h && a ? ` (${h.position}º × ${a.position}º)` : '';
-    return `• ${m.home} × ${m.away}${pos}\n  💬 ${fixtureJab(Z, league, div, m)}`;
+    return `• ${m.home} × ${m.away}${pos}\n  💬 ${fixtureJab(Z, league, div, m)}\n  ${matchQuestions(Z, league, m).replace(/\n/g, '\n  ')}`;
   });
   const top = games
     .map((m) => ({ m, h: rowOf(div, m.homeId), a: rowOf(div, m.awayId) }))
@@ -324,7 +324,7 @@ function resultados(league: LeagueView, div: DivisionView, tone: Tone): GenResul
     const sh = scorer(m, m.homeId);
     const sa = scorer(m, m.awayId);
     const gl = [sh && `${m.home}: ${sh}`, sa && `${m.away}: ${sa}`].filter(Boolean).join(' · ');
-    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}\n  💬 ${resultJab(Z, league, div, m)}`;
+    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}\n  💬 ${resultJab(Z, league, div, m)}\n  ${matchQuestions(Z, league, m).replace(/\n/g, '\n  ')}`;
   });
   const goals = games.reduce((t, m) => t + (m.homeGoals ?? 0) + (m.awayGoals ?? 0), 0);
   const big = [...games].sort((a, b) => Math.abs((b.homeGoals ?? 0) - (b.awayGoals ?? 0)) - Math.abs((a.homeGoals ?? 0) - (a.awayGoals ?? 0)))[0];
@@ -495,6 +495,89 @@ function memes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   };
 }
 
+/** Nome do jogador como no jogo ("Harry KANE") → "Harry Kane". */
+const prettyName = (n: string) =>
+  n
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w === w.toUpperCase() && w.length > 1 ? w.charAt(0) + w.slice(1).toLocaleLowerCase('pt-BR') : w))
+    .join(' ');
+
+interface PlayerPick {
+  name: string;
+  clubId: string;
+  club: string;
+  badge: string;
+  line: string;
+}
+
+function craquesBagres(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const ds = playedDivs(league, scope);
+  if (!ds.length) return fail('Nenhum resultado capturado nesta rodada.', [{ key: 'results', label: 'Resultados' }]);
+  const craques: PlayerPick[] = [];
+  const bagres: PlayerPick[] = [];
+  const missing: MissingField[] = [];
+  for (const { div, games } of ds) {
+    // ---- craques: quem marcou na rodada (dados reais dos gols)
+    const tally = new Map<string, { player: string; clubId: string; goals: number; m: Match }>();
+    for (const m of games)
+      for (const g of m.goals) {
+        if (!g.player) continue;
+        const k = `${g.player}|${g.smClubId}`;
+        const t = tally.get(k) ?? { player: g.player, clubId: g.smClubId, goals: 0, m };
+        t.goals++;
+        tally.set(k, t);
+      }
+    const noScorers = games.some((m) => (m.homeGoals ?? 0) + (m.awayGoals ?? 0) > 0) && !tally.size;
+    if (noScorers) missing.push({ key: 'scorers', label: `Autores dos gols (${div.name})` });
+    const scorers = [...tally.values()].sort((a, b) => b.goals - a.goals);
+    for (const s of scorers.slice(0, 3)) {
+      const m = s.m;
+      const home = m.homeId === s.clubId;
+      const club = home ? m.home : m.away;
+      const opp = home ? m.away : m.home;
+      const oppId = home ? m.awayId : m.homeId;
+      const my = home ? m.homeGoals ?? 0 : m.awayGoals ?? 0;
+      const their = home ? m.awayGoals ?? 0 : m.homeGoals ?? 0;
+      const vars = { jogador: prettyName(s.player), n: s.goals, tecnico: who(league, s.clubId, club), adversario: opp, perdedor: who(league, oppId, opp), clube: club, pts: my > their ? 'os 3 pontos' : 'o empate' };
+      const decisivo = s.goals >= 1 && ((my - their === 1 && my > their) || (my === their && my > 0)) && s.goals >= my - their;
+      const line = s.goals >= 3 ? Z.line('craque_hat', vars) : s.goals === 2 ? Z.line('craque_doblete', vars) : decisivo ? Z.line('craque_decisivo', vars) : Z.line('craque_gol', vars);
+      craques.push({ name: prettyName(s.player), clubId: s.clubId, club, badge: s.goals >= 3 ? `${s.goals} GOLS · HAT-TRICK` : s.goals === 2 ? '2 GOLS' : decisivo ? '1 GOL · DECISIVO' : '1 GOL', line });
+    }
+    // ---- bagres: artilheiro da temporada que passou em branco
+    const scoredNow = new Set(scorers.map((s) => s.player));
+    const playedIds = new Set(games.flatMap((m) => [m.homeId, m.awayId]));
+    // sem os autores dos gols não dá pra afirmar que alguém passou em branco
+    const sumidos = noScorers ? [] : topScorers(div.players, 30).filter((p) => p.smClubId && playedIds.has(p.smClubId) && p.goals >= 2 && !scoredNow.has(p.name));
+    for (const p of sumidos.slice(0, 2)) bagres.push({ name: prettyName(p.name), clubId: p.smClubId!, club: p.clubName, badge: `${p.goals} GOLS NO ANO · 0 NA RODADA`, line: Z.line('bagre_sumido', { jogador: prettyName(p.name), g: p.goals, tecnico: who(league, p.smClubId!, p.clubName), clube: p.clubName }) });
+    // ---- bagres: a zaga mais vazada e o ataque que não marcou
+    const conceded = games.flatMap((m) => [
+      { id: m.homeId, club: m.home, ga: m.awayGoals ?? 0, gf: m.homeGoals ?? 0 },
+      { id: m.awayId, club: m.away, ga: m.homeGoals ?? 0, gf: m.awayGoals ?? 0 },
+    ]);
+    const zaga = [...conceded].sort((a, b) => b.ga - a.ga)[0];
+    if (zaga && zaga.ga >= 3) bagres.push({ name: `Zaga do ${zaga.club}`, clubId: zaga.id, club: zaga.club, badge: `${zaga.ga} GOLS SOFRIDOS`, line: Z.line('bagre_zaga', { clube: zaga.club, n: zaga.ga, tecnico: who(league, zaga.id, zaga.club) }) });
+    const branco = conceded.filter((x) => x.gf === 0 && x.id !== zaga?.id);
+    const b = branco[Math.floor(Z.rand() * branco.length)];
+    if (b) bagres.push({ name: `Ataque do ${b.club}`, clubId: b.id, club: b.club, badge: '0 GOLS NA RODADA', line: Z.line('bagre_branco', { clube: b.club, tecnico: who(league, b.id, b.club) }) });
+  }
+  if (!craques.length && !bagres.length) return fail('Faltam os autores dos gols da rodada para montar os destaques.', missing.length ? missing : [{ key: 'scorers', label: 'Autores dos gols' }]);
+  const round = Math.max(...ds.map((x) => x.round));
+  const C = craques.slice(0, 4);
+  const B = bagres.slice(0, 4);
+  return {
+    ok: true,
+    title: `Craques e Bagres da rodada ${round}`,
+    body: (
+      (C.length ? `⭐ *CRAQUES DA RODADA*\n${C.map((c) => `• *${c.name}* (${c.club}) · ${c.badge.toLocaleLowerCase('pt-BR')}\n  ${c.line}`).join('\n')}` : '') +
+      (B.length ? `\n\n🐟 *BAGRES DA RODADA*\n${B.map((c) => `• *${c.name}* (${c.club}) · ${c.badge.toLocaleLowerCase('pt-BR')}\n  ${c.line}`).join('\n')}` : '') +
+      (CLOSERS[tone] ?? '')
+    ).trim(),
+    data: { round, craques: C, bagres: B },
+    missing,
+  };
+}
+
 const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> = {
   selecao_da_rodada: { reason: 'A extensão captura a média de nota na temporada, não a nota de cada jogo. Sem isso não há seleção da rodada.', missing: [{ key: 'match_ratings', label: 'Nota individual por partida' }] },
   mercado_da_bola: { reason: 'Transferências ainda não são capturadas pela extensão.', missing: [{ key: 'transfers', label: 'Transferências' }] },
@@ -530,6 +613,8 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return manchetes(league, scope, t);
     case 'memes':
       return memes(league, scope, t);
+    case 'craques_bagres':
+      return craquesBagres(league, scope, t);
   }
   const div = needDivision(league, scope);
   if (isFail(div)) return div;

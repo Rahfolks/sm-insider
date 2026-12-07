@@ -95,7 +95,7 @@ type Row = ContentRow & { art_url?: string | null };
 
 /** Grupos de programas e o formato de arte de cada um. */
 const GROUPS: Array<{ name: string; keys: string[] }> = [
-  { name: 'Zoeira', keys: ['jornal_da_rodada', 'manchetes', 'memes'] },
+  { name: 'Zoeira', keys: ['jornal_da_rodada', 'craques_bagres', 'manchetes', 'memes'] },
   { name: 'Rodada', keys: ['resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
   { name: 'Análise', keys: ['power_ranking', 'raio_x', 'craque', 'sem_filtro', 'cadeira_quente'] },
   { name: 'Conversa com o grupo', keys: ['microfone_aberto', 'resenha_da_rodada'] },
@@ -116,6 +116,7 @@ const FORMAT: Record<string, string> = {
   jornal_da_rodada: 'Jornal',
   manchetes: 'Manchetes',
   memes: 'Meme',
+  craques_bagres: 'Craques × Bagres',
 };
 
 /** Miniatura esquemática do formato da arte. */
@@ -172,6 +173,12 @@ function Thumb({ k }: { k: string }) {
           <rect x="15" y={y + 3} width="34" height="3" rx="1.5" fill="currentColor" />
         </g>
       ))}
+      {f === 'Craques × Bagres' && (
+        <>
+          {[24, 36].map((y) => <rect key={y} x="8" y={y} width="48" height="9" rx="3" fill="var(--win)" opacity={y === 24 ? 0.9 : 0.45} />)}
+          {[52, 64].map((y) => <rect key={y} x="8" y={y} width="48" height="9" rx="3" fill="var(--loss)" opacity={y === 52 ? 0.9 : 0.45} />)}
+        </>
+      )}
       {f === 'Meme' && (
         <>
           <rect x="8" y="24" width="48" height="40" rx="6" fill="#fff" />
