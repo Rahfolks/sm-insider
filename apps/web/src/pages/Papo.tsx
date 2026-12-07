@@ -29,6 +29,8 @@ export function Papo() {
   const groups = useAsync(() => api<{ items: Group[] }>(`/leagues/${league.id}/groups`), [league.id]);
   const [gid, setGid] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [when, setWhen] = useState<'slots' | 'now'>('slots');
+  const [kind, setKind] = useState<string>('');
   const names = (view?.coaches ?? []).map((c) => c.name);
   const ok = (groups.data?.items ?? []).filter((g) => g.allowed && g.jid);
   useEffect(() => {
@@ -53,11 +55,11 @@ export function Papo() {
   const g = ok.find((x) => x.id === gid);
   const approve = () => {
     if (!g) return toast('Escolha um grupo liberado.', true);
-    if (!confirm(`Aprovar a pauta e agendar ${pending.length} mensagem(ns) em "${g.name}"?`)) return;
+    if (!confirm(when === 'now' ? `Aprovar e enviar agora ${pending.length} mensagem(ns) em "${g.name}", uma a cada 3 minutos?` : `Aprovar a pauta e agendar ${pending.length} mensagem(ns) em "${g.name}"?`)) return;
     return run(
       'approve',
       async () => {
-        const r = await api<{ items: Array<{ slot: string; at: string | null; status: string; error?: string }> }>(`/leagues/${league.id}/papo/approve`, { method: 'POST', body: { groupId: g.id } });
+        const r = await api<{ items: Array<{ slot: string; at: string | null; status: string; error?: string }> }>(`/leagues/${league.id}/papo/approve`, { method: 'POST', body: { groupId: g.id, when } });
         const sch = r.items.filter((x) => x.status === 'scheduled');
         const bad = r.items.filter((x) => x.status !== 'scheduled');
         toast(`${sch.length} agendada(s): ${sch.map((x) => hhmm(x.at!)).join(', ')}.${bad.length ? ` ${bad.length} não: ${bad[0]!.error}` : ''}`, bad.length > 0);
@@ -99,7 +101,7 @@ export function Papo() {
               return (
                 <article key={it.id} className="papo-item">
                   <div className="papo-meta">
-                    <b className="papo-time">{it.data_snapshot.slot}</b>
+                    <b className="papo-time">{/^\d\d:\d\d$/.test(it.data_snapshot.slot) ? it.data_snapshot.slot : 'Sem horário'}</b>
                     <span className="tag br">{LABEL[it.data_snapshot.kind] ?? it.data_snapshot.kind}</span>
                     <span className={`tag ${pub?.status === 'sent' ? 'ok' : pub ? 'warn' : ''}`}>{st}</span>
                   </div>
@@ -111,11 +113,18 @@ export function Papo() {
                         {it.data_snapshot.poll.options.map((o) => <span key={o}>○ {o}</span>)}
                       </div>
                     )}
-                    <small>{it.data_snapshot.slot}</small>
+                    <small>{/^\d\d:\d\d$/.test(it.data_snapshot.slot) ? it.data_snapshot.slot : 'agora'}</small>
                   </div>
-                  {it.status === 'draft' && (
+                  {it.status !== 'published' && (
                     <div className="qact">
-                      <button className="mini" disabled={busy === it.id} onClick={() => run(it.id, () => api(`/content/${it.id}/papo-swap`, { method: 'POST' }))}>{busy === it.id ? <span className="spin" /> : 'Trocar mensagem'}</button>
+                      <button
+                        className="mini"
+                        disabled={busy === `now:${it.id}` || !g}
+                        onClick={() => g && confirm(`Enviar agora em "${g.name}"?`) && run(`now:${it.id}`, () => api(`/content/${it.id}/papo-send-now`, { method: 'POST', body: { groupId: g.id } }), 'Mensagem enviada.')}
+                      >
+                        {busy === `now:${it.id}` ? <span className="spin" /> : 'Enviar agora'}
+                      </button>
+                      {it.status === 'draft' && <button className="mini" disabled={busy === it.id} onClick={() => run(it.id, () => api(`/content/${it.id}/papo-swap`, { method: 'POST' }))}>{busy === it.id ? <span className="spin" /> : 'Trocar mensagem'}</button>}
                     </div>
                   )}
                 </article>
@@ -127,7 +136,11 @@ export function Papo() {
             <section className="card batch">
               <div>
                 <b>Aprovar a pauta de hoje</b>
-                <div className="sm muted">{pending.length} mensagem(ns). Horários que já passaram saem em seguida, com 3 minutos entre elas.</div>
+                <div className="sm muted">{pending.length} mensagem(ns). {when === 'now' ? 'Saem já, uma a cada 3 minutos.' : 'Cada uma no seu horário; as que já passaram saem em seguida, com 3 minutos entre elas.'}</div>
+              </div>
+              <div className="chips" role="radiogroup" aria-label="Quando enviar">
+                <button className={when === 'slots' ? 'on' : ''} onClick={() => setWhen('slots')}>Nos horários</button>
+                <button className={when === 'now' ? 'on' : ''} onClick={() => setWhen('now')}>Agora</button>
               </div>
               <select className="in" value={gid} onChange={(e) => setGid(e.target.value)} aria-label="Grupo da resenha">
                 {ok.map((x) => <option key={x.id} value={x.id}>{x.name}{x.kind === 'official' ? ' (oficial)' : ' (teste)'}</option>)}
@@ -137,6 +150,20 @@ export function Papo() {
           ) : (
             <Notice title="Pauta de hoje aprovada">As mensagens saem nos horários marcados. Amanhã às 8h vem uma pauta nova.</Notice>
           )}
+          <section className="card papo-extra">
+            <div>
+              <b>Mensagem avulsa, sem horário</b>
+              <div className="sm muted">Gera mais uma mensagem agora. Ela entra na lista e você envia quando quiser.</div>
+            </div>
+            <div className="chips">
+              {[['', 'Qualquer'], ['provocacao', 'Provocação'], ['enquete', 'Enquete'], ['voce_sabia', 'Você sabia?'], ['rivalidade', 'Rivalidade'], ['aquecimento', 'Aquecimento']].map(([k, l]) => (
+                <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k!)}>{l}</button>
+              ))}
+            </div>
+            <button className="btn auto" disabled={busy === 'extra'} onClick={() => run('extra', () => api(`/leagues/${league.id}/papo/extra`, { method: 'POST', body: kind ? { kind } : {} }), 'Mensagem avulsa criada.')}>
+              {busy === 'extra' ? <span className="spin" /> : 'Gerar mensagem'}
+            </button>
+          </section>
           <p className="sm faint">
             Não gostou de tudo?{' '}
             <button className="linkbtn" disabled={busy === 'gen'} onClick={() => confirm('Refazer as mensagens ainda não aprovadas?') && run('gen', () => api(`/leagues/${league.id}/papo/generate`, { method: 'POST' }), 'Pauta refeita.')}>

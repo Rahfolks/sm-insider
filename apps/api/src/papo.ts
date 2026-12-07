@@ -5,6 +5,7 @@ import { authenticate, HttpError, requireRole } from './auth.js';
 import { recentPhrases, saveContent } from './content.js';
 import { activity, must, type AppContext } from './context.js';
 import { loadLeagueView } from './leagueView.js';
+import { processPublication } from './publisher.js';
 import type { LeagueRow } from './sync.js';
 
 /*
@@ -138,7 +139,7 @@ export function registerPapo(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'league_admin');
-    const b = z.object({ groupId: z.string().uuid() }).parse(req.body);
+    const b = z.object({ groupId: z.string().uuid(), when: z.enum(['slots', 'now']).default('slots') }).parse(req.body);
     const l = await league(id);
     const g = must(await ctx.db.from('wa_groups').select('id,name,league_id,allowed,kind').eq('id', b.groupId).single(), 'grupo') as { id: string; name: string; league_id: string; allowed: boolean; kind: string };
     if (g.league_id !== id) throw new HttpError(400, 'Grupo de outra liga.');
@@ -151,9 +152,11 @@ export function registerPapo(app: FastifyInstance, ctx: AppContext) {
     let late = 0;
     for (const r of items) {
       const slot = String(r.data_snapshot.slot);
-      let at = zonedToUtc(date, slot, tz);
-      if (at.getTime() < Date.now()) at = new Date(Date.now() + 60_000 + late++ * 3 * 60_000);
-      if (zonedParts(at, tz).minutes >= QUIET_FROM) {
+      // "agora": sem horário, uma a cada 3 minutos; "slots": no horário de cada uma
+      const now = b.when === 'now' || !/^\d\d:\d\d$/.test(slot);
+      let at = now ? new Date(Date.now() + 15_000 + late++ * 3 * 60_000) : zonedToUtc(date, slot, tz);
+      if (!now && at.getTime() < Date.now()) at = new Date(Date.now() + 60_000 + late++ * 3 * 60_000);
+      if (!now && zonedParts(at, tz).minutes >= QUIET_FROM) {
         out.push({ slot, at: null, status: 'skipped', error: 'Passou das 23h; fica para amanhã.' });
         continue;
       }
@@ -178,6 +181,48 @@ export function registerPapo(app: FastifyInstance, ctx: AppContext) {
     }
     await activity(ctx, { leagueId: id, actorId: u.id, action: 'papo.approved', entity: 'publications', metadata: { group: g.name, date, scheduled: out.filter((x) => x.status === 'scheduled').length } });
     return { items: out };
+  });
+
+  /** Envia uma mensagem da pauta agora, sem esperar o horário. */
+  app.post('/content/:cid/papo-send-now', async (req) => {
+    const { cid } = req.params as { cid: string };
+    const u = await authenticate(ctx, req);
+    const b = z.object({ groupId: z.string().uuid() }).parse(req.body);
+    const c = must(await ctx.db.from('content_items').select('id,league_id,status,data_snapshot').eq('id', cid).single(), 'conteúdo') as { id: string; league_id: string; status: string; data_snapshot: Record<string, unknown> };
+    requireRole(u, c.league_id, 'league_admin');
+    if (!c.data_snapshot.papo) throw new HttpError(400, 'Não é uma mensagem da Resenha do dia.');
+    if (c.status === 'published') throw new HttpError(409, 'Esta mensagem já foi enviada.');
+    const g = must(await ctx.db.from('wa_groups').select('id,name,league_id,allowed').eq('id', b.groupId).single(), 'grupo') as { id: string; name: string; league_id: string; allowed: boolean };
+    if (g.league_id !== c.league_id || !g.allowed) throw new HttpError(409, `O grupo ${g.name} não está liberado para envio.`);
+    if (['draft', 'in_review'].includes(c.status)) must(await ctx.db.from('content_items').update({ status: 'approved', approved_by: u.id, approved_at: new Date().toISOString() }).eq('id', cid), 'aprovação');
+    // já agendada para este grupo: antecipa; senão cria o envio
+    const ex = must(await ctx.db.from('publications').select('id,status').eq('content_id', cid).eq('group_id', g.id).in('status', ['scheduled', 'pending', 'failed']).limit(1), 'envio') as Array<{ id: string }>;
+    let pubId: string;
+    if (ex[0]) {
+      pubId = ex[0].id;
+      must(await ctx.db.from('publications').update({ status: 'pending', scheduled_at: null, error: null }).eq('id', pubId), 'antecipar');
+    } else {
+      const ins = await ctx.db.from('publications').insert({ league_id: c.league_id, content_id: cid, group_id: g.id, mode: 'live', status: 'pending', dedupe_key: dedupeKey(cid, g.id, 1), created_by: u.id }).select('id').single();
+      if (ins.error) throw new HttpError(409, ins.error.code === '23505' ? 'Esta mensagem já foi enviada para esse grupo.' : ins.error.message);
+      pubId = (ins.data as { id: string }).id;
+    }
+    return processPublication(ctx, pubId);
+  });
+
+  /** Gera uma mensagem avulsa (fora da pauta), de um tipo que ainda não saiu hoje. */
+  app.post('/leagues/:id/papo/extra', async (req) => {
+    const { id } = req.params as { id: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ kind: z.enum(['provocacao', 'enquete', 'voce_sabia', 'rivalidade', 'aquecimento']).optional() }).parse(req.body ?? {});
+    const l = await league(id);
+    const date = today(l);
+    const view = await loadLeagueView(ctx, l);
+    const r = buildPapo(view, { seed: Date.now() ^ Math.floor(Math.random() * 1e9), avoid: await recentPhrases(ctx, id), today: date, count: 5 });
+    const pick = b.kind ? r.items.find((x) => x.kind === b.kind) : r.items[Math.floor(Math.random() * r.items.length)];
+    if (!pick) throw new HttpError(409, 'Sem dados para esse tipo de mensagem agora.');
+    const s = await saveItem(ctx, l, date, { ...pick, slot: 'Avulsa' }, r.phrases, `:${Date.now().toString(36)}`);
+    return { id: s.id };
   });
 
   app.patch('/leagues/:id/papo/settings', async (req) => {

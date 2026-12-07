@@ -159,8 +159,8 @@ tr:last-child td { border-bottom: 0; }
 .wa-bubble p { margin: 4px 0 0; padding: 0 6px; white-space: pre-line; line-height: 1.4; }
 .wa-at { color: #53bdeb; font-weight: 600; }
 .wa-bubble small { display: block; text-align: right; font-size: 11px; color: #a8d5cb; padding: 2px 6px 0; }
-.batch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto; gap: 12px; align-items: center; margin-bottom: 14px; border-color: var(--brand); }
-@media (max-width: 760px) { .batch { grid-template-columns: minmax(0, 1fr); } }
+.batch { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; gap: 12px; align-items: center; margin-bottom: 14px; border-color: var(--brand); }
+@media (max-width: 760px) { .batch { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; } }
 .papo-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
 .papo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .papo-item { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -168,6 +168,8 @@ tr:last-child td { border-bottom: 0; }
 .papo-time { font: 700 24px/1 var(--disp); }
 .papo-bubble { margin-left: 0; padding: 6px 10px 8px; border-radius: 0 10px 10px 10px; }
 .papo-poll { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.18); display: grid; gap: 4px; font-size: 14px; }
+.papo-extra { display: grid; gap: 12px; margin-top: 14px; }
+.batch .chips { flex-wrap: nowrap; }
 .linkbtn { background: none; border: 0; color: var(--info); padding: 0; cursor: pointer; font: inherit; text-decoration: underline; }
 .qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .qcard { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }

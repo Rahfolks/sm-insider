@@ -204,7 +204,7 @@ export function buildPapo(league: LeagueView, opts: { seed: number; avoid?: stri
       return null;
     },
   ];
-  const count = Math.min(opts.count ?? PAPO_SLOTS.length, PAPO_SLOTS.length);
+  const count = Math.min(opts.count ?? PAPO_SLOTS.length, 5);
   // aquecimento tem prioridade quando há rodada; enquete fica no meio da tarde
   const order = [4, 0, 3, 1, 2].map((i) => candidates[i]!);
   const out: Array<Omit<PapoItem, 'slot'>> = [];
@@ -216,7 +216,7 @@ export function buildPapo(league: LeagueView, opts: { seed: number; avoid?: stri
   // ordem do dia: provocação/aquecimento de manhã, enquete à tarde, o resto à noite
   const rank: Record<PapoKind, number> = { aquecimento: 0, provocacao: 1, enquete: 2, voce_sabia: 3, rivalidade: 4 };
   out.sort((a, b) => rank[a.kind] - rank[b.kind]);
-  return { items: out.map((x, i) => ({ ...x, slot: PAPO_SLOTS[i]! })), phrases: [...p.used] };
+  return { items: out.map((x, i) => ({ ...x, slot: PAPO_SLOTS[i] ?? 'Avulsa' })), phrases: [...p.used] };
 }
 
 /** "2026-12-07" + "10:30" no fuso da liga → instante UTC. */
