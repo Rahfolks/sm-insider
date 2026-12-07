@@ -71,7 +71,10 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
   const prog = programByKey(c.programs.key);
   const spec = await buildArtSpec(view, { title: c.title, body: c.body, scope: c.scope ?? {}, programKey: c.programs.key, programName: c.programs.name, data: c.data_snapshot ?? {} }, league.name, league.season);
   const png = await renderArtwork(spec);
-  const template = must(await ctx.db.from('art_templates').select('id').eq('key', prog?.art ?? 'noticia').single(), 'template') as { id: string };
+  // template do programa; se ainda não existir no banco, usa o genérico em vez de falhar
+  const tpl = must(await ctx.db.from('art_templates').select('id,key').in('key', [prog?.art ?? 'noticia', 'noticia']), 'template') as Array<{ id: string; key: string }>;
+  const template = tpl.find((t) => t.key === prog?.art) ?? tpl[0];
+  if (!template) throw new Error('Nenhum template de arte cadastrado.');
   const path = `${league.id}/${contentId}-${Date.now()}.png`;
   const up = await ctx.db.storage.from('artworks').upload(path, png, { contentType: 'image/png', upsert: true });
   if (up.error) throw new Error(`upload da arte: ${up.error.message}`);
