@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { MEME_FORMATS, MEME_SCENES, type MemeFormat, type MemeIdea, type MemeStyle } from '@sm/core';
+import { lastPlayedRound, MEME_FORMATS, MEME_SCENES, roundMatches, type MemeCard, type MemeFormat, type MemeIdea, type MemeStyle } from '@sm/core';
 import { api, useAsync } from '../lib';
 import { atLeast, Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Img = { image: string; url: string | null; source: 'ia' | 'upload' };
+type Img = { image: string; url: string | null; source: 'ia' | 'upload' | 'dados' };
 
 /** Fábrica de Memes no padrão das páginas de meme de futebol (card de post com avatar, selo e @). */
 export function Memes() {
@@ -20,6 +20,8 @@ export function Memes() {
   const [bottom, setBottom] = useState('');
   const [caption, setCaption] = useState('');
   const [club, setClub] = useState<string>('');
+  const [cards, setCards] = useState<Array<MemeCard | null>>([]);
+  const [matchSel, setMatchSel] = useState('');
   const [imgs, setImgs] = useState<[Img | null, Img | null]>([null, null]);
   const [slot, setSlot] = useState<0 | 1>(0);
   const [busy, setBusy] = useState<string | null>(null);
@@ -28,6 +30,12 @@ export function Memes() {
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const admin = atLeast(role, 'league_admin');
   const clubs = (view?.divisions ?? []).flatMap((d) => d.standings);
+  const recent = (view?.divisions ?? []).flatMap((d) => {
+    const r = lastPlayedRound(d);
+    if (r === null) return [];
+    return [r, r - 1].filter((x) => x > 0).flatMap((x) => roundMatches(d, x).filter((m) => m.played));
+  });
+  const clubDiv = (view?.divisions ?? []).find((d) => d.standings.some((r) => r.smClubId === club))?.name;
   const fdef = MEME_FORMATS.find((f) => f.key === format)!;
   const two = fdef.images === 2;
   const isPost = !!fdef.post;
@@ -51,6 +59,7 @@ export function Memes() {
     setBottom(i.bottom);
     setCaption(i.caption);
     setClub(i.clubId ?? '');
+    setCards(i.cards ?? []);
     setSlot(0);
     setDone(null);
     setTimeout(() => document.getElementById('meme-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
@@ -63,7 +72,7 @@ export function Memes() {
     setBusy('img');
     setDone(null);
     try {
-      setImg(await api<Img>(`/leagues/${league.id}/memes/image`, { method: 'POST', body: { scene: scenes[slot], style } }));
+      setImg(await api<Img>(`/leagues/${league.id}/memes/image`, { method: 'POST', body: { scene: scenes[slot], style, clubId: club || null } }));
       setCool(45);
       if (two && slot === 0 && !imgs[1]) setSlot(1);
     } catch (e) {
@@ -74,6 +83,24 @@ export function Memes() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const fromData = async (card: MemeCard) => {
+    setBusy('img');
+    setDone(null);
+    try {
+      setImg(await api<Img>(`/leagues/${league.id}/memes/card`, { method: 'POST', body: card }));
+      if (two && slot === 0 && !imgs[1]) setSlot(1);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const cardLabel = (c: MemeCard) => {
+    if (c.kind === 'tabela') return `Tabela com o ${clubs.find((r) => r.smClubId === c.clubId)?.name ?? 'clube'} em destaque`;
+    const m = recent.find((x) => x.smId === c.matchId);
+    return m ? `Placar: ${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}` : 'Placar do jogo';
   };
 
   const upload = (f: File | undefined) => {
@@ -210,7 +237,23 @@ export function Memes() {
               <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files?.[0])} />
             </label>
           </div>
-          <p className="sm faint" style={{ margin: 0 }}>Gerador gratuito: uma imagem a cada 45 segundos, com a marca do gerador no canto.</p>
+          <p className="sm faint" style={{ margin: 0 }}>Gerador gratuito: uma imagem a cada 45 segundos, com a marca do gerador no canto. Com um técnico marcado, o uniforme sai nas cores do escudo do clube.</p>
+
+          <div className="meme-data">
+            <b>Ou use uma imagem com os dados da liga</b>
+            {cards[slot] && (
+              <button className="btn sm pri" disabled={busy === 'img'} onClick={() => fromData(cards[slot]!)}>Sugestão: {cardLabel(cards[slot]!)}</button>
+            )}
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <select className="in" style={{ flex: '1 1 220px' }} value={matchSel} onChange={(e) => setMatchSel(e.target.value)}>
+                <option value="">Escolha um jogo…</option>
+                {recent.map((m) => <option key={m.smId} value={m.smId}>R{m.round} · {m.home} {m.homeGoals}x{m.awayGoals} {m.away}</option>)}
+              </select>
+              <button className="btn" disabled={!matchSel || busy === 'img'} onClick={() => fromData({ kind: 'placar', matchId: matchSel })}>Usar placar</button>
+              <button className="btn" disabled={!club || !clubDiv || busy === 'img'} onClick={() => fromData({ kind: 'tabela', division: clubDiv!, clubId: club })} title={club ? '' : 'Marque um técnico/clube abaixo'}>Tabela do clube</button>
+            </div>
+            {!club && <span className="sm faint">Para a tabela, escolha o clube em "Técnico marcado".</span>}
+          </div>
 
           <h2 className="h2" style={{ margin: '8px 0 0' }}>2. Texto</h2>
           {format !== 'classico' && (

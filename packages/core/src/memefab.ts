@@ -35,36 +35,47 @@ export interface MemeIdea {
   /** Cena(s) para a IA (em inglês, descreve só a imagem). Comparação usa as duas. */
   scene: string;
   scene2?: string;
+  /** Imagem de dados reais sugerida para cada quadro (placar ou tabela), quando fizer sentido. */
+  cards?: Array<MemeCard | null>;
   clubId: string | null;
 }
 
 export type MemeStyle = 'foto' | 'cartum';
 
-/** Estilo fixo acrescentado a toda cena. Personagens genéricos, sem texto e sem logos. */
-export const MEME_STYLE: Record<MemeStyle, string> = {
-  foto: 'candid sports photograph, dramatic stadium lighting, shallow depth of field, telephoto lens, high detail, generic anonymous people, faces partially turned or blurred, no text, no letters, no logos, no brand marks, no real people',
-  cartum: 'funny cartoon illustration, bold outlines, vibrant colors, exaggerated comedic expressions, generic fictional characters, football stadium setting, no text, no letters, no logos, no real people',
-};
+/** Imagem montada com os dados reais da liga (sem IA): placar do jogo ou trecho da tabela. */
+export type MemeCard = { kind: 'placar'; matchId: string } | { kind: 'tabela'; division: string; clubId: string };
 
-/** Cenas prontas para o editor (rótulo em português, cena em inglês). */
+/** Estilo fixo acrescentado a toda cena: futebol de verdade, pessoas genéricas, sem texto e sem logos. */
+export function memeStyle(style: MemeStyle, kit: string[] = []): string {
+  const uni = kit.length ? `, the featured team wears ${kit.join(' and ')} football kits` : '';
+  return style === 'foto'
+    ? `TV broadcast still from a Brazilian professional football match, real stadium with packed stands, green grass pitch, floodlights, sports photojournalism, telephoto lens, realistic, high detail${uni}, anonymous generic players with blurred or turned faces, no readable text, no letters, no sponsor logos, no club badges, no real people`
+    : `funny cartoon illustration of a Brazilian football match scene, stadium and grass pitch, bold outlines, vibrant colors, exaggerated comedic expressions${uni}, generic fictional characters, no readable text, no letters, no logos, no real people`;
+}
+
+/** Cenas prontas para o editor (rótulo em português, cena em inglês). Todas de futebol. */
 export const MEME_SCENES: Array<{ label: string; scene: string }> = [
-  { label: 'Goleiro caído', scene: 'a goalkeeper lying face down inside the goal net, ball in the back of the net, rain' },
-  { label: 'Técnico desesperado', scene: 'a football coach on the touchline with both hands on his head in disbelief' },
-  { label: 'Torcedor chorando', scene: 'a football fan in the stands crying, wearing a scarf, other fans looking away' },
-  { label: 'Torcida comemorando', scene: 'a crowd of football fans celebrating wildly in the stands, flares and confetti' },
-  { label: 'Banco vazio', scene: 'a lonely football coach sitting alone on an empty bench in the rain' },
-  { label: 'Jogador no chão', scene: 'a football player lying on the grass looking at the sky, exhausted and defeated' },
-  { label: 'Comemoração', scene: 'a football player sliding on his knees celebrating a goal, arms wide open' },
-  { label: 'Zagueiro perdido', scene: 'a confused football defender looking the wrong way while the ball passes behind him' },
-  { label: 'Ônibus do time', scene: 'a football team bus leaving a stadium at night under heavy rain' },
-  { label: 'Cofre aberto', scene: 'a man in a suit throwing stacks of money into the air inside a football stadium office' },
-  { label: 'Estádio vazio', scene: 'an empty football stadium at night with one fan sitting alone in the stands' },
-  { label: 'Troféu', scene: 'a shiny golden football trophy on a pedestal under spotlights' },
-  { label: 'Jogador correndo', scene: 'a football player sprinting at full speed on the pitch, strong motion blur, dynamic action shot' },
-  { label: 'Jogador cansado', scene: 'a football player bent over with hands on his knees, exhausted, catching his breath on the pitch' },
-  { label: 'Macaco sorrindo', scene: 'close-up portrait of a baboon with a sly toothy grin, studio lighting, funny expression' },
-  { label: 'Cachorro confuso', scene: 'a confused dog tilting its head, wearing a tiny football jersey, studio portrait' },
-  { label: 'Dormindo', scene: 'a man asleep with his mouth open on a sofa, wearing a football shirt, morning light' },
+  { label: 'Goleiro caído', scene: 'a goalkeeper lying face down on the grass inside the goal, ball in the back of the net, opponents celebrating in the background' },
+  { label: 'Técnico desesperado', scene: 'a football manager in a club tracksuit standing in the technical area with both hands on his head in disbelief, stadium crowd behind' },
+  { label: 'Técnico gritando', scene: 'a furious football manager shouting and gesturing at his players from the touchline, veins showing, fourth official nearby' },
+  { label: 'Jogador ajoelhado', scene: 'a football player kneeling on the pitch with his head down after conceding, opponents celebrating a goal behind him' },
+  { label: 'Comemoração', scene: 'a football player sliding on his knees celebrating a goal in front of the cheering fans, arms wide open' },
+  { label: 'Zagueiro perdido', scene: 'a football defender slipping and falling on the grass while the attacker dribbles past him with the ball' },
+  { label: 'Atacante correndo', scene: 'a football striker sprinting with the ball at full speed toward goal, strong motion blur, defenders far behind' },
+  { label: 'Jogador cansado', scene: 'a football player bent over with hands on his knees, exhausted and sweating on the pitch, late in the match' },
+  { label: 'Cartão vermelho', scene: 'a referee showing a red card to a football player who protests with his arms wide open, teammates surrounding' },
+  { label: 'VAR', scene: 'a football referee checking the pitchside VAR monitor while players wait anxiously around him' },
+  { label: 'Bola na trave', scene: 'the football hitting the goal post, the goalkeeper beaten diving the wrong way, striker with hands on his head' },
+  { label: 'Torcedor chorando', scene: 'a football fan wearing a club shirt crying in the stands with hands on his face, sad fans around him' },
+  { label: 'Torcida em festa', scene: 'packed football stands with fans in club shirts celebrating wildly, flags waving, flare smoke, confetti' },
+  { label: 'Estádio vazio', scene: 'an empty football stadium after the match at night, one fan in a club shirt sitting alone with his head down' },
+  { label: 'Torcida protestando', scene: 'angry football fans protesting outside the stadium at night, holding flags and banners, police nearby' },
+  { label: 'Banco de reservas', scene: 'football substitutes sitting on the bench in padded jackets looking worried, staring at the pitch' },
+  { label: 'Vestiário em silêncio', scene: 'a football dressing room after a defeat, players sitting on benches with heads down, kits on hooks, total silence' },
+  { label: 'Coletiva', scene: 'a tired football manager at a post-match press conference table with many microphones in front of him' },
+  { label: 'Dirigente gastando', scene: 'a football club director in a suit happily holding stacks of cash on the pitch, stadium behind' },
+  { label: 'Torcedor dormindo', scene: 'a football fan in a club shirt asleep in the stadium stands with his mouth open during a boring match' },
+  { label: 'Troféu', scene: 'a football captain lifting a golden trophy on the pitch, confetti falling, teammates celebrating' },
 ];
 
 const U = (s: string) => s.toLocaleUpperCase('pt-BR');
@@ -105,6 +116,29 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
         bottom: 'E O TÉCNICO DIZ QUE FOI DETALHE',
         caption: line('meme_cap_goleada', ['{t}, esse aqui é pra você 😂', 'Fábrica de memes trabalhando, {t}. Nada pessoal', '{t}, o grupo pediu e a fábrica entregou 📸'], { t }),
         scene: sc(goleiro ? 'Goleiro caído' : 'Técnico desesperado'),
+        cards: [null],
+        clubId: lId,
+      });
+    }
+    if (big && Math.abs((big.homeGoals ?? 0) - (big.awayGoals ?? 0)) >= 3) {
+      const homeLost = (big.homeGoals ?? 0) < (big.awayGoals ?? 0);
+      const lId = homeLost ? big.homeId : big.awayId;
+      const lName = homeLost ? big.home : big.away;
+      ideas.push({
+        id: `placar:${big.smId}`,
+        label: `Placar · ${d.name}`,
+        format: 'post',
+        legenda: line('meme_post_placar', [
+          'Essa imagem deveria ser exibida no CT do {clube} todo dia de manhã',
+          'O técnico do {clube} vai entrar no grupo dizendo que foi detalhe. O detalhe:',
+          'Print pra eternidade. Técnico do {clube}, não adianta apagar a mensagem',
+          'Alguém avisa o técnico do {clube} que o jogo já acabou',
+        ], { clube: lName }),
+        top: '',
+        bottom: '',
+        caption: `${who(league, lId, lName)}, a fábrica guardou o print 📸`,
+        scene: sc('Goleiro caído'),
+        cards: [{ kind: 'placar', matchId: big.smId }],
         clubId: lId,
       });
     }
@@ -123,8 +157,9 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
         top: 'EXPECTATIVA',
         bottom: 'REALIDADE',
         caption: `${who(league, last.smClubId, last.name)}, ${last.position}º com ${last.points} ${last.points === 1 ? 'ponto' : 'pontos'}. A fábrica só registrou 🔦`,
-        scene: sc('Torcida comemorando'),
+        scene: sc('Torcida em festa'),
         scene2: sc('Estádio vazio'),
+        cards: [null, { kind: 'tabela', division: d.name, clubId: last.smClubId }],
         clubId: last.smClubId,
       });
       const slump = [...s].sort((a, b) => losingStreak(b) - losingStreak(a))[0];
@@ -141,7 +176,7 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
           top: `${losingStreak(slump)} DERROTAS SEGUIDAS`,
           bottom: `E O ${U(slump.name)} SEGUE CONFIANTE`,
           caption: `${who(league, slump.smClubId, slump.name)}, a fase é essa 📉`,
-          scene: sc('Banco vazio'),
+          scene: sc('Vestiário em silêncio'),
           clubId: slump.smClubId,
         });
       const hot = [...s].sort((a, b) => formPoints(b.form) - formPoints(a.form))[0];
@@ -172,7 +207,7 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
           bottom: 'O atacante adversário',
           caption: `${who(league, leaky.smClubId, leaky.name)}, ${leaky.ga} gols sofridos. Contrata um zagueiro 🚧`,
           scene: sc('Jogador cansado'),
-          scene2: sc('Jogador correndo'),
+          scene2: sc('Atacante correndo'),
           clubId: leaky.smClubId,
         });
     }
@@ -186,7 +221,8 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
         top: `${U(draw.home)} ${draw.homeGoals}×${draw.awayGoals} ${U(draw.away)}`,
         bottom: 'NINGUÉM GANHOU, TODO MUNDO PERDEU',
         caption: `${who(league, draw.homeId, draw.home)} e ${who(league, draw.awayId, draw.away)}, que jogo, hein 😴`,
-        scene: sc('Dormindo'),
+        scene: sc('Torcedor dormindo'),
+        cards: [{ kind: 'placar', matchId: draw.smId }],
         clubId: draw.homeId,
       });
   }
@@ -201,7 +237,7 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
       top: `PAGOU ${U(money(f.amount))} NUM JOGADOR DE ${U(money(f.value))}`,
       bottom: 'NEGÓCIO DO SÉCULO (PRA QUEM VENDEU)',
       caption: `${who(league, f.toId!, f.toName)}, ${f.player} custou ${premium(f)!.toLocaleString('pt-BR')}% acima do valor 🔪`,
-      scene: sc('Macaco sorrindo'),
+      scene: sc('Dirigente gastando'),
       clubId: f.toId,
     });
   const shuffled = ideas.map((x) => ({ x, k: p.rand() })).sort((a, b) => a.k - b.k).map((o) => o.x);

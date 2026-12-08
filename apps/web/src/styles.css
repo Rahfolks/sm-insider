@@ -313,3 +313,5 @@ textarea.in { min-height: 220px; resize: vertical; line-height: 1.5; font-size: 
   table { font-size: 13px; } th, td { padding: 6px 4px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.meme-data { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.meme-data > b { font-size: 14px; }

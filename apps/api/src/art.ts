@@ -1088,3 +1088,102 @@ export async function renderArtwork(spec: ArtSpec): Promise<Buffer> {
 }
 
 export { esc };
+
+/* ---------------- imagens de dados reais para a Fábrica de Memes ---------------- */
+export interface PlacarCard {
+  kind: 'placar';
+  round: number;
+  date: string | null;
+  division: string;
+  home: ClubRef;
+  away: ClubRef;
+  homeGoals: number;
+  awayGoals: number;
+  homeScorers: string[];
+  awayScorers: string[];
+}
+export interface TabelaCard {
+  kind: 'tabela';
+  division: string;
+  highlight: string;
+  rows: Array<{ position: number; name: string; smId: string; crest: string | null; points: number; played: number; gd: number }>;
+}
+
+/** Card de placar no estilo dos apps de resultado (fundo escuro, escudos, placar grande, autores dos gols). */
+export async function renderMemeCard(c: PlacarCard | TabelaCard): Promise<Buffer> {
+  const S = 1080;
+  let b = `<rect width="${S}" height="${S}" fill="#101215"/>`;
+  if (c.kind === 'placar') {
+    b += `<rect x="40" y="40" width="${S - 80}" height="${S - 80}" rx="44" fill="#1C1F24"/>`;
+    const head = `Rodada ${c.round}${c.date ? ` · ${c.date.split('-').reverse().join('/')}` : ''}`;
+    const hw = width(head, F.popMed, 34) + 64;
+    b += `<rect x="${S / 2 - hw / 2}" y="96" width="${hw}" height="64" rx="32" fill="#2A2E35"/>`;
+    b += text(head, S / 2, 140, { font: F.popMed, size: 34, anchor: 'middle', fill: '#C9CED6' });
+    const cy = 400;
+    b += crest(c.home.crest, c.home.name, 230, cy, 230) + crest(c.away.crest, c.away.name, S - 230, cy, 230);
+    b += text(c.home.name, 230, cy + 175, { font: F.popMed, size: 38, anchor: 'middle', fill: '#E6E9EE', maxWidth: 360 });
+    b += text(c.away.name, S - 230, cy + 175, { font: F.popMed, size: 38, anchor: 'middle', fill: '#E6E9EE', maxWidth: 360 });
+    b += text(`${c.homeGoals} - ${c.awayGoals}`, S / 2, cy + 50, { font: F.popMed, size: 150, anchor: 'middle', fill: '#FFFFFF' });
+    b += text('Encerrado', S / 2, cy + 120, { font: F.pop, size: 36, anchor: 'middle', fill: '#9AA1AB' });
+    const list = (arr: string[], x: number, anchor: 'end' | 'start') =>
+      arr.slice(0, 5).map((g, i) => text(g, x, 720 + i * 56, { font: F.pop, size: 34, anchor, fill: '#AEB4BD', maxWidth: 400 })).join('');
+    b += list(c.homeScorers, S / 2 - 50, 'end') + list(c.awayScorers, S / 2 + 50, 'start');
+    if (c.homeScorers.length || c.awayScorers.length) b += `<circle cx="${S / 2}" cy="708" r="15" fill="none" stroke="#2FD07F" stroke-width="4"/><circle cx="${S / 2}" cy="708" r="5" fill="#2FD07F"/>`;
+    b += text(c.division, S / 2, S - 92, { font: F.pop, size: 28, anchor: 'middle', fill: '#6F7680' });
+  } else {
+    b += `<rect x="40" y="40" width="${S - 80}" height="${S - 80}" rx="44" fill="#1C1F24"/>`;
+    b += text(c.division, 96, 150, { font: F.popBold, size: 48, fill: '#FFFFFF', maxWidth: 640 });
+    b += text('Classificação', 96, 200, { font: F.pop, size: 30, fill: '#9AA1AB' });
+    b += text('J', 760, 290, { font: F.popMed, size: 28, anchor: 'middle', fill: '#6F7680' });
+    b += text('SG', 860, 290, { font: F.popMed, size: 28, anchor: 'middle', fill: '#6F7680' });
+    b += text('PTS', 960, 290, { font: F.popMed, size: 28, anchor: 'middle', fill: '#6F7680' });
+    const rh = 132;
+    c.rows.slice(0, 5).forEach((r, i) => {
+      const y = 320 + i * rh;
+      const me = r.smId === c.highlight;
+      if (me) b += `<rect x="64" y="${y}" width="${S - 128}" height="${rh - 12}" rx="22" fill="#3A1A16"/><rect x="64" y="${y + 14}" width="8" height="${rh - 40}" rx="4" fill="${C.red}"/>`;
+      const my = y + (rh - 12) / 2;
+      b += text(String(r.position), 126, my + 14, { font: F.popBold, size: 40, anchor: 'middle', fill: me ? '#FFFFFF' : '#C9CED6' });
+      b += crest(r.crest, r.name, 216, my, 76);
+      b += text(r.name, 280, my + 14, { font: me ? F.popBold : F.popMed, size: 40, fill: me ? '#FFFFFF' : '#E6E9EE', maxWidth: 420 });
+      b += text(String(r.played), 760, my + 14, { font: F.pop, size: 36, anchor: 'middle', fill: '#AEB4BD' });
+      b += text(`${r.gd > 0 ? '+' : ''}${r.gd}`, 860, my + 14, { font: F.pop, size: 36, anchor: 'middle', fill: '#AEB4BD' });
+      b += text(String(r.points), 960, my + 14, { font: F.popBold, size: 40, anchor: 'middle', fill: '#FFFFFF' });
+    });
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">${b}</svg>`;
+  return sharp(Buffer.from(svg)).jpeg({ quality: 92 }).toBuffer();
+}
+
+/** Cores dominantes do escudo, em inglês, para descrever o uniforme na cena da IA. */
+const kitCache = new Map<string, string[]>();
+export async function crestColors(smClubId: string | null | undefined): Promise<string[]> {
+  if (!smClubId || !/^\d+$/.test(smClubId)) return [];
+  if (kitCache.has(smClubId)) return kitCache.get(smClubId)!;
+  let out: string[] = [];
+  try {
+    const buf = await readFile(new URL(`../../web/public/crests/${smClubId}.png`, import.meta.url));
+    const { data, info } = await sharp(buf).resize(40, 40, { fit: 'inside' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const count = new Map<string, number>();
+    let total = 0;
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i + 3]! < 160) continue;
+      const r = data[i]! / 255, g = data[i + 1]! / 255, bl = data[i + 2]! / 255;
+      const mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), l = (mx + mn) / 2, d = mx - mn;
+      const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+      let h = 0;
+      if (d) h = mx === r ? 60 * (((g - bl) / d) % 6) : mx === g ? 60 * ((bl - r) / d + 2) : 60 * ((r - g) / d + 4);
+      if (h < 0) h += 360;
+      const name = l < 0.16 ? 'black' : l > 0.86 && s < 0.35 ? 'white' : s < 0.18 ? null
+        : h < 14 || h >= 340 ? (l < 0.32 ? 'maroon' : 'red') : h < 40 ? 'orange' : h < 68 ? 'yellow' : h < 165 ? 'green' : h < 200 ? 'sky blue' : h < 255 ? (l < 0.3 ? 'navy blue' : 'blue') : h < 300 ? 'purple' : 'pink';
+      if (!name) continue;
+      total++;
+      count.set(name, (count.get(name) ?? 0) + 1);
+    }
+    out = [...count.entries()].filter(([, n]) => n / Math.max(1, total) > 0.12).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n);
+  } catch {
+    out = [];
+  }
+  kitCache.set(smClubId, out);
+  return out;
+}

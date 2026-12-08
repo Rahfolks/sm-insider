@@ -1,9 +1,9 @@
-import { MEME_STYLE, memeIdeas } from '@sm/core';
+import { memeIdeas, memeStyle } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { crestDataUri, renderMeme } from './art.js';
+import { crestColors, crestDataUri, renderMeme, renderMemeCard } from './art.js';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { recentPhrases, saveContent } from './content.js';
 import { activity, must, type AppContext } from './context.js';
@@ -12,8 +12,8 @@ import type { LeagueRow } from './sync.js';
 
 /*
  * Fábrica de Memes.
- * Imagens por IA: Pollinations (gratuito, sem chave). A cena é sempre um desenho de personagens
- * genéricos: o servidor recusa pedidos com nomes de técnicos ou jogadores da liga e acrescenta um
+ * Imagens por IA: Pollinations (gratuito, sem chave). A cena é sempre de futebol com personagens
+ * genéricos (uniforme nas cores do escudo do clube): o servidor recusa pedidos com nomes de técnicos ou jogadores da liga e acrescenta um
  * estilo fixo ("cartoon, sem pessoas reais, sem texto, sem logos"). Também aceita imagem enviada.
  * O meme final é composto aqui (texto de meme + faixa com escudo) e vira um conteúdo normal,
  * que segue o fluxo de aprovação e publicação.
@@ -50,7 +50,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ scene: z.string().trim().min(5).max(400), style: z.enum(['foto', 'cartum']).default('foto'), seed: z.number().int().optional() }).parse(req.body);
+    const b = z.object({ scene: z.string().trim().min(5).max(400), style: z.enum(['foto', 'cartum']).default('foto'), seed: z.number().int().optional(), clubId: z.string().regex(/^\d+$/).nullable().optional() }).parse(req.body);
     if (BLOCK.test(b.scene)) throw new HttpError(400, 'Essa cena não dá. A fábrica faz zoeira de futebol, nada de conteúdo adulto, violento ou ofensivo.');
     const words = norm(b.scene).split(/[^a-z]+/);
     const hit = (await realNames(ctx, id)).find((n) => words.includes(n)) ?? words.find((w) => FAMOUS.has(w));
@@ -58,7 +58,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const wait = 46_000 - (Date.now() - lastAi);
     if (wait > 0) throw new HttpError(429, `O gerador gratuito libera uma imagem a cada 45 segundos. Tente de novo em ${Math.ceil(wait / 1000)} s.`);
     lastAi = Date.now();
-    const prompt = `${b.scene}, ${MEME_STYLE[b.style]}`;
+    const prompt = `${b.scene}, ${memeStyle(b.style, await crestColors(b.clubId))}`;
     const url = `${POLL}${encodeURIComponent(prompt)}?width=768&height=768&safe=true&seed=${b.seed ?? Math.floor(Math.random() * 1e6)}`;
     let buf: Buffer;
     try {
@@ -74,6 +74,34 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
       throw new HttpError(502, 'O gerador de imagens não respondeu. Tente de novo em instantes ou envie uma imagem.');
     }
     return storeDraft(ctx, id, buf, 'ia');
+  });
+
+  /** Imagem com dados reais da liga: placar de um jogo ou trecho da tabela com o clube em destaque. */
+  app.post('/leagues/:id/memes/card', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const b = z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('placar'), matchId: z.string().min(1).max(40) }),
+        z.object({ kind: z.literal('tabela'), division: z.string().min(1).max(80), clubId: z.string().regex(/^\d+$/) }),
+      ])
+      .parse(req.body);
+    const view = await loadLeagueView(ctx, await league(id));
+    const ref = async (smId: string, name: string) => ({ name, smId, crest: await crestDataUri(smId) });
+    if (b.kind === 'placar') {
+      const d = view.divisions.find((x) => x.matches.some((m) => m.smId === b.matchId));
+      const m = d?.matches.find((x) => x.smId === b.matchId);
+      if (!d || !m || !m.played) throw new HttpError(404, 'Jogo não encontrado ou ainda não disputado.');
+      const sc = (club: string) => m.goals.filter((g) => g.smClubId === club).map((g) => `${g.player}${g.minute !== null ? ` ${g.minute}'` : ''}`);
+      const jpg = await renderMemeCard({ kind: 'placar', round: m.round, date: m.date, division: d.name, home: await ref(m.homeId, m.home), away: await ref(m.awayId, m.away), homeGoals: m.homeGoals ?? 0, awayGoals: m.awayGoals ?? 0, homeScorers: sc(m.homeId), awayScorers: sc(m.awayId) });
+      return storeDraft(ctx, id, jpg, 'dados');
+    }
+    const d = view.divisions.find((x) => x.name === b.division);
+    const idx = d?.standings.findIndex((r) => r.smClubId === b.clubId) ?? -1;
+    if (!d || idx < 0) throw new HttpError(404, 'Clube não encontrado na tabela.');
+    const from = Math.max(0, Math.min(idx - 2, d.standings.length - 5));
+    const rows = await Promise.all(d.standings.slice(from, from + 5).map(async (r) => ({ position: r.position, name: r.name, smId: r.smClubId, crest: await crestDataUri(r.smClubId), points: r.points, played: r.played, gd: r.gf - r.ga })));
+    return storeDraft(ctx, id, await renderMemeCard({ kind: 'tabela', division: d.name, highlight: b.clubId, rows }), 'dados');
   });
 
   /** Imagem enviada pelo admin (fallback ou meme próprio). */
@@ -145,7 +173,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
   });
 }
 
-async function storeDraft(ctx: AppContext, leagueId: string, buf: Buffer, source: 'ia' | 'upload') {
+async function storeDraft(ctx: AppContext, leagueId: string, buf: Buffer, source: 'ia' | 'upload' | 'dados') {
   const jpg = await sharp(buf).resize(1080, 1080, { fit: 'cover' }).jpeg({ quality: 88 }).toBuffer();
   const path = `${leagueId}/memes/${randomUUID()}.jpg`;
   const up = await ctx.db.storage.from('artworks').upload(path, jpg, { contentType: 'image/jpeg', upsert: false });
