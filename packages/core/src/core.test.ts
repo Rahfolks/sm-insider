@@ -215,7 +215,8 @@ describe('fábrica de memes', () => {
     const r = memeIdeas(league, { seed: 3 });
     expect(r.ideas.length).toBeGreaterThan(0);
     for (const i of r.ideas) {
-      for (const t of [i.top, i.bottom, i.caption, i.scene]) expect(t).not.toMatch(/\{\w+\}|undefined|NaN/);
+      for (const t of [i.top, i.bottom, i.caption, i.scene, i.legenda]) expect(t).not.toMatch(/\{\w+\}|undefined|NaN/);
+      if (i.format === 'comparacao') expect(i.scene2).toBeTruthy();
       expect(i.top).toBe(i.top.toLocaleUpperCase('pt-BR'));
     }
   });

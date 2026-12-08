@@ -50,7 +50,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ scene: z.string().trim().min(5).max(400), seed: z.number().int().optional() }).parse(req.body);
+    const b = z.object({ scene: z.string().trim().min(5).max(400), style: z.enum(['foto', 'cartum']).default('foto'), seed: z.number().int().optional() }).parse(req.body);
     if (BLOCK.test(b.scene)) throw new HttpError(400, 'Essa cena não dá. A fábrica faz zoeira de futebol, nada de conteúdo adulto, violento ou ofensivo.');
     const words = norm(b.scene).split(/[^a-z]+/);
     const hit = (await realNames(ctx, id)).find((n) => words.includes(n)) ?? words.find((w) => FAMOUS.has(w));
@@ -58,7 +58,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const wait = 46_000 - (Date.now() - lastAi);
     if (wait > 0) throw new HttpError(429, `O gerador gratuito libera uma imagem a cada 45 segundos. Tente de novo em ${Math.ceil(wait / 1000)} s.`);
     lastAi = Date.now();
-    const prompt = `${b.scene}, ${MEME_STYLE}`;
+    const prompt = `${b.scene}, ${MEME_STYLE[b.style]}`;
     const url = `${POLL}${encodeURIComponent(prompt)}?width=768&height=768&safe=true&seed=${b.seed ?? Math.floor(Math.random() * 1e6)}`;
     let buf: Buffer;
     try {
@@ -93,17 +93,31 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
     const b = z
-      .object({ image: z.string().regex(/^[0-9a-f-]+\/memes\/[0-9a-z-]+\.jpg$/), top: z.string().max(90), bottom: z.string().max(90), caption: z.string().trim().min(3).max(1000), clubId: z.string().regex(/^\d+$/).nullable().optional() })
+      .object({
+        format: z.enum(['legenda', 'post', 'comparacao', 'classico']).default('legenda'),
+        images: z.array(z.string().regex(/^[0-9a-f-]+\/memes\/[0-9a-z-]+\.jpg$/)).min(1).max(2),
+        legenda: z.string().max(400).default(''),
+        top: z.string().max(90).default(''),
+        bottom: z.string().max(90).default(''),
+        caption: z.string().trim().min(3).max(1000),
+        clubId: z.string().regex(/^\d+$/).nullable().optional(),
+      })
       .parse(req.body);
-    if (!b.image.startsWith(`${id}/`)) throw new HttpError(400, 'Imagem de outra liga.');
+    if (b.images.some((i) => !i.startsWith(`${id}/`))) throw new HttpError(400, 'Imagem de outra liga.');
     const l = await league(id);
-    const dl = await ctx.db.storage.from('artworks').download(b.image);
-    if (dl.error || !dl.data) throw new HttpError(404, 'Imagem não encontrada. Gere de novo.');
+    const bufs: Buffer[] = [];
+    for (const path of b.images) {
+      const dl = await ctx.db.storage.from('artworks').download(path);
+      if (dl.error || !dl.data) throw new HttpError(404, 'Imagem não encontrada. Gere de novo.');
+      bufs.push(Buffer.from(await dl.data.arrayBuffer()));
+    }
     const view = await loadLeagueView(ctx, l);
     const row = b.clubId ? view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === b.clubId) : undefined;
     const coach = b.clubId ? view.coaches.find((c) => c.smClubId === b.clubId)?.name : undefined;
     const png = await renderMeme({
-      image: Buffer.from(await dl.data.arrayBuffer()),
+      format: b.format,
+      images: bufs,
+      legenda: b.legenda,
       top: b.top,
       bottom: b.bottom,
       club: row ? { name: row.name, smId: row.smClubId, crest: await crestDataUri(row.smClubId) } : undefined,
@@ -114,9 +128,9 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
       program: 'fabrica_memes',
       scope: {},
       tone: 'humoristico',
-      title: [b.top, b.bottom].filter(Boolean).join(' / ').slice(0, 180) || 'Meme da Fábrica',
+      title: (b.format === 'classico' || b.format === 'comparacao' ? [b.top, b.bottom].filter(Boolean).join(' / ') : b.legenda.split('\n')[0]!).slice(0, 180) || 'Meme da Fábrica',
       body: b.caption,
-      data: { plain: true, meme: true, image: b.image, club: b.clubId ?? null },
+      data: { plain: true, meme: true, format: b.format, images: b.images, club: b.clubId ?? null },
       missing: [],
       actorId: u.id,
     });

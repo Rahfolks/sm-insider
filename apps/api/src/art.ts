@@ -840,7 +840,9 @@ function memeText(s: string, x: number, y: number, size: number): string {
 }
 
 export interface MemeComposite {
-  image: Buffer;
+  format?: 'legenda' | 'post' | 'comparacao' | 'classico';
+  images: Buffer[];
+  legenda?: string;
   top: string;
   bottom: string;
   club?: ClubRef;
@@ -848,12 +850,101 @@ export interface MemeComposite {
   footer: string;
 }
 
-/** Meme final 1080×1350: imagem quadrada com texto em cima e embaixo, faixa com escudo e marca. */
+const noEmoji = (t: string) => t.replace(/[\p{Extended_Pictographic}️‍]/gu, '').replace(/[ \t]+\n/g, '\n').trim();
+const imgUri = async (b: Buffer, w: number, h: number) => `data:image/jpeg;base64,${(await sharp(b).resize(Math.round(w), Math.round(h), { fit: 'cover' }).jpeg({ quality: 88 }).toBuffer()).toString('base64')}`;
+const imageEl = (uri: string, x: number, y: number, w: number, h: number, clip?: string) =>
+  `<image href="${uri}" xlink:href="${uri}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${clip ? ` clip-path="url(#${clip})"` : ''}/>`;
+const svgDoc = (h: number, body: string, bg = '#FFFFFF') => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}"><rect width="${W}" height="${h}" fill="${bg}"/>${body}</svg>`;
+
+/** Marca d'água discreta, como nas páginas de meme. */
+function watermark(x: number, y: number, anchor: 'start' | 'end' = 'end'): string {
+  const t = 'SM INSIDER · DONOS DA BOLA';
+  return `${text(t, x + 2, y + 2, { font: F.bold, size: 24, anchor, fill: '#000000', tracking: 0.08, opacity: 0.45 })}${text(t, x, y, { font: F.bold, size: 24, anchor, fill: '#FFFFFF', tracking: 0.08, opacity: 0.85 })}`;
+}
+
+/** Legenda em minúsculas, alinhada à esquerda, quebrando por linha do usuário e por largura. */
+function captionLines(t: string, size: number, maxW: number, maxLines: number): string[] {
+  const out: string[] = [];
+  for (const para of noEmoji(t).split('\n')) {
+    if (!para.trim()) continue;
+    out.push(...wrap(para.trim(), F.bodyBold, size, maxW, maxLines));
+  }
+  return out.slice(0, maxLines);
+}
+
+/** Meme final. Formatos no padrão das páginas de meme de futebol. */
 export async function renderMeme(m: MemeComposite): Promise<Buffer> {
-  const img = await sharp(m.image).resize(1080, 1080, { fit: 'cover' }).jpeg({ quality: 88 }).toBuffer();
-  const uri = `data:image/jpeg;base64,${img.toString('base64')}`;
+  const fmt = m.format ?? 'classico';
+  const [img1, img2] = m.images;
+  if (!img1) throw new Error('imagem do meme ausente');
+
+  if (fmt === 'legenda') {
+    let size = 56;
+    let lines = captionLines(m.legenda ?? '', size, W - 96, 5);
+    if (lines.length > 3) {
+      size = 46;
+      lines = captionLines(m.legenda ?? '', size, W - 96, 6);
+    }
+    const lh = size * 1.22;
+    const head = lines.length ? 52 + lines.length * lh + 22 : 0;
+    const h = Math.min(1350, Math.max(1080, head + 960));
+    const ih = h - head;
+    let b = lines.map((l, i) => text(l, 48, 52 + size * 0.8 + i * lh, { font: F.bodyBold, size, fill: '#0F1419' })).join('');
+    b += imageEl(await imgUri(img1, W, ih), 0, head, W, ih);
+    b += watermark(W - 32, h - 30);
+    return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
+  }
+
+  if (fmt === 'post') {
+    const pad = 56;
+    let size = 46;
+    let lines = captionLines(m.legenda ?? '', size, W - pad * 2, 5);
+    if (lines.length > 4) {
+      size = 40;
+      lines = captionLines(m.legenda ?? '', size, W - pad * 2, 6);
+    }
+    const lh = size * 1.28;
+    let b = `<circle cx="${pad + 44}" cy="${pad + 44}" r="44" fill="${C.red}"/><path d="M${pad + 26} ${pad + 22}l18 -7l18 7v16c0 14 -8 24 -18 28c-10 -4 -18 -14 -18 -28z" fill="#FFFFFF"/>`;
+    b += text('SM Insider', pad + 108, pad + 38, { font: F.bodyBold, size: 36, fill: '#0F1419' });
+    b += text('@donosdabola · Fábrica de Memes', pad + 108, pad + 80, { font: F.body, size: 28, fill: '#536471' });
+    let y = pad + 88 + 40;
+    lines.forEach((l, i) => (b += text(l, pad, y + size * 0.8 + i * lh, { font: F.body, size, fill: '#0F1419' })));
+    y += lines.length * lh + 30;
+    const ih = Math.max(560, 1350 - y - 110);
+    const h = y + ih + 110;
+    b += `<defs><clipPath id="pc"><rect x="${pad}" y="${y}" width="${W - pad * 2}" height="${ih}" rx="28"/></clipPath></defs>`;
+    b += imageEl(await imgUri(img1, W - pad * 2, ih), pad, y, W - pad * 2, ih, 'pc');
+    b += `<rect x="${pad}" y="${y}" width="${W - pad * 2}" height="${ih}" rx="28" fill="none" stroke="#CFD9DE" stroke-width="2"/>`;
+    b += text(`${m.footer}`, pad, h - 48, { font: F.body, size: 26, fill: '#536471', maxWidth: W - pad * 2 - 300 });
+    if (m.handle) b += text(m.handle, W - pad, h - 48, { font: F.bodyBold, size: 26, anchor: 'end', fill: '#1D9BF0', maxWidth: 380 });
+    return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
+  }
+
+  if (fmt === 'comparacao') {
+    const size = 50;
+    const lines = captionLines(m.legenda ?? '', size, W - 96, 3);
+    const lh = size * 1.22;
+    const head = lines.length ? 48 + lines.length * lh + 18 : 0;
+    const h = 1350;
+    const ph = (h - head - 8) / 2;
+    let b = lines.map((l, i) => text(l, 48, 48 + size * 0.8 + i * lh, { font: F.bodyBold, size, fill: '#0F1419' })).join('');
+    b += imageEl(await imgUri(img1, W, ph), 0, head, W, ph);
+    b += imageEl(await imgUri(img2 ?? img1, W, ph), 0, head + ph + 8, W, ph);
+    const chip = (t: string, y: number) => {
+      const T = up(noEmoji(t));
+      if (!T) return '';
+      const w = width(T, F.black, 44, 0.06) + 48;
+      return `<rect x="28" y="${y}" width="${w}" height="66" rx="10" fill="#000000" opacity="0.82"/>${text(T, 52, y + 48, { font: F.black, size: 44, fill: '#FFFFFF', tracking: 0.06 })}`;
+    };
+    b += chip(m.top || 'EXPECTATIVA', head + 24) + chip(m.bottom || 'REALIDADE', head + ph + 8 + 24);
+    b += watermark(W - 32, h - 30);
+    return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
+  }
+
+  // clássico: texto branco com contorno em cima e embaixo, faixa com escudo
+  const uri = await imgUri(img1, 1080, 1080);
   const block = (t: string, fromTop: boolean) => {
-    const T = up(t.trim());
+    const T = up(noEmoji(t));
     if (!T) return '';
     let size = 92;
     let lines = wrap(T, F.black, size, 1000, 2);
@@ -872,7 +963,7 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   band += `<path d="M${W - PAD - 52} ${1080 + 92}l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
   band += text('SM INSIDER', W - PAD - 70, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
   band += text('FÁBRICA DE MEMES', W - PAD - 70, 1080 + 162, { font: F.bold, size: 22, anchor: 'end', fill: C.red, tracking: 0.1 });
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${C.bg}"/><image href="${uri}" xlink:href="${uri}" x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice"/>${block(m.top, true)}${block(m.bottom, false)}${band}</svg>`;
+  const svg = svgDoc(H, `${imageEl(uri, 0, 0, 1080, 1080)}${block(m.top, true)}${block(m.bottom, false)}${band}`, C.bg);
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 }
 
