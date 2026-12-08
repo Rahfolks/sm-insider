@@ -831,6 +831,51 @@ function coletivaArt(s: Extract<ArtSpec, { kind: 'coletiva' }>): string {
   return frame({ kicker: '', footer: s.footer }, b).svg;
 }
 
+/* ---------- Fábrica de Memes: imagem + texto de meme (contorno preto) ---------- */
+function memeText(s: string, x: number, y: number, size: number): string {
+  if (!s) return '';
+  const w = width(s, F.black, size);
+  const d = F.black.getPath(s, x - w / 2, y, size).toPathData(2);
+  return `<path d="${d}" fill="#FFFFFF" stroke="#000000" stroke-width="${Math.round(size / 9)}" stroke-linejoin="round" paint-order="stroke"/>`;
+}
+
+export interface MemeComposite {
+  image: Buffer;
+  top: string;
+  bottom: string;
+  club?: ClubRef;
+  handle?: string;
+  footer: string;
+}
+
+/** Meme final 1080×1350: imagem quadrada com texto em cima e embaixo, faixa com escudo e marca. */
+export async function renderMeme(m: MemeComposite): Promise<Buffer> {
+  const img = await sharp(m.image).resize(1080, 1080, { fit: 'cover' }).jpeg({ quality: 88 }).toBuffer();
+  const uri = `data:image/jpeg;base64,${img.toString('base64')}`;
+  const block = (t: string, fromTop: boolean) => {
+    const T = up(t.trim());
+    if (!T) return '';
+    let size = 92;
+    let lines = wrap(T, F.black, size, 1000, 2);
+    while (size > 54 && lines.some((l) => width(l, F.black, size) > 1000)) {
+      size -= 6;
+      lines = wrap(T, F.black, size, 1000, 2);
+    }
+    const lh = size * 0.98;
+    return lines.map((l, i) => memeText(l, 540, fromTop ? 40 + size * 0.86 + i * lh : 1080 - 40 - (lines.length - 1 - i) * lh, size)).join('');
+  };
+  let band = `<rect x="0" y="1080" width="${W}" height="${H - 1080}" fill="${C.bg}"/><rect x="0" y="1080" width="${W}" height="6" fill="${C.red}"/>`;
+  if (m.club) band += crest(m.club.crest, m.club.name, PAD + 50, 1080 + 135, 120);
+  const tx = m.club ? PAD + 130 : PAD;
+  band += text(m.handle ? up(m.handle) : 'FÁBRICA DE MEMES', tx, 1080 + 118, { font: F.black, size: 48, fill: C.text, maxWidth: W - tx - PAD - 230 });
+  band += text(up(m.footer), tx, 1080 + 166, { font: F.bold, size: 26, fill: C.muted, tracking: 0.08, maxWidth: W - tx - PAD - 230 });
+  band += `<path d="M${W - PAD - 52} ${1080 + 92}l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
+  band += text('SM INSIDER', W - PAD - 70, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
+  band += text('FÁBRICA DE MEMES', W - PAD - 70, 1080 + 162, { font: F.bold, size: 22, anchor: 'end', fill: C.red, tracking: 0.1 });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${C.bg}"/><image href="${uri}" xlink:href="${uri}" x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice"/>${block(m.top, true)}${block(m.bottom, false)}${band}</svg>`;
+  return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
+}
+
 export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'ranking':

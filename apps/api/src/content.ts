@@ -1,3 +1,4 @@
+import { HttpError } from './auth.js';
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
 import { renderArtwork } from './art.js';
@@ -68,6 +69,7 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
     data_snapshot: Record<string, unknown>;
     programs: { key: string; name: string };
   };
+  if (c.programs.key === 'fabrica_memes') throw new HttpError(409, 'Meme da Fábrica: refaça a imagem na Fábrica de Memes.');
   const prog = programByKey(c.programs.key);
   const spec = await buildArtSpec(view, { title: c.title, body: c.body, scope: c.scope ?? {}, programKey: c.programs.key, programName: c.programs.name, data: c.data_snapshot ?? {} }, league.name, league.season);
   const png = await renderArtwork(spec);

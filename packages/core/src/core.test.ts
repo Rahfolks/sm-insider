@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPapo, zonedToUtc } from './papo.js';
+import { memeIdeas } from './memefab.js';
 import { matchClub, parseMarket, premium } from './mercado.js';
 import { payload } from './fixture.test-data.js';
 import { parseSnapshot, extractContacts, SnapshotError } from './snapshot.js';
@@ -206,5 +207,16 @@ describe('mercado', () => {
       if (r.ok) expect(r.body, k).not.toMatch(/\{\w+\}|undefined|NaN/);
     }
     expect(generate(league, 'mercado_da_bola', {}).ok).toBe(false);
+  });
+});
+
+describe('fábrica de memes', () => {
+  it('gera ideias com texto, legenda e cena sem placeholders', () => {
+    const r = memeIdeas(league, { seed: 3 });
+    expect(r.ideas.length).toBeGreaterThan(0);
+    for (const i of r.ideas) {
+      for (const t of [i.top, i.bottom, i.caption, i.scene]) expect(t).not.toMatch(/\{\w+\}|undefined|NaN/);
+      expect(i.top).toBe(i.top.toLocaleUpperCase('pt-BR'));
+    }
   });
 });

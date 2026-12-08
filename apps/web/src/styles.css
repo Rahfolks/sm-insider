@@ -170,6 +170,23 @@ tr:last-child td { border-bottom: 0; }
 .papo-poll { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.18); display: grid; gap: 4px; font-size: 14px; }
 .papo-extra { display: grid; gap: 12px; margin-top: 14px; }
 .batch .chips { flex-wrap: nowrap; }
+.meme-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.meme-idea { display: flex; flex-direction: column; gap: 6px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; color: inherit; }
+.meme-idea:hover { border-color: var(--brand); }
+.meme-idea b { font: 800 19px/1.05 var(--disp); }
+.meme-idea span:last-child { font: 600 14px/1.2 var(--disp); color: var(--muted); text-transform: uppercase; }
+.meme-idea .tag { align-self: flex-start; }
+.meme-idea.more { align-items: center; justify-content: center; color: var(--muted); border-style: dashed; }
+.meme-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 22px; align-items: start; scroll-margin-top: 80px; }
+.meme-preview { position: sticky; top: 90px; }
+.meme-preview > img { width: 100%; border-radius: 12px; display: block; }
+.meme-live { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); }
+.meme-live img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.meme-ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 14px; }
+.meme-live .mt { position: absolute; left: 4%; right: 4%; text-align: center; font: 800 clamp(20px, 6vw, 34px)/1 var(--disp); color: #fff; text-transform: uppercase; -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; text-shadow: 0 2px 0 #000; }
+.meme-live .mt.t { top: 4%; }
+.meme-live .mt.b { bottom: 4%; }
+@media (max-width: 960px) { .meme-editor { grid-template-columns: minmax(0, 1fr); } .meme-preview { position: static; order: -1; } }
 .linkbtn { background: none; border: 0; color: var(--info); padding: 0; cursor: pointer; font: inherit; text-decoration: underline; }
 .qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .qcard { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }

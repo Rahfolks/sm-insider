@@ -8,7 +8,7 @@ type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boo
 type Preview = { result: GenResult; ai?: { used: boolean; note?: string } };
 
 /** Painel de publicação: grupo, modo e agendamento, com as travas visíveis. */
-function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () => void }) {
+export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () => void }) {
   const { league, role } = useApp();
   const toast = useToast();
   const groups = useAsync(() => api<{ items: Group[] }>(`/leagues/${league.id}/groups`), [league.id]);
