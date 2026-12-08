@@ -94,7 +94,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     requireRole(u, id, 'editor');
     const b = z
       .object({
-        format: z.enum(['legenda', 'post', 'comparacao', 'classico']).default('legenda'),
+        format: z.enum(['post', 'duas', 'lado', 'legenda', 'comparacao', 'classico']).default('post'),
         images: z.array(z.string().regex(/^[0-9a-f-]+\/memes\/[0-9a-z-]+\.jpg$/)).min(1).max(2),
         legenda: z.string().max(400).default(''),
         top: z.string().max(90).default(''),
@@ -128,7 +128,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
       program: 'fabrica_memes',
       scope: {},
       tone: 'humoristico',
-      title: (b.format === 'classico' || b.format === 'comparacao' ? [b.top, b.bottom].filter(Boolean).join(' / ') : b.legenda.split('\n')[0]!).slice(0, 180) || 'Meme da Fábrica',
+      title: (b.format === 'classico' || b.format === 'comparacao' || (b.format === 'lado' && !b.legenda.trim()) ? [b.top, b.bottom].filter(Boolean).join(' / ') : b.legenda.split('\n')[0]!).slice(0, 180) || 'Meme da Fábrica',
       body: b.caption,
       data: { plain: true, meme: true, format: b.format, images: b.images, club: b.clubId ?? null },
       missing: [],

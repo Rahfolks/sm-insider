@@ -216,8 +216,9 @@ describe('fábrica de memes', () => {
     expect(r.ideas.length).toBeGreaterThan(0);
     for (const i of r.ideas) {
       for (const t of [i.top, i.bottom, i.caption, i.scene, i.legenda]) expect(t).not.toMatch(/\{\w+\}|undefined|NaN/);
-      if (i.format === 'comparacao') expect(i.scene2).toBeTruthy();
-      expect(i.top).toBe(i.top.toLocaleUpperCase('pt-BR'));
+      if (i.format === 'comparacao' || i.format === 'duas' || i.format === 'lado') expect(i.scene2).toBeTruthy();
+      if (i.format !== 'lado') expect(i.top).toBe(i.top.toLocaleUpperCase('pt-BR'));
+      expect(i.legenda).not.toMatch(/\{\w+\}/);
     }
   });
 });

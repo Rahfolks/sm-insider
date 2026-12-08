@@ -39,6 +39,9 @@ const F = {
   semi: load('BarlowCondensed-SemiBold.ttf'),
   body: load('Barlow-Medium.ttf'),
   bodyBold: load('Barlow-SemiBold.ttf'),
+  pop: load('Poppins-Regular.ttf'),
+  popMed: load('Poppins-Medium.ttf'),
+  popBold: load('Poppins-Bold.ttf'),
 };
 type Font = opentype.Font;
 
@@ -840,7 +843,7 @@ function memeText(s: string, x: number, y: number, size: number): string {
 }
 
 export interface MemeComposite {
-  format?: 'legenda' | 'post' | 'comparacao' | 'classico';
+  format?: 'post' | 'duas' | 'lado' | 'legenda' | 'comparacao' | 'classico';
   images: Buffer[];
   legenda?: string;
   top: string;
@@ -872,6 +875,107 @@ function captionLines(t: string, size: number, maxW: number, maxLines: number): 
   return out.slice(0, maxLines);
 }
 
+/* ---- Post no padrão das páginas de meme (card branco com avatar, nome, selo e @) ---- */
+const POST = { pad: 60, ink: '#141414', name: '#2B2B2B', handle: '#9A9A9A', radius: 26 };
+
+/** Selo azul de perfil verificado (borda ondulada + check). */
+function verifiedBadge(cx: number, cy: number, r: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (Math.PI * 2 * i) / 24 - Math.PI / 2;
+    const rr = i % 2 === 0 ? r : r * 0.84;
+    pts.push(`${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`);
+  }
+  const k = r / 20;
+  return `<polygon points="${pts.join(' ')}" fill="#1D9BF0" stroke="#1D9BF0" stroke-width="${2 * k}" stroke-linejoin="round"/><path d="M${cx - 8 * k} ${cy + 0.5 * k}l${5.5 * k} ${5.5 * k}l${10.5 * k} ${-11 * k}" fill="none" stroke="#FFFFFF" stroke-width="${3.6 * k}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
+/** Texto do post: respeita as quebras do usuário, linha em branco vira espaço entre parágrafos. */
+function postLines(t: string, size: number, maxW: number): Array<string | null> {
+  const out: Array<string | null> = [];
+  const paras = noEmoji(t).split('\n').map((x) => x.trim());
+  paras.forEach((para, i) => {
+    if (!para) {
+      if (out.length && out[out.length - 1] !== null && i < paras.length - 1) out.push(null);
+      return;
+    }
+    out.push(...wrap(para, F.pop, size, maxW, 8));
+  });
+  while (out.length && out[out.length - 1] === null) out.pop();
+  return out;
+}
+
+async function postCard(m: MemeComposite, fmt: 'post' | 'duas' | 'lado'): Promise<Buffer> {
+  const { pad } = POST;
+  const iw = W - pad * 2;
+  const [img1, img2] = m.images;
+  // cabeçalho: avatar preto "SM!", nome em negrito, selo azul e o @
+  const r = 54;
+  let b = `<circle cx="${pad + r}" cy="${pad + r}" r="${r}" fill="#0A0A0A"/>`;
+  b += text('SM!', pad + r, pad + r + 15, { font: F.popBold, size: 42, anchor: 'middle', fill: '#FFFFFF', tracking: -0.02 });
+  const nx = pad + r * 2 + 26;
+  b += text('SM INSIDER', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
+  b += verifiedBadge(nx + width('SM INSIDER', F.popBold, 38) + 28, pad + 33, 17);
+  b += text('@donosdabola', nx, pad + 92, { font: F.pop, size: 29, fill: POST.handle });
+  // texto
+  let size = 44;
+  let lines = postLines(m.legenda ?? '', size, iw);
+  if (lines.length > 6) {
+    size = 38;
+    lines = postLines(m.legenda ?? '', size, iw);
+  }
+  const lh = size * 1.42;
+  let y = pad + r * 2 + 40;
+  for (const l of lines) {
+    if (l === null) {
+      y += lh * 0.7;
+      continue;
+    }
+    b += text(l, pad, y + size * 0.95, { font: F.pop, size, fill: POST.ink });
+    y += lh;
+  }
+  y += lines.length ? 30 : 0;
+  // imagem(ns)
+  const ih = Math.max(640, Math.min(fmt === 'lado' ? 1000 : 960, 1350 - y - pad));
+  const h = y + ih + pad;
+  const rad = POST.radius;
+  if (fmt === 'post') {
+    b += `<defs><clipPath id="c1"><rect x="${pad}" y="${y}" width="${iw}" height="${ih}" rx="${rad}"/></clipPath></defs>`;
+    b += imageEl(await imgUri(img1!, iw, ih), pad, y, iw, ih, 'c1');
+  } else if (fmt === 'duas') {
+    const gap = 12;
+    const hw = (iw - gap) / 2;
+    b += `<defs><clipPath id="c1"><rect x="${pad}" y="${y}" width="${hw}" height="${ih}" rx="${rad}"/></clipPath><clipPath id="c2"><rect x="${pad + hw + gap}" y="${y}" width="${hw}" height="${ih}" rx="${rad}"/></clipPath></defs>`;
+    b += imageEl(await imgUri(img1!, hw, ih), pad, y, hw, ih, 'c1');
+    b += imageEl(await imgUri(img2 ?? img1!, hw, ih), pad + hw + gap, y, hw, ih, 'c2');
+  } else {
+    // imagem à esquerda, texto grande à direita, duas linhas (como "carregando o vídeo / o anúncio")
+    const gap = 10;
+    const rh = (ih - gap) / 2;
+    const lw = Math.round(iw * 0.5);
+    const tx = pad + lw + 34;
+    const tw = W - pad - tx;
+    b += `<defs><clipPath id="c1"><path d="M${pad + rad} ${y}h${lw - rad}v${rh}h${-lw}v${-(rh - rad)}a${rad} ${rad} 0 0 1 ${rad} ${-rad}z"/></clipPath><clipPath id="c2"><path d="M${pad} ${y + rh + gap}h${lw}v${rh}h${-(lw - rad)}a${rad} ${rad} 0 0 1 ${-rad} ${-rad}z"/></clipPath></defs>`;
+    b += imageEl(await imgUri(img1!, lw, rh), pad, y, lw, rh, 'c1');
+    b += imageEl(await imgUri(img2 ?? img1!, lw, rh), pad, y + rh + gap, lw, rh, 'c2');
+    const side = (t: string, cy: number) => {
+      const s0 = noEmoji(t);
+      if (!s0) return '';
+      let sz = 66;
+      let ls = wrap(s0, F.popBold, sz, tw, 5);
+      while (sz > 40 && (ls.length > 4 || ls.some((l) => width(l, F.popBold, sz) > tw))) {
+        sz -= 4;
+        ls = wrap(s0, F.popBold, sz, tw, 5);
+      }
+      const llh = sz * 1.12;
+      const y0 = cy - (ls.length * llh) / 2 + sz * 0.8;
+      return ls.map((l, i) => text(l, tx + tw / 2, y0 + i * llh, { font: F.popBold, size: sz, anchor: 'middle', fill: '#0A0A0A' })).join('');
+    };
+    b += side(m.top, y + rh / 2) + side(m.bottom, y + rh + gap + rh / 2);
+  }
+  return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
+}
+
 /** Meme final. Formatos no padrão das páginas de meme de futebol. */
 export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   const fmt = m.format ?? 'classico';
@@ -895,30 +999,7 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
     return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
   }
 
-  if (fmt === 'post') {
-    const pad = 56;
-    let size = 46;
-    let lines = captionLines(m.legenda ?? '', size, W - pad * 2, 5);
-    if (lines.length > 4) {
-      size = 40;
-      lines = captionLines(m.legenda ?? '', size, W - pad * 2, 6);
-    }
-    const lh = size * 1.28;
-    let b = `<circle cx="${pad + 44}" cy="${pad + 44}" r="44" fill="${C.red}"/><path d="M${pad + 26} ${pad + 22}l18 -7l18 7v16c0 14 -8 24 -18 28c-10 -4 -18 -14 -18 -28z" fill="#FFFFFF"/>`;
-    b += text('SM Insider', pad + 108, pad + 38, { font: F.bodyBold, size: 36, fill: '#0F1419' });
-    b += text('@donosdabola · Fábrica de Memes', pad + 108, pad + 80, { font: F.body, size: 28, fill: '#536471' });
-    let y = pad + 88 + 40;
-    lines.forEach((l, i) => (b += text(l, pad, y + size * 0.8 + i * lh, { font: F.body, size, fill: '#0F1419' })));
-    y += lines.length * lh + 30;
-    const ih = Math.max(560, 1350 - y - 110);
-    const h = y + ih + 110;
-    b += `<defs><clipPath id="pc"><rect x="${pad}" y="${y}" width="${W - pad * 2}" height="${ih}" rx="28"/></clipPath></defs>`;
-    b += imageEl(await imgUri(img1, W - pad * 2, ih), pad, y, W - pad * 2, ih, 'pc');
-    b += `<rect x="${pad}" y="${y}" width="${W - pad * 2}" height="${ih}" rx="28" fill="none" stroke="#CFD9DE" stroke-width="2"/>`;
-    b += text(`${m.footer}`, pad, h - 48, { font: F.body, size: 26, fill: '#536471', maxWidth: W - pad * 2 - 300 });
-    if (m.handle) b += text(m.handle, W - pad, h - 48, { font: F.bodyBold, size: 26, anchor: 'end', fill: '#1D9BF0', maxWidth: 380 });
-    return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
-  }
+  if (fmt === 'post' || fmt === 'duas' || fmt === 'lado') return postCard(m, fmt);
 
   if (fmt === 'comparacao') {
     const size = 50;

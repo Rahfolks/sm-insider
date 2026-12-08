@@ -9,11 +9,14 @@ import { money, premium } from './mercado.js';
 import type { LeagueView } from './types.js';
 import { losingStreak, makePicker, who } from './zoeira.js';
 
-export type MemeFormat = 'legenda' | 'post' | 'comparacao' | 'classico';
+export type MemeFormat = 'post' | 'duas' | 'lado' | 'legenda' | 'comparacao' | 'classico';
 
-export const MEME_FORMATS: Array<{ key: MemeFormat; label: string; hint: string; images: 1 | 2 }> = [
+/** Os três primeiros são o card de post (avatar, nome, selo, @, texto e imagem arredondada). */
+export const MEME_FORMATS: Array<{ key: MemeFormat; label: string; hint: string; images: 1 | 2; post?: boolean }> = [
+  { key: 'post', label: 'Post', hint: 'Card do Insider: texto em cima e uma imagem', images: 1, post: true },
+  { key: 'duas', label: 'Post · 2 imagens', hint: 'Texto em cima e duas imagens lado a lado (antes e depois)', images: 2, post: true },
+  { key: 'lado', label: 'Post · imagem e texto', hint: 'Duas linhas: imagem à esquerda e texto grande à direita', images: 2, post: true },
   { key: 'legenda', label: 'Legenda', hint: 'Faixa branca com o texto em cima da imagem', images: 1 },
-  { key: 'post', label: 'Post', hint: 'Post do Insider com texto e imagem', images: 1 },
   { key: 'comparacao', label: 'Comparação', hint: 'Dois quadros: expectativa × realidade', images: 2 },
   { key: 'classico', label: 'Clássico', hint: 'Texto branco em cima e embaixo da imagem', images: 1 },
 ];
@@ -22,9 +25,9 @@ export interface MemeIdea {
   id: string;
   label: string;
   format: MemeFormat;
-  /** Legenda (formatos Legenda e Post), em minúsculas como nas páginas de meme. */
+  /** Texto do post (ou legenda). Linha em branco separa a fala da resposta. */
   legenda: string;
-  /** Texto de cima/baixo (Clássico) ou rótulos dos quadros (Comparação). */
+  /** Texto de cima/baixo (Clássico), rótulos (Comparação) ou textos ao lado das imagens (Post · imagem e texto). */
   top: string;
   bottom: string;
   /** Mensagem que acompanha o meme no grupo (marca o técnico). */
@@ -57,6 +60,11 @@ export const MEME_SCENES: Array<{ label: string; scene: string }> = [
   { label: 'Cofre aberto', scene: 'a man in a suit throwing stacks of money into the air inside a football stadium office' },
   { label: 'Estádio vazio', scene: 'an empty football stadium at night with one fan sitting alone in the stands' },
   { label: 'Troféu', scene: 'a shiny golden football trophy on a pedestal under spotlights' },
+  { label: 'Jogador correndo', scene: 'a football player sprinting at full speed on the pitch, strong motion blur, dynamic action shot' },
+  { label: 'Jogador cansado', scene: 'a football player bent over with hands on his knees, exhausted, catching his breath on the pitch' },
+  { label: 'Macaco sorrindo', scene: 'close-up portrait of a baboon with a sly toothy grin, studio lighting, funny expression' },
+  { label: 'Cachorro confuso', scene: 'a confused dog tilting its head, wearing a tiny football jersey, studio portrait' },
+  { label: 'Dormindo', scene: 'a man asleep with his mouth open on a sofa, wearing a football shirt, morning light' },
 ];
 
 const U = (s: string) => s.toLocaleUpperCase('pt-BR');
@@ -77,20 +85,26 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
       const wName = homeLost ? big.away : big.home;
       const placar = `${Math.max(big.homeGoals ?? 0, big.awayGoals ?? 0)}x${Math.min(big.homeGoals ?? 0, big.awayGoals ?? 0)}`;
       const t = who(league, lId, lName);
+      const goleiro = p.rand() < 0.5;
       ideas.push({
         id: `goleada:${big.smId}`,
         label: `Goleada · ${d.name}`,
-        format: 'legenda',
-        legenda: line('meme_leg_goleada', [
-          'o técnico do {clube} explicando o {placar} pra diretoria:',
-          'a zaga do {clube} vendo o {vencedor} chegar pela {n}ª vez:',
-          'o goleiro do {clube} depois do {placar}:',
-          'ninguém:\nabsolutamente ninguém:\no {clube} contra o {vencedor}:',
-        ], { clube: lName, placar, vencedor: wName, n: Math.max(big.homeGoals ?? 0, big.awayGoals ?? 0) }),
-        top: `QUANDO O ${U(lName)} LEVA ${placar.replace("x", "×")}`,
+        format: 'post',
+        legenda: goleiro
+          ? line('meme_post_goleiro', [
+              'O goleiro do {clube} tentando dormir depois de tomar {placar} do {vencedor}:',
+              'Torcida do {clube}: "pelo menos o goleiro salvou umas"\n\nO goleiro depois do {placar}:',
+              'O goleiro do {clube} buscando a bola no fundo da rede pela {n}ª vez:',
+            ], { clube: lName, placar, vencedor: wName, n: Math.max(big.homeGoals ?? 0, big.awayGoals ?? 0) })
+          : line('meme_post_tecnico', [
+              'Diretoria do {clube}: "e aí, como foi o jogo?"\n\nO técnico depois do {placar}:',
+              'Técnico do {clube} antes do jogo: "vamos impor nosso estilo"\n\nO estilo do {clube} contra o {vencedor}:',
+              'O técnico do {clube} vendo o {vencedor} fazer o {n}º gol:',
+            ], { clube: lName, placar, vencedor: wName, n: Math.max(big.homeGoals ?? 0, big.awayGoals ?? 0) }),
+        top: `QUANDO O ${U(lName)} LEVA ${placar.replace('x', '×')}`,
         bottom: 'E O TÉCNICO DIZ QUE FOI DETALHE',
-        caption: line('meme_cap_goleada', ['{t}, esse aqui é pra você 😂', 'fábrica de memes trabalhando, {t}. nada pessoal', '{t}, o grupo pediu e a fábrica entregou 📸'], { t }),
-        scene: sc(p.rand() < 0.5 ? 'Goleiro caído' : 'Técnico desesperado'),
+        caption: line('meme_cap_goleada', ['{t}, esse aqui é pra você 😂', 'Fábrica de memes trabalhando, {t}. Nada pessoal', '{t}, o grupo pediu e a fábrica entregou 📸'], { t }),
+        scene: sc(goleiro ? 'Goleiro caído' : 'Técnico desesperado'),
         clubId: lId,
       });
     }
@@ -100,11 +114,15 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
       ideas.push({
         id: `lanterna:${last.smClubId}`,
         label: `Lanterna · ${d.name}`,
-        format: 'comparacao',
-        legenda: `o ${last.name} na temporada`,
+        format: 'duas',
+        legenda: line('meme_post_lanterna', [
+          'O {clube} na pré-temporada / O {clube} na {pos}ª posição',
+          'Técnico do {clube} em agosto: "esse ano é nosso"\n\nO {clube} com {pts} pontos:',
+          'Expectativa do {clube} pra temporada / A realidade na {div}',
+        ], { clube: last.name, pos: last.position, pts: last.points, div: d.name }),
         top: 'EXPECTATIVA',
         bottom: 'REALIDADE',
-        caption: `${who(league, last.smClubId, last.name)}, ${last.position}º com ${last.points} pontos. a fábrica só registrou 🔦`,
+        caption: `${who(league, last.smClubId, last.name)}, ${last.position}º com ${last.points} ${last.points === 1 ? 'ponto' : 'pontos'}. A fábrica só registrou 🔦`,
         scene: sc('Torcida comemorando'),
         scene2: sc('Estádio vazio'),
         clubId: last.smClubId,
@@ -115,7 +133,11 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
           id: `sequencia:${slump.smClubId}`,
           label: `Sequência ruim · ${d.name}`,
           format: 'post',
-          legenda: `${losingStreak(slump)} derrotas seguidas e o técnico do ${slump.name} ainda posta "o trabalho vai aparecer" 🙏`,
+          legenda: line('meme_post_sequencia', [
+            'Técnico do {clube}: "o trabalho vai aparecer"\n\nO trabalho depois de {n} derrotas seguidas:',
+            'O técnico do {clube} chegando no CT depois de {n} derrotas seguidas:',
+            '{n} derrotas seguidas e o técnico do {clube} ainda pedindo paciência:',
+          ], { clube: slump.name, n: losingStreak(slump) }),
           top: `${losingStreak(slump)} DERROTAS SEGUIDAS`,
           bottom: `E O ${U(slump.name)} SEGUE CONFIANTE`,
           caption: `${who(league, slump.smClubId, slump.name)}, a fase é essa 📉`,
@@ -127,8 +149,12 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
         ideas.push({
           id: `embalado:${hot.smClubId}`,
           label: `Em alta · ${d.name}`,
-          format: 'legenda',
-          legenda: `o resto da ${d.name} vendo o ${hot.name} somar ${formPoints(hot.form)} de 15 pontos:`,
+          format: 'post',
+          legenda: line('meme_post_embalado', [
+            'O resto da {div} vendo o {clube} somar {pts} de 15 pontos:',
+            'Esse {clube} dos últimos 5 jogos deveria ganhar o Prêmio Nobel da Paz',
+            'O técnico do {clube} chegando no grupo depois de {pts} de 15 pontos:',
+          ], { clube: hot.name, pts: formPoints(hot.form), div: d.name }),
           top: `O ${U(hot.name)} NOS ÚLTIMOS 5 JOGOS`,
           bottom: 'E O RESTO DA LIGA SÓ OLHANDO',
           caption: `${who(league, hot.smClubId, hot.name)}, até a fábrica respeita 🚀`,
@@ -140,12 +166,13 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
         ideas.push({
           id: `zaga:${leaky.smClubId}`,
           label: `Pior defesa · ${d.name}`,
-          format: 'legenda',
-          legenda: `pov: você é zagueiro do ${leaky.name} (${leaky.ga} gols sofridos)`,
-          top: `A ZAGA DO ${U(leaky.name)}`,
-          bottom: `${leaky.ga} GOLS SOFRIDOS E CONTANDO`,
-          caption: `${who(league, leaky.smClubId, leaky.name)}, contrata um zagueiro 🚧`,
-          scene: sc('Zagueiro perdido'),
+          format: 'lado',
+          legenda: '',
+          top: `A zaga do ${leaky.name} voltando`,
+          bottom: 'O atacante adversário',
+          caption: `${who(league, leaky.smClubId, leaky.name)}, ${leaky.ga} gols sofridos. Contrata um zagueiro 🚧`,
+          scene: sc('Jogador cansado'),
+          scene2: sc('Jogador correndo'),
           clubId: leaky.smClubId,
         });
     }
@@ -154,12 +181,12 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
       ideas.push({
         id: `empate:${draw.smId}`,
         label: `Empate · ${d.name}`,
-        format: 'classico',
-        legenda: `${draw.home} ${draw.homeGoals}x${draw.awayGoals} ${draw.away}: ninguém ganhou, todo mundo perdeu`,
+        format: 'post',
+        legenda: `${draw.home} ${draw.homeGoals}x${draw.awayGoals} ${draw.away}\n\nQuem assistiu esse jogo até o final:`,
         top: `${U(draw.home)} ${draw.homeGoals}×${draw.awayGoals} ${U(draw.away)}`,
         bottom: 'NINGUÉM GANHOU, TODO MUNDO PERDEU',
         caption: `${who(league, draw.homeId, draw.home)} e ${who(league, draw.awayId, draw.away)}, que jogo, hein 😴`,
-        scene: sc('Jogador no chão'),
+        scene: sc('Dormindo'),
         clubId: draw.homeId,
       });
   }
@@ -170,11 +197,11 @@ export function memeIdeas(league: LeagueView, opts: { seed: number; avoid?: stri
       id: `facada:${f.id}`,
       label: 'Facada no mercado',
       format: 'post',
-      legenda: `o ${f.toName} pagando ${money(f.amount)} num jogador que vale ${money(f.value)}. negócio do século (pra quem vendeu) 💸`,
+      legenda: `Técnico do ${f.toName}: "esse ${f.player} vale mesmo ${money(f.amount)}?"\n\nO vendedor:`,
       top: `PAGOU ${U(money(f.amount))} NUM JOGADOR DE ${U(money(f.value))}`,
       bottom: 'NEGÓCIO DO SÉCULO (PRA QUEM VENDEU)',
       caption: `${who(league, f.toId!, f.toName)}, ${f.player} custou ${premium(f)!.toLocaleString('pt-BR')}% acima do valor 🔪`,
-      scene: sc('Cofre aberto'),
+      scene: sc('Macaco sorrindo'),
       clubId: f.toId,
     });
   const shuffled = ideas.map((x) => ({ x, k: p.rand() })).sort((a, b) => a.k - b.k).map((o) => o.x);

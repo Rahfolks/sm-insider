@@ -7,12 +7,12 @@ import type { ContentRow } from './Insider';
 
 type Img = { image: string; url: string | null; source: 'ia' | 'upload' };
 
-/** Fábrica de Memes no padrão das páginas de meme de futebol: legenda, post, comparação e clássico. */
+/** Fábrica de Memes no padrão das páginas de meme de futebol (card de post com avatar, selo e @). */
 export function Memes() {
   const { league, view, role } = useApp();
   const toast = useToast();
   const ideas = useAsync(() => api<{ ideas: MemeIdea[] }>(`/leagues/${league.id}/memes/ideas`), [league.id]);
-  const [format, setFormat] = useState<MemeFormat>('legenda');
+  const [format, setFormat] = useState<MemeFormat>('post');
   const [style, setStyle] = useState<MemeStyle>('foto');
   const [scenes, setScenes] = useState<[string, string]>(['', '']);
   const [legenda, setLegenda] = useState('');
@@ -28,7 +28,9 @@ export function Memes() {
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const admin = atLeast(role, 'league_admin');
   const clubs = (view?.divisions ?? []).flatMap((d) => d.standings);
-  const two = format === 'comparacao';
+  const fdef = MEME_FORMATS.find((f) => f.key === format)!;
+  const two = fdef.images === 2;
+  const isPost = !!fdef.post;
   const needed = two ? [0, 1] : [0];
   const ready = needed.every((i) => imgs[i as 0 | 1]);
 
@@ -94,7 +96,7 @@ export function Memes() {
   };
 
   const save = async () => {
-    if (!ready) return toast(two ? 'A comparação precisa das duas imagens.' : 'Gere ou envie a imagem primeiro.', true);
+    if (!ready) return toast(two ? 'Esse formato precisa das duas imagens.' : 'Gere ou envie a imagem primeiro.', true);
     setBusy('save');
     try {
       const r = await api<{ id: string; url: string | null }>(`/leagues/${league.id}/memes`, {
@@ -131,7 +133,7 @@ export function Memes() {
         <div>
           <h2 className="h2" style={{ margin: 0 }}>Fábrica de Memes</h2>
           <p className="sm muted" style={{ margin: '6px 0 0' }}>
-            No padrão das páginas de meme de futebol: legenda em cima da imagem, post, comparação e o clássico. A IA cria cenas com pessoas genéricas (nunca jogadores ou técnicos reais), sem texto e sem logos. Você também pode enviar uma imagem.
+            No padrão das páginas de meme de futebol: card do Insider com o texto em cima e a imagem embaixo, com uma ou duas imagens. A IA cria cenas com pessoas genéricas (nunca jogadores ou técnicos reais), sem texto e sem logos. Você também pode enviar uma imagem.
           </p>
         </div>
       </section>
@@ -148,7 +150,7 @@ export function Memes() {
                 <span className="tag br">{i.label}</span>
                 <span className="tag">{MEME_FORMATS.find((f) => f.key === i.format)?.label}</span>
               </span>
-              <span className="cap">{i.format === 'classico' ? `${i.top} / ${i.bottom}` : i.legenda}</span>
+              <span className="cap">{i.format === 'classico' || !i.legenda ? `${i.top} / ${i.bottom}` : i.legenda}</span>
             </button>
           ))}
           <button className="meme-idea more" onClick={ideas.reload}>
@@ -164,7 +166,13 @@ export function Memes() {
         <div className="stack">
           <div className="eyebrow" style={{ margin: 0 }}>Formato</div>
           <div className="chips">
-            {MEME_FORMATS.map((f) => (
+            {MEME_FORMATS.filter((f) => f.post).map((f) => (
+              <button key={f.key} className={format === f.key ? 'on' : ''} onClick={() => { setFormat(f.key); setDone(null); }} title={f.hint}>{f.label}</button>
+            ))}
+          </div>
+          <div className="chips">
+            <span className="sm faint" style={{ alignSelf: 'center' }}>Outros:</span>
+            {MEME_FORMATS.filter((f) => !f.post).map((f) => (
               <button key={f.key} className={format === f.key ? 'on' : ''} onClick={() => { setFormat(f.key); setDone(null); }} title={f.hint}>{f.label}</button>
             ))}
           </div>
@@ -173,8 +181,8 @@ export function Memes() {
           <h2 className="h2" style={{ margin: '8px 0 0' }}>1. Imagem{two ? 'ns' : ''}</h2>
           {two && (
             <div className="chips">
-              <button className={slot === 0 ? 'on' : ''} onClick={() => setSlot(0)}>Imagem 1 ({top || 'expectativa'}){imgs[0] ? ' ✓' : ''}</button>
-              <button className={slot === 1 ? 'on' : ''} onClick={() => setSlot(1)}>Imagem 2 ({bottom || 'realidade'}){imgs[1] ? ' ✓' : ''}</button>
+              <button className={slot === 0 ? 'on' : ''} onClick={() => setSlot(0)}>{format === 'duas' ? 'Imagem da esquerda' : 'Imagem de cima'}{format !== 'duas' && top ? ` (${top})` : ''}{imgs[0] ? ' ✓' : ''}</button>
+              <button className={slot === 1 ? 'on' : ''} onClick={() => setSlot(1)}>{format === 'duas' ? 'Imagem da direita' : 'Imagem de baixo'}{format !== 'duas' && bottom ? ` (${bottom})` : ''}{imgs[1] ? ' ✓' : ''}</button>
             </div>
           )}
           <label className="f">
@@ -205,16 +213,16 @@ export function Memes() {
           <p className="sm faint" style={{ margin: 0 }}>Gerador gratuito: uma imagem a cada 45 segundos, com a marca do gerador no canto.</p>
 
           <h2 className="h2" style={{ margin: '8px 0 0' }}>2. Texto</h2>
-          {(format === 'legenda' || format === 'post' || format === 'comparacao') && (
+          {format !== 'classico' && (
             <label className="f">
-              {format === 'post' ? 'Texto do post' : 'Legenda (em cima da imagem)'}
-              <textarea className="in" style={{ minHeight: 80 }} value={legenda} maxLength={400} onChange={(e) => setLegenda(e.target.value)} placeholder={'ex.: o técnico do Chelsea explicando o 4x0 pra diretoria:\n\nou\n\nninguém:\no Chelsea contra o Juventus:'} />
+              {isPost ? `Texto do post${format === 'lado' ? ' (opcional)' : ''} · linha em branco separa a fala da resposta` : 'Legenda (em cima da imagem)'}
+              <textarea className="in" style={{ minHeight: 96 }} value={legenda} maxLength={400} onChange={(e) => setLegenda(e.target.value)} placeholder={'ex.: Diretoria do Chelsea: "e aí, como foi o jogo?"\n\nO técnico depois do 4x0:'} />
             </label>
           )}
-          {(format === 'classico' || format === 'comparacao') && (
+          {(format === 'classico' || format === 'comparacao' || format === 'lado') && (
             <div className="frow">
-              <label className="f">{format === 'classico' ? 'Texto de cima' : 'Rótulo da imagem 1'}<input className="in" value={top} maxLength={90} onChange={(e) => setTop(e.target.value)} /></label>
-              <label className="f">{format === 'classico' ? 'Texto de baixo' : 'Rótulo da imagem 2'}<input className="in" value={bottom} maxLength={90} onChange={(e) => setBottom(e.target.value)} /></label>
+              <label className="f">{format === 'classico' ? 'Texto de cima' : format === 'lado' ? 'Texto ao lado da imagem de cima' : 'Rótulo da imagem 1'}<input className="in" value={top} maxLength={90} onChange={(e) => setTop(e.target.value)} /></label>
+              <label className="f">{format === 'classico' ? 'Texto de baixo' : format === 'lado' ? 'Texto ao lado da imagem de baixo' : 'Rótulo da imagem 2'}<input className="in" value={bottom} maxLength={90} onChange={(e) => setBottom(e.target.value)} /></label>
             </div>
           )}
           <label className="f">
@@ -238,12 +246,19 @@ export function Memes() {
           {done?.url ? (
             <img src={done.url} alt="Meme pronto" />
           ) : (
-            <div className={`mp mp-${format}`}>
-              {format === 'post' && (
-                <div className="mp-head"><span className="mp-av" /><div><b>SM Insider</b><small>@donosdabola · Fábrica de Memes</small></div></div>
+            <div className={`mp mp-${format}${isPost ? ' mp-post' : ''}`}>
+              {isPost && (
+                <div className="mp-head"><span className="mp-av">SM!</span><div><b>SM INSIDER <i className="mp-ok" aria-label="verificado">✓</i></b><small>@donosdabola</small></div></div>
               )}
-              {(format === 'legenda' || format === 'post' || format === 'comparacao') && legenda && <div className="mp-cap">{legenda}</div>}
-              {format === 'comparacao' ? (
+              {format !== 'classico' && legenda && <div className="mp-cap">{legenda}</div>}
+              {format === 'duas' ? (
+                <div className="mp-two"><div className="mp-img">{pic(0)}</div><div className="mp-img">{pic(1)}</div></div>
+              ) : format === 'lado' ? (
+                <div className="mp-side">
+                  <div className="mp-img">{pic(0)}</div><div className="mp-st">{top}</div>
+                  <div className="mp-img">{pic(1)}</div><div className="mp-st">{bottom}</div>
+                </div>
+              ) : format === 'comparacao' ? (
                 <>
                   <div className="mp-img">{pic(0)}<span className="mp-chip">{top || 'EXPECTATIVA'}</span></div>
                   <div className="mp-img">{pic(1)}<span className="mp-chip">{bottom || 'REALIDADE'}</span></div>
