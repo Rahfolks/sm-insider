@@ -315,3 +315,22 @@ textarea.in { min-height: 220px; resize: vertical; line-height: 1.5; font-size: 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .meme-data { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
 .meme-data > b { font-size: 14px; }
+
+.cm-ctrl { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cm-auto { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.cm-auto > .stack { flex: 1 1 320px; min-width: 0; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.cm-item { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px; min-width: 0; }
+.cm-item > img { width: 100%; border-radius: 10px; display: block; }
+.cm-item .meme-ph { position: static; aspect-ratio: 4 / 5; }
+.cm-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.cm-libitem { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); padding: 0; aspect-ratio: 1; color: inherit; }
+.cm-libitem img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cm-libitem .tag { position: absolute; left: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.7); color: #fff; }
+.cm-libitem.pick { cursor: pointer; }
+.cm-libitem.sug { outline: 3px solid var(--brand); }
+.cm-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 16px; cursor: pointer; }
+.meme-idea.done { opacity: 0.55; }
+.meme-idea.sel { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand) inset; }
+details.meme-data > summary { cursor: pointer; list-style: none; }
+details.meme-data[open] > summary { margin-bottom: 6px; }

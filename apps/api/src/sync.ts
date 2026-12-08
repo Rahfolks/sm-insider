@@ -244,6 +244,12 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
     } catch (e) {
       ctx.log.error({ err: (e as Error).message }, 'pós-jogo automático falhou');
     }
+    try {
+      const { autoMemes } = await import('./memefab.js');
+      await autoMemes(ctx, league);
+    } catch (e) {
+      ctx.log.error({ err: (e as Error).message }, 'memes automáticos falharam');
+    }
   }
   return results;
 }

@@ -20,7 +20,7 @@ const ROUTES: Route[] = [
   { key: 'competicoes', label: 'Competições', icon: 'trophy', min: 'coach', page: Competicoes },
   { key: 'editorial', label: 'Central Editorial', icon: 'pen', min: 'editor', group: 'Produção', page: Editorial },
   { key: 'papo', label: 'Resenha do dia', icon: 'chat', min: 'editor', group: 'Produção', page: Papo },
-  { key: 'memes', label: 'Fábrica de Memes', icon: 'bolt', min: 'editor', group: 'Produção', page: Memes },
+  { key: 'memes', label: 'Central de Memes', icon: 'bolt', min: 'editor', group: 'Produção', page: Memes },
   { key: 'resenha', label: 'Respostas do grupo', icon: 'chat', min: 'editor', group: 'Produção', page: Resenha },
   { key: 'publicacoes', label: 'Publicações', icon: 'send', min: 'editor', group: 'Produção', page: Publicacoes },
   { key: 'autopilot', label: 'Autopilot', icon: 'bolt', min: 'league_admin', group: 'Produção', page: Autopilot },

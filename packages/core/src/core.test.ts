@@ -219,6 +219,39 @@ describe('fábrica de memes', () => {
       if (i.format === 'comparacao' || i.format === 'duas' || i.format === 'lado') expect(i.scene2).toBeTruthy();
       if (i.format !== 'lado') expect(i.top).toBe(i.top.toLocaleUpperCase('pt-BR'));
       expect(i.legenda).not.toMatch(/\{\w+\}/);
+      expect(i.quadro).toBeTruthy();
     }
+  });
+
+  it('muda o texto conforme o nível e não repete placeholders em nenhum nível', () => {
+    for (const level of ['leve', 'provocativo', 'pesada'] as const) {
+      for (let seed = 1; seed < 12; seed++) {
+        const r = memeIdeas(league, { seed, level });
+        for (const i of r.ideas) for (const t of [i.legenda, i.top, i.bottom, i.caption]) expect(t).not.toMatch(/\{\w+\}|undefined|NaN/);
+        expect(r.phrases.some((x) => x.includes(`_${level}:`))).toBe(true);
+      }
+    }
+  });
+
+  it('distribui entre os técnicos e joga para o fim o que já virou meme', () => {
+    const base = memeIdeas(league, { seed: 5 });
+    const top = base.ideas[0]!;
+    const again = memeIdeas(league, { seed: 5, doneIds: [top.id] });
+    expect(again.ideas.find((i) => i.id === top.id)?.done ?? true).toBe(true);
+    expect(again.ideas[0]!.id).not.toBe(top.id);
+    const counts = new Map<string, number>();
+    for (const i of base.ideas) counts.set(i.clubId ?? i.id, (counts.get(i.clubId ?? i.id) ?? 0) + 1);
+    expect(Math.max(...counts.values())).toBeLessThanOrEqual(2);
+  });
+
+  it('transforma a fala de um técnico antes de uma derrota em Falou e Não Bancou / Envelheceu Mal', () => {
+    const loser = league.divisions.flatMap((d) => d.matches).find((m) => m.played && m.date && m.homeGoals !== m.awayGoals)!;
+    const lost = (loser.homeGoals ?? 0) < (loser.awayGoals ?? 0) ? loser.homeId : loser.awayId;
+    const day = new Date(new Date(loser.date!).getTime() - 86400000).toISOString();
+    const a = memeIdeas(league, { seed: 2, quotes: [{ id: 'q1', coach: 'X', smClubId: lost, text: 'semana que vem a gente amassa', at: day }], max: 50 });
+    const i = a.ideas.find((x) => x.id.endsWith(':q1'))!;
+    expect(i).toBeTruthy();
+    expect(['envelheceu_mal', 'falou_nao_bancou']).toContain(i.quadro);
+    expect(i.legenda).toContain('semana que vem a gente amassa');
   });
 });

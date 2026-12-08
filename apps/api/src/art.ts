@@ -936,7 +936,8 @@ async function postCard(m: MemeComposite, fmt: 'post' | 'duas' | 'lado'): Promis
   }
   y += lines.length ? 30 : 0;
   // imagem(ns)
-  const ih = Math.max(640, Math.min(fmt === 'lado' ? 1000 : 960, 1350 - y - pad));
+  // duas imagens lado a lado ficam quadradas (cards de placar, tabela e print não são cortados)
+  const ih = fmt === 'duas' ? Math.round((iw - 12) / 2) : Math.max(640, Math.min(fmt === 'lado' ? 1000 : 960, 1350 - y - pad));
   const h = y + ih + pad;
   const rad = POST.radius;
   if (fmt === 'post') {
@@ -1102,17 +1103,51 @@ export interface PlacarCard {
   homeScorers: string[];
   awayScorers: string[];
 }
+export interface FalaCard {
+  kind: 'fala';
+  group: string;
+  coach: string;
+  club: string;
+  text: string;
+  /** "06/12 21:14" */
+  when: string;
+}
 export interface TabelaCard {
   kind: 'tabela';
   division: string;
+  /** Rodada da tabela (quando não é a atual). */
+  round?: number;
   highlight: string;
   rows: Array<{ position: number; name: string; smId: string; crest: string | null; points: number; played: number; gd: number }>;
 }
 
 /** Card de placar no estilo dos apps de resultado (fundo escuro, escudos, placar grande, autores dos gols). */
-export async function renderMemeCard(c: PlacarCard | TabelaCard): Promise<Buffer> {
+export async function renderMemeCard(c: PlacarCard | TabelaCard | FalaCard): Promise<Buffer> {
   const S = 1080;
   let b = `<rect width="${S}" height="${S}" fill="#101215"/>`;
+  if (c.kind === 'fala') {
+    // print de conversa no estilo do WhatsApp (modo escuro)
+    b = `<rect width="${S}" height="${S}" fill="#0B141A"/><rect width="${S}" height="150" fill="#202C33"/>`;
+    b += `<circle cx="100" cy="75" r="44" fill="#6A7175"/><path d="M78 92c4-14 13-20 22-20s18 6 22 20" fill="#AEBAC1"/><circle cx="100" cy="62" r="13" fill="#AEBAC1"/>`;
+    b += text(c.group, 168, 70, { font: F.popMed, size: 38, fill: '#E9EDEF', maxWidth: 800 });
+    b += text('toque para dados do grupo', 168, 112, { font: F.pop, size: 26, fill: '#8696A0' });
+    let size = 46;
+    let lines = wrap(noEmoji(c.text), F.pop, size, 760, 7);
+    if (lines.length > 5) {
+      size = 40;
+      lines = wrap(noEmoji(c.text), F.pop, size, 760, 8);
+    }
+    const lh = size * 1.36;
+    const bw = Math.min(880, Math.max(...lines.map((l) => width(l, F.pop, size)), width(`${c.coach} · ${c.club}`, F.popMed, 32)) + 80);
+    const bh = 70 + lines.length * lh + 60;
+    const by = Math.max(230, (S - bh) / 2 + 40);
+    b += `<path d="M84 ${by}h${bw - 18}a18 18 0 0 1 18 18v${bh - 36}a18 18 0 0 1 -18 18h${-(bw - 36)}a18 18 0 0 1 -18 -18v${-(bh - 28)}l-24 -10z" fill="#202C33"/>`;
+    b += text(`${c.coach} · ${c.club}`, 124, by + 52, { font: F.popMed, size: 32, fill: '#53BDEB', maxWidth: bw - 80 });
+    lines.forEach((l, i) => (b += text(l, 124, by + 70 + size * 0.95 + i * lh, { font: F.pop, size, fill: '#E9EDEF' })));
+    b += text(c.when, 84 + bw - 30, by + bh - 24, { font: F.pop, size: 26, anchor: 'end', fill: '#8696A0' });
+    const svg0 = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">${b}</svg>`;
+    return sharp(Buffer.from(svg0)).jpeg({ quality: 92 }).toBuffer();
+  }
   if (c.kind === 'placar') {
     b += `<rect x="40" y="40" width="${S - 80}" height="${S - 80}" rx="44" fill="#1C1F24"/>`;
     const head = `Rodada ${c.round}${c.date ? ` · ${c.date.split('-').reverse().join('/')}` : ''}`;
@@ -1133,7 +1168,7 @@ export async function renderMemeCard(c: PlacarCard | TabelaCard): Promise<Buffer
   } else {
     b += `<rect x="40" y="40" width="${S - 80}" height="${S - 80}" rx="44" fill="#1C1F24"/>`;
     b += text(c.division, 96, 150, { font: F.popBold, size: 48, fill: '#FFFFFF', maxWidth: 640 });
-    b += text('Classificação', 96, 200, { font: F.pop, size: 30, fill: '#9AA1AB' });
+    b += text(c.round ? `Classificação na rodada ${c.round}` : 'Classificação', 96, 200, { font: F.pop, size: 30, fill: '#9AA1AB' });
     b += text('J', 760, 290, { font: F.popMed, size: 28, anchor: 'middle', fill: '#6F7680' });
     b += text('SG', 860, 290, { font: F.popMed, size: 28, anchor: 'middle', fill: '#6F7680' });
     b += text('PTS', 960, 290, { font: F.popMed, size: 28, anchor: 'middle', fill: '#6F7680' });

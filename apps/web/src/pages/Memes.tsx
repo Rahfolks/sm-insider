@@ -1,17 +1,29 @@
 import { useEffect, useState } from 'react';
-import { lastPlayedRound, MEME_FORMATS, MEME_SCENES, roundMatches, type MemeCard, type MemeFormat, type MemeIdea, type MemeStyle } from '@sm/core';
+import { lastPlayedRound, MEME_FORMATS, MEME_LEVELS, MEME_REACTIONS, MEME_SCENES, QUADROS, roundMatches, type MemeCard, type MemeFormat, type MemeIdea, type MemeLevel, type MemeStyle } from '@sm/core';
 import { api, useAsync } from '../lib';
 import { atLeast, Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Img = { image: string; url: string | null; source: 'ia' | 'upload' | 'dados' };
+type Img = { image: string; url: string | null; source: 'ia' | 'upload' | 'dados' | 'biblioteca' };
+type IdeasRes = { ideas: MemeIdea[]; phrases: string[]; level: MemeLevel; auto: boolean; bestTime: { hour: number | null; sample: number }; library: Record<string, number> };
+type LibItem = { id: string; tag: string; label: string | null; image: string; url: string | null };
+type Hist = { id: string; title: string; body: string; status: string; created_at: string; quadro: string | null; url: string | null; sent: Array<{ at: string | null; group: string | null }> };
 
-/** Fábrica de Memes no padrão das páginas de meme de futebol (card de post com avatar, selo e @). */
+const STATUS: Record<string, string> = { draft: 'Rascunho', approved: 'Aprovado', published: 'Publicado', rejected: 'Descartado', scheduled: 'Agendado' };
+const quadroLabel = (q: string | null | undefined) => (q && q in QUADROS ? `${QUADROS[q as keyof typeof QUADROS].emoji} ${QUADROS[q as keyof typeof QUADROS].label}` : null);
+
+/** Central de Memes: quadros com os dados da liga, nível do humor, biblioteca de reações, automático e histórico. */
 export function Memes() {
   const { league, view, role } = useApp();
   const toast = useToast();
-  const ideas = useAsync(() => api<{ ideas: MemeIdea[] }>(`/leagues/${league.id}/memes/ideas`), [league.id]);
+  const admin = atLeast(role, 'league_admin');
+  const [level, setLevel] = useState<MemeLevel | null>(null);
+  const ideas = useAsync(() => api<IdeasRes>(`/leagues/${league.id}/memes/ideas${level ? `?level=${level}` : ''}`), [league.id, level]);
+  const lib = useAsync(() => api<{ items: LibItem[] }>(`/leagues/${league.id}/memes/library`), [league.id]);
+  const hist = useAsync(() => api<{ items: Hist[] }>(`/leagues/${league.id}/memes/history`), [league.id]);
+  const curLevel = level ?? ideas.data?.level ?? 'provocativo';
+
   const [format, setFormat] = useState<MemeFormat>('post');
   const [style, setStyle] = useState<MemeStyle>('foto');
   const [scenes, setScenes] = useState<[string, string]>(['', '']);
@@ -20,7 +32,10 @@ export function Memes() {
   const [bottom, setBottom] = useState('');
   const [caption, setCaption] = useState('');
   const [club, setClub] = useState<string>('');
+  const [idea, setIdea] = useState<MemeIdea | null>(null);
+  const [phrases, setPhrases] = useState<string[]>([]);
   const [cards, setCards] = useState<Array<MemeCard | null>>([]);
+  const [reactions, setReactions] = useState<Array<string | null>>([]);
   const [matchSel, setMatchSel] = useState('');
   const [imgs, setImgs] = useState<[Img | null, Img | null]>([null, null]);
   const [slot, setSlot] = useState<0 | 1>(0);
@@ -28,7 +43,10 @@ export function Memes() {
   const [cool, setCool] = useState(0);
   const [done, setDone] = useState<{ id: string; url: string | null } | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
-  const admin = atLeast(role, 'league_admin');
+  const [picker, setPicker] = useState(false);
+  const [libTag, setLibTag] = useState<string>('deboche');
+  const [autoRes, setAutoRes] = useState<{ items: Array<{ id: string; url: string | null; label: string; title: string; body: string }>; skipped: string[] } | null>(null);
+
   const clubs = (view?.divisions ?? []).flatMap((d) => d.standings);
   const recent = (view?.divisions ?? []).flatMap((d) => {
     const r = lastPlayedRound(d);
@@ -51,7 +69,9 @@ export function Memes() {
     if (!two) setSlot(0);
   }, [two]);
 
-  const pickIdea = (i: MemeIdea) => {
+  const applyIdea = (i: MemeIdea, ph: string[]) => {
+    setIdea(i);
+    setPhrases(ph);
     setFormat(i.format);
     setScenes([i.scene, i.scene2 ?? '']);
     setLegenda(i.legenda);
@@ -60,21 +80,53 @@ export function Memes() {
     setCaption(i.caption);
     setClub(i.clubId ?? '');
     setCards(i.cards ?? []);
-    setSlot(0);
+    setReactions(i.reactions ?? []);
     setDone(null);
+  };
+  const pickIdea = (i: MemeIdea) => {
+    applyIdea(i, ideas.data?.phrases ?? []);
+    setImgs([null, null]);
+    setSlot(0);
     setTimeout(() => document.getElementById('meme-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+  const reroll = async () => {
+    if (!idea) return;
+    setBusy('reroll');
+    try {
+      const r = await api<IdeasRes>(`/leagues/${league.id}/memes/ideas?level=${curLevel}&only=${encodeURIComponent(idea.id)}`);
+      if (r.ideas[0]) applyIdea(r.ideas[0], r.phrases);
+      else toast('Essa ideia não está mais disponível.', true);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changeLevel = async (v: MemeLevel) => {
+    setLevel(v);
+    if (admin) api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { meme_level: v } }).catch(() => undefined);
+  };
+  const toggleAuto = async (v: boolean) => {
+    try {
+      await api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { auto_memes: v } });
+      toast(v ? 'Memes automáticos ligados. Eles vão para a Fila, nunca direto para o grupo.' : 'Memes automáticos desligados.');
+      ideas.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
   };
 
   const setScene = (v: string) => setScenes((s) => (slot === 0 ? [v, s[1]] : [s[0], v]));
-  const setImg = (v: Img) => setImgs((s) => (slot === 0 ? [v, s[1]] : [s[0], v]));
-
-  const gen = async () => {
+  const setImg = (v: Img) => {
+    setImgs((s) => (slot === 0 ? [v, s[1]] : [s[0], v]));
+    if (two && slot === 0 && !imgs[1]) setSlot(1);
+  };
+  const run = async (fn: () => Promise<Img>) => {
     setBusy('img');
     setDone(null);
     try {
-      setImg(await api<Img>(`/leagues/${league.id}/memes/image`, { method: 'POST', body: { scene: scenes[slot], style, clubId: club || null } }));
-      setCool(45);
-      if (two && slot === 0 && !imgs[1]) setSlot(1);
+      setImg(await fn());
     } catch (e) {
       const m = (e as Error).message;
       const s = m.match(/(\d+) s/);
@@ -84,53 +136,54 @@ export function Memes() {
       setBusy(null);
     }
   };
-
-  const fromData = async (card: MemeCard) => {
-    setBusy('img');
-    setDone(null);
-    try {
-      setImg(await api<Img>(`/leagues/${league.id}/memes/card`, { method: 'POST', body: card }));
-      if (two && slot === 0 && !imgs[1]) setSlot(1);
-    } catch (e) {
-      toast((e as Error).message, true);
-    } finally {
-      setBusy(null);
-    }
-  };
-  const cardLabel = (c: MemeCard) => {
-    if (c.kind === 'tabela') return `Tabela com o ${clubs.find((r) => r.smClubId === c.clubId)?.name ?? 'clube'} em destaque`;
-    const m = recent.find((x) => x.smId === c.matchId);
-    return m ? `Placar: ${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}` : 'Placar do jogo';
-  };
-
-  const upload = (f: File | undefined) => {
+  const gen = () =>
+    run(async () => {
+      const r = await api<Img>(`/leagues/${league.id}/memes/image`, { method: 'POST', body: { scene: scenes[slot], style, clubId: club || null } });
+      setCool(45);
+      return r;
+    });
+  const fromData = (card: MemeCard) => run(() => api<Img>(`/leagues/${league.id}/memes/card`, { method: 'POST', body: card }));
+  const readFile = (f: File | undefined, cb: (dataUrl: string) => void) => {
     if (!f) return;
     if (f.size > 6 * 1024 * 1024) return toast('Imagem muito grande (máx. 6 MB).', true);
     const r = new FileReader();
-    r.onload = async () => {
-      setBusy('img');
-      setDone(null);
+    r.onload = () => cb(String(r.result));
+    r.readAsDataURL(f);
+  };
+  const upload = (f: File | undefined) => readFile(f, (dataUrl) => run(() => api<Img>(`/leagues/${league.id}/memes/upload`, { method: 'POST', body: { dataUrl } })));
+  const addLib = (f: File | undefined) =>
+    readFile(f, async (dataUrl) => {
+      setBusy('lib');
       try {
-        setImg(await api<Img>(`/leagues/${league.id}/memes/upload`, { method: 'POST', body: { dataUrl: r.result } }));
-        if (two && slot === 0 && !imgs[1]) setSlot(1);
+        await api(`/leagues/${league.id}/memes/library`, { method: 'POST', body: { dataUrl, tag: libTag } });
+        toast('Imagem adicionada à Biblioteca.');
+        lib.reload();
+        ideas.reload();
       } catch (e) {
         toast((e as Error).message, true);
       } finally {
         setBusy(null);
       }
-    };
-    r.readAsDataURL(f);
+    });
+  const delLib = async (it: LibItem) => {
+    try {
+      await api(`/leagues/${league.id}/memes/library/${it.id}`, { method: 'DELETE' });
+      lib.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
   };
 
   const save = async () => {
-    if (!ready) return toast(two ? 'Esse formato precisa das duas imagens.' : 'Gere ou envie a imagem primeiro.', true);
+    if (!ready) return toast(two ? 'Esse formato precisa das duas imagens.' : 'Escolha a imagem primeiro.', true);
     setBusy('save');
     try {
       const r = await api<{ id: string; url: string | null }>(`/leagues/${league.id}/memes`, {
         method: 'POST',
-        body: { format, images: needed.map((i) => imgs[i as 0 | 1]!.image), legenda, top, bottom, caption, clubId: club || null },
+        body: { format, images: needed.map((i) => imgs[i as 0 | 1]!.image), legenda, top, bottom, caption, clubId: club || null, idea: idea?.id ?? null, quadro: idea?.quadro ?? null, phrases },
       });
       setDone(r);
+      hist.reload();
       toast('Meme pronto. Ele também está na Fila da Central Editorial.');
     } catch (e) {
       toast((e as Error).message, true);
@@ -139,12 +192,11 @@ export function Memes() {
     }
   };
 
-  const publish = async () => {
-    if (!done) return;
+  const openPublish = async (id: string, title: string, body: string) => {
     setBusy('pub');
     try {
-      await api(`/content/${done.id}/approve`, { method: 'POST' });
-      setPublishing({ id: done.id, status: 'approved', title: legenda || [top, bottom].filter(Boolean).join(' / '), body: caption, tone: 'humoristico', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'fabrica_memes', name: 'Fábrica de Memes' }, publications: [] });
+      await api(`/content/${id}/approve`, { method: 'POST' });
+      setPublishing({ id, status: 'approved', title, body, tone: 'humoristico', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'fabrica_memes', name: 'Central de Memes' }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -152,18 +204,84 @@ export function Memes() {
     }
   };
 
+  const autoGen = async () => {
+    setBusy('auto');
+    setAutoRes(null);
+    try {
+      const r = await api<{ items: Array<{ id: string; url: string | null; label: string; title: string; body: string }>; skipped: string[] }>(`/leagues/${league.id}/memes/auto`, { method: 'POST', body: { count: 3, level: curLevel } });
+      setAutoRes(r);
+      hist.reload();
+      ideas.reload();
+      if (!r.items.length) toast('Nenhuma ideia pôde ser montada sozinha. Adicione imagens à Biblioteca de reações.', true);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cardLabel = (c: MemeCard) => {
+    if (c.kind === 'fala') return 'Print da fala do técnico';
+    if (c.kind === 'tabela') return `Tabela${c.round ? ` da rodada ${c.round}` : ''} com o ${clubs.find((r) => r.smClubId === c.clubId)?.name ?? 'clube'} em destaque`;
+    const m = recent.find((x) => x.smId === c.matchId) ?? (view?.divisions ?? []).flatMap((d) => d.matches).find((x) => x.smId === c.matchId);
+    return m ? `Placar: ${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}` : 'Placar do jogo';
+  };
+  const libItems = lib.data?.items ?? [];
+  const suggestedTag = reactions[slot] ?? null;
   const pic = (i: 0 | 1) => (imgs[i]?.url ? <img src={imgs[i]!.url!} alt="" /> : <div className="meme-ph">{busy === 'img' && slot === i ? <span className="spin" /> : two ? (i === 0 ? 'Imagem 1' : 'Imagem 2') : 'A imagem aparece aqui'}</div>);
+  const bt = ideas.data?.bestTime;
 
   return (
     <div className="wrap">
       <section className="card papo-head">
         <div>
-          <h2 className="h2" style={{ margin: 0 }}>Fábrica de Memes</h2>
+          <h2 className="h2" style={{ margin: 0 }}>Central de Memes</h2>
           <p className="sm muted" style={{ margin: '6px 0 0' }}>
-            No padrão das páginas de meme de futebol: card do Insider com o texto em cima e a imagem embaixo, com uma ou duas imagens. A IA cria cenas com pessoas genéricas (nunca jogadores ou técnicos reais), sem texto e sem logos. Você também pode enviar uma imagem.
+            Memes no padrão das páginas de resenha, feitos com o que aconteceu na liga: placares, tabela, mercado e o que cada técnico falou no grupo. Tudo passa pela sua aprovação antes de ir para o grupo.
           </p>
         </div>
+        <div className="cm-ctrl">
+          <span className="sm muted">Nível do humor</span>
+          <div className="chips">
+            {MEME_LEVELS.map((l) => (
+              <button key={l.key} className={curLevel === l.key ? 'on' : ''} title={l.hint} onClick={() => changeLevel(l.key)}>{l.label}</button>
+            ))}
+          </div>
+        </div>
       </section>
+
+      <section className="card cm-auto">
+        <div className="stack" style={{ gap: 6 }}>
+          <b>Memes prontos em um toque</b>
+          <span className="sm muted">A Central escolhe as 3 melhores ideias, monta com placar, tabela, print da fala ou a Biblioteca de reações, e deixa como rascunho para você revisar.</span>
+          {admin && (
+            <label className="check sm">
+              <input type="checkbox" checked={!!ideas.data?.auto} disabled={!ideas.data} onChange={(e) => toggleAuto(e.target.checked)} />
+              Fazer isso sozinho quando a rodada terminar (vai para a Fila, nunca direto para o grupo)
+            </label>
+          )}
+          <span className="sm faint">
+            {bt?.hour !== null && bt?.hour !== undefined
+              ? `Melhor horário: o grupo mais responde ao Insider por volta das ${bt.hour}h (${bt.sample} respostas analisadas).`
+              : `Melhor horário: ainda não há respostas suficientes no grupo para medir (${bt?.sample ?? 0} até agora). Comece pelo horário do almoço ou depois das 20h.`}
+          </span>
+        </div>
+        <button className="btn pri" disabled={busy === 'auto'} onClick={autoGen}>{busy === 'auto' ? <><span className="spin" /> Montando…</> : 'Gerar 3 memes prontos'}</button>
+      </section>
+      {autoRes && autoRes.items.length > 0 && (
+        <div className="cm-grid">
+          {autoRes.items.map((m) => (
+            <div key={m.id} className="cm-item">
+              {m.url ? <img src={m.url} alt={m.label} /> : <div className="meme-ph">Pronto</div>}
+              <div className="row" style={{ justifyContent: 'space-between', gap: 6 }}>
+                <span className="sm">{m.label}</span>
+                {admin && <button className="btn sm" disabled={busy === 'pub'} onClick={() => openPublish(m.id, m.title, m.body)}>Publicar</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {autoRes && autoRes.skipped.length > 0 && <p className="sm faint">Sem imagem para montar sozinho: {autoRes.skipped.slice(0, 4).join(', ')}. Adicione reações à Biblioteca ou monte no editor.</p>}
 
       <h2 className="eyebrow">Ideias da rodada</h2>
       {ideas.error && <ErrorBox error={ideas.error} retry={ideas.reload} />}
@@ -172,11 +290,12 @@ export function Memes() {
       ) : ideas.data?.ideas.length ? (
         <div className="meme-ideas">
           {ideas.data.ideas.map((i) => (
-            <button key={i.id} className="meme-idea" onClick={() => pickIdea(i)}>
-              <span className="row" style={{ gap: 6 }}>
-                <span className="tag br">{i.label}</span>
-                <span className="tag">{MEME_FORMATS.find((f) => f.key === i.format)?.label}</span>
+            <button key={i.id} className={`meme-idea${i.done ? ' done' : ''}${idea?.id === i.id ? ' sel' : ''}`} onClick={() => pickIdea(i)}>
+              <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <span className="tag br">{quadroLabel(i.quadro)}</span>
+                {i.done && <span className="tag">já virou meme</span>}
               </span>
+              <span className="sm faint">{i.label}</span>
               <span className="cap">{i.format === 'classico' || !i.legenda ? `${i.top} / ${i.bottom}` : i.legenda}</span>
             </button>
           ))}
@@ -186,11 +305,17 @@ export function Memes() {
           </button>
         </div>
       ) : (
-        <Empty title="Sem ideias agora">Atualize a tabela para a fábrica ter material.</Empty>
+        <Empty title="Sem ideias agora">Atualize a tabela para a Central ter material.</Empty>
       )}
 
       <section className="card meme-editor" id="meme-editor">
         <div className="stack">
+          {idea && (
+            <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <span className="tag br">{quadroLabel(idea.quadro)}</span>
+              <button className="btn sm" disabled={busy === 'reroll'} onClick={reroll}>{busy === 'reroll' ? <span className="spin" /> : 'Outra versão do texto'}</button>
+            </div>
+          )}
           <div className="eyebrow" style={{ margin: 0 }}>Formato</div>
           <div className="chips">
             {MEME_FORMATS.filter((f) => f.post).map((f) => (
@@ -203,44 +328,18 @@ export function Memes() {
               <button key={f.key} className={format === f.key ? 'on' : ''} onClick={() => { setFormat(f.key); setDone(null); }} title={f.hint}>{f.label}</button>
             ))}
           </div>
-          <p className="sm faint" style={{ margin: 0 }}>{MEME_FORMATS.find((f) => f.key === format)?.hint}</p>
+          <p className="sm faint" style={{ margin: 0 }}>{fdef.hint}</p>
 
           <h2 className="h2" style={{ margin: '8px 0 0' }}>1. Imagem{two ? 'ns' : ''}</h2>
           {two && (
             <div className="chips">
-              <button className={slot === 0 ? 'on' : ''} onClick={() => setSlot(0)}>{format === 'duas' ? 'Imagem da esquerda' : 'Imagem de cima'}{format !== 'duas' && top ? ` (${top})` : ''}{imgs[0] ? ' ✓' : ''}</button>
-              <button className={slot === 1 ? 'on' : ''} onClick={() => setSlot(1)}>{format === 'duas' ? 'Imagem da direita' : 'Imagem de baixo'}{format !== 'duas' && bottom ? ` (${bottom})` : ''}{imgs[1] ? ' ✓' : ''}</button>
+              <button className={slot === 0 ? 'on' : ''} onClick={() => setSlot(0)}>{format === 'duas' ? 'Imagem da esquerda' : 'Imagem de cima'}{imgs[0] ? ' ✓' : ''}</button>
+              <button className={slot === 1 ? 'on' : ''} onClick={() => setSlot(1)}>{format === 'duas' ? 'Imagem da direita' : 'Imagem de baixo'}{imgs[1] ? ' ✓' : ''}</button>
             </div>
           )}
-          <label className="f">
-            Cena para a IA {two ? `(imagem ${slot + 1})` : ''} · pode escrever em português
-            <textarea className="in" style={{ minHeight: 80 }} value={scenes[slot]} onChange={(e) => setScene(e.target.value)} maxLength={400} placeholder="ex.: um goleiro caído no gol, chovendo" />
-          </label>
-          <div className="chips">
-            {MEME_SCENES.map((s) => (
-              <button key={s.label} className={scenes[slot] === s.scene ? 'on' : ''} onClick={() => setScene(s.scene)}>{s.label}</button>
-            ))}
-          </div>
-          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-            <span className="sm muted">Estilo:</span>
-            <div className="chips">
-              <button className={style === 'foto' ? 'on' : ''} onClick={() => setStyle('foto')}>Foto</button>
-              <button className={style === 'cartum' ? 'on' : ''} onClick={() => setStyle('cartum')}>Cartum</button>
-            </div>
-          </div>
-          <div className="qact">
-            <button className="btn pri" disabled={busy === 'img' || cool > 0 || scenes[slot].trim().length < 5} onClick={gen}>
-              {busy === 'img' ? <><span className="spin" /> Gerando… (até 1 min)</> : cool > 0 ? `Próxima imagem em ${cool}s` : imgs[slot] ? 'Gerar outra' : 'Gerar imagem com IA'}
-            </button>
-            <label className="btn" style={{ cursor: 'pointer' }}>
-              Enviar imagem
-              <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files?.[0])} />
-            </label>
-          </div>
-          <p className="sm faint" style={{ margin: 0 }}>Gerador gratuito: uma imagem a cada 45 segundos, com a marca do gerador no canto. Com um técnico marcado, o uniforme sai nas cores do escudo do clube.</p>
 
           <div className="meme-data">
-            <b>Ou use uma imagem com os dados da liga</b>
+            <b>Dados da liga</b>
             {cards[slot] && (
               <button className="btn sm pri" disabled={busy === 'img'} onClick={() => fromData(cards[slot]!)}>Sugestão: {cardLabel(cards[slot]!)}</button>
             )}
@@ -250,10 +349,44 @@ export function Memes() {
                 {recent.map((m) => <option key={m.smId} value={m.smId}>R{m.round} · {m.home} {m.homeGoals}x{m.awayGoals} {m.away}</option>)}
               </select>
               <button className="btn" disabled={!matchSel || busy === 'img'} onClick={() => fromData({ kind: 'placar', matchId: matchSel })}>Usar placar</button>
-              <button className="btn" disabled={!club || !clubDiv || busy === 'img'} onClick={() => fromData({ kind: 'tabela', division: clubDiv!, clubId: club })} title={club ? '' : 'Marque um técnico/clube abaixo'}>Tabela do clube</button>
+              <button className="btn" disabled={!club || !clubDiv || busy === 'img'} onClick={() => fromData({ kind: 'tabela', division: clubDiv!, clubId: club })}>Tabela do clube</button>
             </div>
-            {!club && <span className="sm faint">Para a tabela, escolha o clube em "Técnico marcado".</span>}
           </div>
+
+          <div className="meme-data">
+            <b>Biblioteca de reações</b>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button className="btn" disabled={!libItems.length} onClick={() => setPicker(true)}>Escolher da Biblioteca{suggestedTag ? ` (sugestão: ${MEME_REACTIONS.find((r) => r.key === suggestedTag)?.label})` : ''}</button>
+              <label className="btn" style={{ cursor: 'pointer' }}>
+                Enviar imagem
+                <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => upload(e.target.files?.[0])} />
+              </label>
+            </div>
+            {!libItems.length && <span className="sm faint">A Biblioteca está vazia. Adicione reações lá embaixo para usar aqui e nos memes automáticos.</span>}
+          </div>
+
+          <details className="meme-data">
+            <summary><b>Gerar com IA</b> <span className="sm faint">· cenas de futebol com pessoas genéricas</span></summary>
+            <label className="f">
+              Cena {two ? `(imagem ${slot + 1})` : ''} · pode escrever em português
+              <textarea className="in" style={{ minHeight: 70 }} value={scenes[slot]} onChange={(e) => setScene(e.target.value)} maxLength={400} placeholder="ex.: goleiro caído no gol, chovendo" />
+            </label>
+            <div className="chips">
+              {MEME_SCENES.map((s) => (
+                <button key={s.label} className={scenes[slot] === s.scene ? 'on' : ''} onClick={() => setScene(s.scene)}>{s.label}</button>
+              ))}
+            </div>
+            <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="chips">
+                <button className={style === 'foto' ? 'on' : ''} onClick={() => setStyle('foto')}>Foto</button>
+                <button className={style === 'cartum' ? 'on' : ''} onClick={() => setStyle('cartum')}>Cartum</button>
+              </div>
+              <button className="btn pri" disabled={busy === 'img' || cool > 0 || scenes[slot].trim().length < 5} onClick={gen}>
+                {busy === 'img' ? <><span className="spin" /> Gerando… (até 1 min)</> : cool > 0 ? `Próxima em ${cool}s` : 'Gerar imagem'}
+              </button>
+            </div>
+            <span className="sm faint">Uma imagem a cada 45 segundos, com a marca do gerador. Com um técnico marcado, o uniforme sai nas cores do escudo.</span>
+          </details>
 
           <h2 className="h2" style={{ margin: '8px 0 0' }}>2. Texto</h2>
           {format !== 'classico' && (
@@ -281,7 +414,7 @@ export function Memes() {
           <label className="f">Mensagem no grupo<textarea className="in" style={{ minHeight: 70 }} value={caption} maxLength={1000} onChange={(e) => setCaption(e.target.value)} placeholder="ex.: @Fulano, esse aqui é pra você 😂" /></label>
           <div className="qact">
             <button className="btn pri" disabled={!ready || busy === 'save' || caption.trim().length < 3} onClick={save}>{busy === 'save' ? <span className="spin" /> : done ? 'Montar de novo' : 'Montar meme'}</button>
-            {done && admin && <button className="btn" disabled={busy === 'pub'} onClick={publish}>{busy === 'pub' ? <span className="spin" /> : 'Aprovar e publicar'}</button>}
+            {done && admin && <button className="btn" disabled={busy === 'pub'} onClick={() => openPublish(done.id, legenda || [top, bottom].filter(Boolean).join(' / '), caption)}>{busy === 'pub' ? <span className="spin" /> : 'Aprovar e publicar'}</button>}
           </div>
         </div>
 
@@ -319,11 +452,80 @@ export function Memes() {
         </div>
       </section>
 
+      <h2 className="eyebrow">Biblioteca de reações</h2>
+      <section className="card stack">
+        <p className="sm muted" style={{ margin: 0 }}>
+          Imagens que você tem direito de usar (prints, fotos suas, imagens autorizadas), com uma etiqueta de reação. A Central usa essas imagens nas sugestões e nos memes automáticos.
+        </p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="in" style={{ maxWidth: 220 }} value={libTag} onChange={(e) => setLibTag(e.target.value)}>
+            {MEME_REACTIONS.map((r) => <option key={r.key} value={r.key}>{r.label}{ideas.data?.library[r.key] ? ` (${ideas.data.library[r.key]})` : ''}</option>)}
+          </select>
+          <label className="btn pri" style={{ cursor: 'pointer' }}>
+            {busy === 'lib' ? <span className="spin" /> : 'Adicionar imagem'}
+            <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => addLib(e.target.files?.[0])} />
+          </label>
+        </div>
+        {lib.error && <ErrorBox error={lib.error} retry={lib.reload} />}
+        {libItems.length ? (
+          <div className="cm-lib">
+            {libItems.map((it) => (
+              <div key={it.id} className="cm-libitem">
+                {it.url && <img src={it.url} alt="" />}
+                <span className="tag">{MEME_REACTIONS.find((r) => r.key === it.tag)?.label ?? it.tag}</span>
+                <button className="cm-x" title="Remover" onClick={() => delLib(it)}>×</button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          !lib.loading && <span className="sm faint">Nenhuma imagem ainda.</span>
+        )}
+      </section>
+
+      <h2 className="eyebrow">Histórico</h2>
+      {hist.error && <ErrorBox error={hist.error} retry={hist.reload} />}
+      {hist.data?.items.length ? (
+        <div className="cm-grid">
+          {hist.data.items.map((h) => (
+            <div key={h.id} className="cm-item">
+              {h.url ? <img src={h.url} alt={h.title} /> : <div className="meme-ph">Sem arte</div>}
+              <span className="sm">{quadroLabel(h.quadro) ?? 'Meme'}</span>
+              <span className="sm faint">
+                {STATUS[h.status] ?? h.status} · {new Date(h.created_at).toLocaleDateString('pt-BR')}
+                {h.sent.length ? ` · enviado${h.sent[0]!.group ? ` em ${h.sent[0]!.group}` : ''}` : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        !hist.loading && <Empty title="Nenhum meme ainda">Os memes montados aparecem aqui.</Empty>
+      )}
+
+      <Sheet open={picker} onClose={() => setPicker(false)}>
+        <h2 className="h2" style={{ fontSize: 26 }}>Biblioteca de reações</h2>
+        <div className="cm-lib">
+          {[...libItems].sort((a, b) => Number(b.tag === suggestedTag) - Number(a.tag === suggestedTag)).map((it) => (
+            <button
+              key={it.id}
+              className={`cm-libitem pick${it.tag === suggestedTag ? ' sug' : ''}`}
+              onClick={() => {
+                setImg({ image: it.image, url: it.url, source: 'biblioteca' });
+                setDone(null);
+                setPicker(false);
+              }}
+            >
+              {it.url && <img src={it.url} alt="" />}
+              <span className="tag">{MEME_REACTIONS.find((r) => r.key === it.tag)?.label ?? it.tag}</span>
+            </button>
+          ))}
+        </div>
+      </Sheet>
+
       <Sheet open={!!publishing} onClose={() => setPublishing(null)}>
         {publishing && (
           <>
             <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Publicar meme</h2>
-            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setDone(null); setImgs([null, null]); ideas.reload(); }} />
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setDone(null); setImgs([null, null]); ideas.reload(); hist.reload(); }} />
           </>
         )}
       </Sheet>
