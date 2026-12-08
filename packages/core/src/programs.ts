@@ -1,4 +1,4 @@
-export type ScopeKind = 'match' | 'division' | 'division_or_all' | 'league' | 'quotes';
+export type ScopeKind = 'match' | 'division' | 'division_or_all' | 'league' | 'quotes' | 'club' | 'club_or_all';
 
 export interface ProgramDef {
   key: string;
@@ -40,8 +40,9 @@ export const PROGRAMS: ProgramDef[] = [
   { key: 'craque', name: 'Craque da Rodada', description: 'Artilheiro e melhor média de nota', scope: 'division', defaultTone: 'jornalistico', art: 'selecao_rodada' },
   { key: 'resenha_da_rodada', name: 'A Resenha da Rodada', description: 'Falas dos treinadores no grupo', scope: 'quotes', defaultTone: 'informal', art: 'resenha' },
   { key: 'selecao_da_rodada', name: 'Seleção da Rodada', description: 'Melhores jogadores da rodada', scope: 'division', defaultTone: 'jornalistico', art: 'selecao_rodada' },
-  { key: 'mercado_da_bola', name: 'Mercado da Bola', description: 'Cobertura de transferências', scope: 'league', defaultTone: 'jornalistico', art: 'mercado' },
-  { key: 'tomou_uma_facada', name: 'Tomou uma Facada?', description: 'Valor pago × valor esperado', scope: 'league', defaultTone: 'humoristico', art: 'mercado' },
+  { key: 'mercado_da_bola', name: 'Mercado da Bola', description: 'Novos reforços de um clube ou os maiores negócios da liga', scope: 'club_or_all', defaultTone: 'jornalistico', art: 'mercado' },
+  { key: 'tomou_uma_facada', name: 'Tomou uma Facada?', description: 'Quem pagou caro demais e quem fez negócio da China', scope: 'league', defaultTone: 'humoristico', art: 'facada' },
+  { key: 'coletiva', name: 'Coletiva de Imprensa', description: 'Três perguntas provocativas para um técnico responder no grupo', scope: 'club', defaultTone: 'provocativo', art: 'coletiva' },
   { key: 'giro_europeu', name: 'Giro Europeu', description: 'Futebol real que mexe no SMW', scope: 'league', defaultTone: 'jornalistico', art: 'noticia' },
   { key: 'central_das_copas', name: 'Central das Copas', description: 'Chaveamento e confrontos de copa', scope: 'league', defaultTone: 'jornalistico', art: 'noticia' },
 ];

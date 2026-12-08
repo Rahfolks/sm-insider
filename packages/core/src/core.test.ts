@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPapo, zonedToUtc } from './papo.js';
+import { matchClub, parseMarket, premium } from './mercado.js';
 import { payload } from './fixture.test-data.js';
 import { parseSnapshot, extractContacts, SnapshotError } from './snapshot.js';
 import { powerRankingWithDelta, biggestUpset, nextRound, lastPlayedRound, bestRated, positionDelta } from './stats.js';
@@ -178,5 +179,32 @@ describe('resenha do dia', () => {
 describe('fuso', () => {
   it('10:30 em São Paulo é 13:30 UTC', () => {
     expect(zonedToUtc('2026-12-07', '10:30', 'America/Sao_Paulo').toISOString()).toBe('2026-12-07T13:30:00.000Z');
+  });
+});
+
+describe('mercado', () => {
+  const clubs = league.divisions.flatMap((d) => d.standings.map((r) => ({ smClubId: r.smClubId, name: r.name })));
+  const any = clubs[0]!;
+  it('casa nomes do jogo com os clubes da liga', () => {
+    expect(matchClub(any.name, clubs)).toBe(any.smClubId);
+    expect(matchClub('Clube Que Nao Existe FC', clubs)).toBeNull();
+  });
+  it('mercado, facada e coletiva com dados reais e sem placeholders', () => {
+    const market = { autoMarket: { [league.gameWorldId]: [
+      { id: '1', name: 'E.PALACIOS', from: 'Ipswich Town', to: any.name, age: 28, rating: 91, value: 15552000, amount: 18377798, offers: [], status: 9, date: 'Dec 2' },
+      { id: '2', name: 'M.OLISE', from: 'Fora da Liga', to: any.name, age: 24, rating: 95, value: 56000000, amount: 6000000, offers: [], status: 9, date: 'Dec 1' },
+      { id: '3', name: 'X.ALHEIO', from: 'A', to: 'B', status: 9 },
+    ] } };
+    const transfers = parseMarket(market, league.gameWorldId, league);
+    expect(transfers).toHaveLength(2);
+    expect(transfers[0]!.player).toBe('E. Palacios');
+    expect(premium(transfers[0]!)).toBe(18);
+    const L = { ...league, transfers };
+    for (const [k, sc] of [['mercado_da_bola', { club: any.smClubId }], ['mercado_da_bola', {}], ['tomou_uma_facada', {}], ['coletiva', { club: any.smClubId }]] as const) {
+      const r = generate(L, k, { ...sc, seed: 4 });
+      expect(r.ok, k).toBe(true);
+      if (r.ok) expect(r.body, k).not.toMatch(/\{\w+\}|undefined|NaN/);
+    }
+    expect(generate(league, 'mercado_da_bola', {}).ok).toBe(false);
   });
 });

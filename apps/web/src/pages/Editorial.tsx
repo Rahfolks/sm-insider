@@ -98,9 +98,10 @@ const GROUPS: Array<{ name: string; keys: string[] }> = [
   { name: 'Zoeira', keys: ['jornal_da_rodada', 'craques_bagres', 'manchetes', 'memes'] },
   { name: 'Rodada', keys: ['pos_jogo', 'resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
   { name: 'Análise', keys: ['power_ranking', 'raio_x', 'craque', 'sem_filtro', 'cadeira_quente'] },
-  { name: 'Conversa com o grupo', keys: ['microfone_aberto', 'resenha_da_rodada'] },
+  { name: 'Mercado', keys: ['mercado_da_bola', 'tomou_uma_facada'] },
+  { name: 'Conversa com o grupo', keys: ['coletiva', 'microfone_aberto', 'resenha_da_rodada'] },
 ];
-const SOON = ['selecao_da_rodada', 'mercado_da_bola', 'tomou_uma_facada', 'giro_europeu', 'central_das_copas'];
+const SOON = ['selecao_da_rodada', 'giro_europeu', 'central_das_copas'];
 const FORMAT: Record<string, string> = {
   resultados: 'Placar',
   previa: 'Placar',
@@ -117,6 +118,9 @@ const FORMAT: Record<string, string> = {
   manchetes: 'Manchetes',
   memes: 'Meme',
   pos_jogo: 'Confronto',
+  mercado_da_bola: 'Reforços',
+  tomou_uma_facada: 'Facada',
+  coletiva: 'Coletiva',
   craques_bagres: 'Craques × Bagres',
 };
 
@@ -178,6 +182,20 @@ function Thumb({ k }: { k: string }) {
         <>
           {[24, 36].map((y) => <rect key={y} x="8" y={y} width="48" height="9" rx="3" fill="var(--win)" opacity={y === 24 ? 0.9 : 0.45} />)}
           {[52, 64].map((y) => <rect key={y} x="8" y={y} width="48" height="9" rx="3" fill="var(--loss)" opacity={y === 52 ? 0.9 : 0.45} />)}
+        </>
+      )}
+      {f === 'Reforços' && [0, 1, 2, 3].map((i) => <rect key={i} x={10 + (i % 2) * 23} y={26 + Math.floor(i / 2) * 24} width="20" height="20" rx="3" fill={i === 0 ? 'var(--brand)' : 'currentColor'} opacity={i === 0 ? 1 : 0.4} />)}
+      {f === 'Facada' && (
+        <>
+          <rect x="8" y="24" width="48" height="16" rx="3" fill="var(--loss)" />
+          {[46, 56, 66].map((y) => <rect key={y} x="8" y={y} width="48" height="7" rx="3" fill="currentColor" opacity=".4" />)}
+        </>
+      )}
+      {f === 'Coletiva' && (
+        <>
+          <rect x="27" y="22" width="10" height="18" rx="5" fill="var(--brand)" />
+          <path d="M23 34a9 9 0 0 0 18 0M32 43v6" stroke="currentColor" strokeWidth="2" fill="none" />
+          {[54, 62, 70].map((y) => <rect key={y} x="10" y={y} width="44" height="5" rx="2" fill="currentColor" opacity=".45" />)}
         </>
       )}
       {f === 'Meme' && (
@@ -263,6 +281,7 @@ export function Editorial() {
   const [program, setProgram] = useState<ProgramDef | null>(null);
   const [division, setDivision] = useState(view?.divisions[0]?.name ?? '');
   const [matchId, setMatchId] = useState('');
+  const [club, setClub] = useState('*');
   const [quoteIds, setQuoteIds] = useState<number[]>([]);
   const [tone, setTone] = useState<Tone>('jornalistico');
   const [useAI, setUseAI] = useState(false);
@@ -320,11 +339,13 @@ export function Editorial() {
     setTimeout(() => document.getElementById('ed-config')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
-  const scope = () => (program?.scope === 'match' ? { matchId } : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : { division });
+  const scope = () =>
+    program?.scope === 'match' ? { matchId } : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
 
   const runPreview = async () => {
     if (!program) return;
     if (program.scope === 'match' && !matchId) return toast('Escolha o confronto.', true);
+    if (program.scope === 'club' && (!club || club === '*')) return toast('Escolha o clube.', true);
     setBusy('preview');
     setSaved(null);
     try {
@@ -527,6 +548,24 @@ export function Editorial() {
                     {program.scope === 'division_or_all' && <button className={division === '*' ? 'on' : ''} onClick={() => setDivision('*')}>Todas</button>}
                     {view?.divisions.map((d) => <button key={d.name} className={division === d.name ? 'on' : ''} onClick={() => setDivision(d.name)}>{d.name}</button>)}
                   </div>
+                </>
+              )}
+              {(program.scope === 'club' || program.scope === 'club_or_all') && (
+                <>
+                  <div className="eyebrow">{program.scope === 'club' ? 'Técnico / clube' : 'Clube'}</div>
+                  <div className="chips">
+                    {program.scope === 'club_or_all' && <button className={club === '*' ? 'on' : ''} onClick={() => setClub('*')}>Toda a liga</button>}
+                    {(view?.divisions ?? [])
+                      .flatMap((d) => d.standings)
+                      .filter((r) => program.key !== 'mercado_da_bola' || (view?.transfers ?? []).some((t) => t.toId === r.smClubId || t.fromId === r.smClubId))
+                      .map((r) => (
+                        <button key={r.smClubId} className={club === r.smClubId ? 'on' : ''} onClick={() => setClub(r.smClubId)}>
+                          {r.name}
+                          {program.key === 'coletiva' ? ` · ${(view?.coaches ?? []).find((c) => c.smClubId === r.smClubId)?.name ?? 'sem técnico'}` : ''}
+                        </button>
+                      ))}
+                  </div>
+                  {program.key === 'mercado_da_bola' && !(view?.transfers ?? []).length && <p className="sm muted">Nenhuma transferência capturada ainda. Abra o mercado no jogo com a extensão.</p>}
                 </>
               )}
               {program.scope === 'quotes' && (

@@ -78,6 +78,8 @@ export interface LeagueView {
   gameWorldId: string;
   divisions: DivisionView[];
   coaches: CoachEntry[];
+  /** Transferências envolvendo clubes da liga (quando capturadas). */
+  transfers?: import('./mercado.js').Transfer[];
 }
 
 /** Dado que um gerador precisou e não encontrou. Nunca é preenchido por suposição. */

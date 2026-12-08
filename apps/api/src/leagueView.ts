@@ -10,7 +10,7 @@ type Std = { competition_id: string; round_number: number; club_id: string; posi
 /** Monta a visão da liga a partir das tabelas normalizadas (fonte da verdade para geradores e telas). */
 export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promise<LeagueView & { league: LeagueRow; lastSync: string | null; crests: Record<string, string>; bolao: Bolao }> {
   const L = league.id;
-  const [comps, clubs, std, matches, players, coaches, tenures, events, lastRun, preds] = await Promise.all([
+  const [comps, clubs, std, matches, players, coaches, tenures, events, lastRun, preds, trs] = await Promise.all([
     ctx.db.from('competitions').select('id,name').eq('league_id', L).eq('season', league.season).eq('type', 'league'),
     ctx.db.from('clubs').select('id,sm_club_id,name,division,crest_url').eq('league_id', L),
     ctx.db.from('standings').select('competition_id,round_number,club_id,position,played,won,drawn,lost,gf,ga,points,form').eq('league_id', L).limit(5000),
@@ -21,6 +21,7 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     ctx.db.from('match_events').select('match_id,player_name,club_id,minute').eq('league_id', L).eq('type', 'goal').limit(5000),
     ctx.db.from('sync_runs').select('finished_at').eq('league_id', L).eq('status', 'success').order('finished_at', { ascending: false }).limit(1),
     ctx.db.from('predictions').select('home_goals,away_goals,matches!inner(sm_match_id)').eq('league_id', L).limit(5000),
+    ctx.db.from('transfers').select('sm_ref,player_name,from_club_id,to_club_id,from_name,to_name,fee,market_value,rating_at,age_at,offers,status,deal_date').eq('league_id', L).limit(500),
   ]);
   const C = must(comps, 'competições') as Array<{ id: string; name: string }>;
   const CL = must(clubs, 'clubes') as Array<{ id: string; sm_club_id: number; name: string; division: string; crest_url: string | null }>;
@@ -100,9 +101,26 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     bolao[k] = { h: ph, d: pd, a: 100 - ph - pd, n };
   }
 
+  const transfers = ((trs.data ?? []) as Array<Record<string, unknown>>).map((t) => ({
+    id: String(t.sm_ref),
+    player: String(t.player_name),
+    age: (t.age_at as number | null) ?? null,
+    rating: t.rating_at === null ? null : Number(t.rating_at),
+    fromName: String(t.from_name ?? ''),
+    toName: String(t.to_name ?? ''),
+    fromId: t.from_club_id ? sm(t.from_club_id as string) : null,
+    toId: t.to_club_id ? sm(t.to_club_id as string) : null,
+    value: t.market_value === null ? null : Number(t.market_value),
+    amount: t.fee === null ? null : Number(t.fee),
+    offers: Array.isArray(t.offers) ? (t.offers as string[]) : [],
+    status: (t.status === 'aceita' ? 'aceita' : 'concluida') as 'aceita' | 'concluida',
+    date: (t.deal_date as string | null) ?? null,
+  }));
+
   return {
     league,
     bolao,
+    transfers,
     gameWorldId: String(league.game_world_id),
     divisions,
     coaches: coachList,

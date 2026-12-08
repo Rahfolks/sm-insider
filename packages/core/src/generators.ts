@@ -16,6 +16,7 @@ import {
   topScorers,
 } from './stats.js';
 import type { DivisionView, LeagueView, Match, MissingField, StandingRow } from './types.js';
+import { clubRow, money, premium, type Transfer } from './mercado.js';
 import { capitalize, fixtureJab, headline, matchQuestions, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
 
 /** Sorteador de provocações do conteúdo em geração (definido em generate()). */
@@ -31,6 +32,8 @@ export interface GenScope {
   division?: string;
   /** smId da partida (Cara a Cara). */
   matchId?: string;
+  /** smClubId (Mercado, Coletiva). '*' ou vazio = todos. */
+  club?: string;
   /** Falas destacadas (Resenha). */
   quotes?: QuoteInput[];
   /** Ids de frases usadas em conteúdos recentes (não repetir). */
@@ -606,10 +609,117 @@ function posJogo(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   };
 }
 
+/* ------------------------- Mercado ------------------------- */
+
+const tName = (league: LeagueView, id: string | null, name: string) => (id ? who(league, id, name) : name);
+
+function mercado(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const all = (league.transfers ?? []).filter((t) => t.toId);
+  if (!all.length) return fail('Nenhuma transferência de clube da liga capturada. Abra o mercado no jogo com a extensão.', [{ key: 'transfers', label: 'Transferências' }]);
+  const club = scope.club && scope.club !== '*' ? scope.club : null;
+  if (club) {
+    const row = clubRow(league, club);
+    const name = row?.name ?? all.find((t) => t.toId === club)?.toName ?? '';
+    const ins = all.filter((t) => t.toId === club);
+    const outs = (league.transfers ?? []).filter((t) => t.fromId === club);
+    if (!ins.length && !outs.length) return fail(`O ${name} não tem transferências capturadas.`, [{ key: 'transfers', label: 'Transferências do clube' }]);
+    const line = (t: Transfer) => `• *${t.player}*${t.age ? `, ${t.age} anos` : ''}${t.rating ? `, rating ${t.rating}` : ''} · ${t.status === 'aceita' ? 'acerto' : 'chega'} ${t.fromId ? 'do' : 'de'} ${t.fromName}${t.offers.length ? ` em troca de ${t.offers.join(' + ')}` : t.amount ? ` por ${money(t.amount)}` : ''}`;
+    const sline = (t: Transfer) => `• ${t.player} vai para o ${t.toName}${t.amount ? ` por ${money(t.amount)}` : ''}`;
+    const tec = who(league, club, name);
+    return {
+      ok: true,
+      title: ins.length ? `Novos reforços do ${name}` : `Mercado do ${name}`,
+      body:
+        `${ins.length ? `📥 *CHEGAM AO ${name.toLocaleUpperCase('pt-BR')}*\n${ins.slice(0, 8).map(line).join('\n')}` : ''}` +
+        (outs.length ? `\n\n📤 *SAEM*\n${outs.slice(0, 6).map(sline).join('\n')}` : '') +
+        `\n\n💬 ${Z.line('mercado_reforco', { t: tec, clube: name })}` +
+        (CLOSERS[tone] ?? ''),
+      data: { club, transfers: ins.slice(0, 9).map((t) => t.id), outs: outs.slice(0, 6).map((t) => t.id) },
+      missing: ins.some((t) => !t.amount && !t.offers.length) ? [{ key: 'fee', label: 'Valor de alguns negócios' }] : [],
+    };
+  }
+  const top = [...all].sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)).slice(0, 6);
+  const big = top[0]!;
+  return {
+    ok: true,
+    title: 'Mercado da Bola: os maiores negócios',
+    body:
+      `💰 *MERCADO DA BOLA*\n` +
+      top.map((t) => `• *${t.toName}* ${t.status === 'aceita' ? 'acerta com' : 'contrata'} ${t.player}${t.rating ? ` (${t.rating})` : ''}, ${t.fromId ? 'do' : 'de'} ${t.fromName}${t.amount ? ` · ${money(t.amount)}` : ''}${t.offers.length ? ` ${t.amount ? '+' : '· troca por'} ${t.offers.join(' + ')}` : ''}`).join('\n') +
+      `\n\n💬 ${Z.line('mercado_geral', { t: tName(league, big.toId, big.toName), valor: money(big.amount), jogador: big.player })}` +
+      (CLOSERS[tone] ?? ''),
+    data: { transfers: top.map((t) => t.id) },
+    missing: [],
+  };
+}
+
+function facada(league: LeagueView, _scope: GenScope, tone: Tone): GenResult {
+  const deals = (league.transfers ?? []).filter((t) => t.toId && premium(t) !== null);
+  if (!deals.length) return fail('Sem negócios com valor pago e valor de mercado para comparar.', [{ key: 'values', label: 'Valor pago e valor de mercado' }]);
+  const ranked = [...deals].sort((a, b) => premium(b)! - premium(a)!);
+  const worst = ranked[0]!;
+  const best = ranked[ranked.length - 1]!;
+  const parts: string[] = [];
+  if (premium(worst)! > 15)
+    parts.push(`🔪 *FACADA DA SEMANA*\n${Z.line('facada', { t: who(league, worst.toId!, worst.toName), valor: money(worst.amount), mercado: money(worst.value), jogador: worst.player, pct: premium(worst)!.toLocaleString('pt-BR'), origem: worst.fromName })}`);
+  if (best !== worst && premium(best)! < -15)
+    parts.push(`🧧 *NEGÓCIO DA CHINA*\n${Z.line('pechincha', { t: who(league, best.toId!, best.toName), jogador: best.player, pct: Math.abs(premium(best)!), origem: best.fromName })}`);
+  parts.push(
+    `📊 *O RANKING*\n` +
+      ranked
+        .slice(0, 6)
+        .map((t) => `• ${t.player} → ${t.toName}: pagou ${money(t.amount)}, vale ${money(t.value)} (${premium(t)! > 0 ? '+' : ''}${premium(t)!.toLocaleString('pt-BR')}%)`)
+        .join('\n'),
+  );
+  return {
+    ok: true,
+    title: premium(worst)! > 15 ? `Tomou uma facada? ${worst.toName} pagou ${premium(worst)!.toLocaleString('pt-BR')}% acima por ${worst.player}` : 'Tomou uma facada? O mercado saiu no preço',
+    body: `${parts.join('\n\n')}\n\nFacada, jogada de mestre ou preço justo? Responde no grupo.`,
+    data: { ranked: ranked.slice(0, 6).map((t) => t.id) },
+    missing: [{ key: 'contract', label: 'Salário e contrato (o valor de mercado é o do jogo)' }],
+  };
+}
+
+function coletiva(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const club = scope.club && scope.club !== '*' ? scope.club : null;
+  if (!club) return fail('Escolha o clube do técnico.', [{ key: 'club', label: 'Clube' }]);
+  const div = league.divisions.find((d) => d.standings.some((r) => r.smClubId === club));
+  const r = div?.standings.find((x) => x.smClubId === club);
+  if (!div || !r) return fail('Clube não encontrado na tabela sincronizada.', [{ key: 'club', label: 'Clube' }]);
+  const n = div.standings.length;
+  const vars: Record<string, string | number> = { clube: r.name, pos: r.position, pts: r.points, gap: (div.standings[0]?.points ?? r.points) - r.points, fp: formPoints(r.form), ga: r.ga, gf: r.gf, j: r.played };
+  const qs: string[] = [];
+  // 1) tabela
+  qs.push(Z.line(r.position === 1 ? 'coletiva_lider' : r.position <= 3 ? 'coletiva_topo' : r.position > n - 3 ? 'coletiva_baixo' : 'coletiva_meio', vars));
+  // 2) forma ou números
+  const fp = formPoints(r.form);
+  const avgGa = div.standings.reduce((t, x) => t + x.ga, 0) / n;
+  const avgGf = div.standings.reduce((t, x) => t + x.gf, 0) / n;
+  if (fp <= 4) qs.push(Z.line('coletiva_forma_ruim', vars));
+  else if (fp >= 10) qs.push(Z.line('coletiva_forma_boa', vars));
+  else if (r.ga > avgGa * 1.2) qs.push(Z.line('coletiva_defesa', vars));
+  else if (r.gf < avgGf * 0.8) qs.push(Z.line('coletiva_ataque', vars));
+  else qs.push(Z.line(r.ga >= r.gf ? 'coletiva_defesa' : 'coletiva_ataque', vars));
+  // 3) mercado ou último jogo
+  const ins = (league.transfers ?? []).filter((t) => t.toId === club);
+  const last = [...div.matches].filter((m) => m.played && (m.homeId === club || m.awayId === club)).sort((a, b) => b.round - a.round)[0];
+  if (ins.length) qs.push(Z.line('coletiva_reforco', { ...vars, jogador: ins[0]!.player, n: ins.length }));
+  else if (last) {
+    const home = last.homeId === club;
+    qs.push(Z.line('coletiva_ultimo', { ...vars, placar: `${home ? last.homeGoals : last.awayGoals}×${home ? last.awayGoals : last.homeGoals}`, adversario: home ? last.away : last.home }));
+  }
+  const tec = who(league, club, r.name);
+  return {
+    ok: true,
+    title: `Coletiva de imprensa: ${r.name}`,
+    body: `🎙️ *COLETIVA DE IMPRENSA* · ${r.name} (${r.position}º, ${r.points} pts)\n${capitalize(`${tec}, a sala de imprensa é sua. Responda aqui no grupo:`)}\n\n${qs.map((q, i) => `${i + 1}. ${q}`).join('\n')}`,
+    data: { club, questions: qs },
+    missing: league.coaches.some((c) => c.smClubId === club) ? [] : [{ key: 'coach', label: 'Técnico vinculado ao clube' }],
+  };
+}
+
 const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> = {
   selecao_da_rodada: { reason: 'A extensão captura a média de nota na temporada, não a nota de cada jogo. Sem isso não há seleção da rodada.', missing: [{ key: 'match_ratings', label: 'Nota individual por partida' }] },
-  mercado_da_bola: { reason: 'Transferências ainda não são capturadas pela extensão.', missing: [{ key: 'transfers', label: 'Transferências' }] },
-  tomou_uma_facada: { reason: 'Sem transferências e valores de mercado capturados.', missing: [{ key: 'transfers', label: 'Transferências' }, { key: 'values', label: 'Valor de mercado' }] },
   giro_europeu: { reason: 'Nenhuma fonte de notícias do futebol real configurada. O Insider não publica projeção sem fonte.', missing: [{ key: 'news_source', label: 'Fonte de notícias' }] },
   central_das_copas: { reason: 'Competições de copa ainda não são capturadas.', missing: [{ key: 'cups', label: 'Copas e chaveamento' }] },
 };
@@ -645,6 +755,12 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return craquesBagres(league, scope, t);
     case 'pos_jogo':
       return posJogo(league, scope, t);
+    case 'mercado_da_bola':
+      return mercado(league, scope, t);
+    case 'tomou_uma_facada':
+      return facada(league, scope, t);
+    case 'coletiva':
+      return coletiva(league, scope, t);
   }
   const div = needDivision(league, scope);
   if (isFail(div)) return div;

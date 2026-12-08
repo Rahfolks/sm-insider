@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { extractContacts, parseSnapshot, SnapshotError, type DivisionView, type LeagueView } from '@sm/core';
+import { extractContacts, parseSnapshot, SnapshotError, type DivisionView, type LeagueView, parseMarket } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
 import { encrypt, phoneToJid } from './crypto.js';
 
@@ -198,6 +198,32 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
         for (const [k, v] of Object.entries(c)) counts[k] = (counts[k] ?? 0) + v;
       }
       counts.coaches = await writeCoaches(ctx, league, view, s.payload, clubIds);
+      // mercado: transferências que envolvem clubes da liga
+      const market = parseMarket(s.payload, gw, view);
+      if (market.length) {
+        await upsert(
+          ctx,
+          'transfers',
+          market.map((t) => ({
+            league_id: league.id,
+            sm_ref: t.id,
+            player_name: t.player,
+            from_club_id: t.fromId ? clubIds.get(t.fromId) ?? null : null,
+            to_club_id: t.toId ? clubIds.get(t.toId) ?? null : null,
+            from_name: t.fromName,
+            to_name: t.toName,
+            fee: t.amount,
+            market_value: t.value,
+            rating_at: t.rating,
+            age_at: t.age,
+            offers: t.offers,
+            status: t.status,
+            deal_date: t.date,
+          })),
+          'league_id,sm_ref',
+        );
+        counts.transfers = market.length;
+      }
 
       must(await ctx.db.from('sync_runs').update({ status: 'success', counts, finished_at: new Date().toISOString() }).eq('id', run.id), 'sync_run ok');
       must(await ctx.db.from('sync_cursors').upsert({ league_id: league.id, source_user_id: s.user_id, last_snapshot_at: s.updated_at }, { onConflict: 'league_id,source_user_id' }), 'cursor');

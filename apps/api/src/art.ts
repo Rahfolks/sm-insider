@@ -249,6 +249,9 @@ export type ArtSpec =
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
   | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string }
   | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
+  | { kind: 'reforcos'; kicker: string; title: string; subtitle?: string; footer: string; club?: ClubRef; players: Array<{ name: string; line1: string; line2: string; status: 'concluida' | 'aceita'; to?: ClubRef }> }
+  | { kind: 'facada'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ player: string; to?: ClubRef; paid: string; value: string; pct: number }> }
+  | { kind: 'coletiva'; footer: string; club?: ClubRef; coach: string; subtitle: string; questions: string[] }
   | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
@@ -716,6 +719,118 @@ function playersArt(s: Extract<ArtSpec, { kind: 'players' }>): string {
   return frame(s, body).svg;
 }
 
+/* ---------- Mercado: grade de reforços (estilo "novos reforços") ---------- */
+function reforcos(s: Extract<ArtSpec, { kind: 'reforcos' }>): string {
+  let b = '';
+  // cabeçalho próprio: escudo grande + "NOVOS REFORÇOS"
+  const hx = PAD;
+  let y = 150;
+  if (s.club) {
+    b += crest(s.club.crest, s.club.name, hx + 70, y + 92, 150);
+  }
+  const tx = s.club ? hx + 170 : hx;
+  b += text(up(s.kicker), tx, y + 34, { font: F.bold, size: 30, fill: C.red, tracking: 0.12 });
+  const tl = wrap(up(s.title), F.black, 92, W - PAD - tx, 2);
+  tl.forEach((l, i) => (b += text(l, tx, y + 118 + i * 84, { font: F.black, size: 92, fill: C.text })));
+  y += 118 + (tl.length - 1) * 84;
+  if (s.subtitle) b += text(s.subtitle, tx, y + 48, { font: F.body, size: 28, fill: C.muted, maxWidth: W - PAD - tx });
+  y += s.subtitle ? 90 : 46;
+  y = Math.max(y, s.club ? 400 : y);
+  // grade 3 colunas
+  const list = s.players.slice(0, 9);
+  const cols = list.length <= 4 ? 2 : 3;
+  const rows = Math.ceil(list.length / cols);
+  const gap = 18;
+  const cw = (W - PAD * 2 + 32 - gap * (cols - 1)) / cols;
+  const avail = H - 120 - y;
+  const ch = Math.min(cols === 2 ? 340 : 320, (avail - gap * (rows - 1)) / rows);
+  list.forEach((p, i) => {
+    const cx = PAD - 16 + (i % cols) * (cw + gap);
+    const cy = y + Math.floor(i / cols) * (ch + gap);
+    b += `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="18" fill="${C.panel}"/>`;
+    b += `<polygon points="${cx + cw * 0.55},${cy} ${cx + cw},${cy} ${cx + cw},${cy + ch * 0.55}" fill="${C.red}" opacity="0.16"/>`;
+    const jh = ch * 0.42;
+    b += jersey(cx + cw / 2, cy + 22 + jh / 2, jh, p.name, p.status === 'aceita' ? C.muted : C.red);
+    if (p.to && !s.club) b += crest(p.to.crest, p.to.name, cx + 40, cy + 40, 52);
+    if (p.status === 'aceita') b += `<rect x="${cx + cw - 112}" y="${cy + 14}" width="98" height="30" rx="15" fill="${C.panel2}"/>${text('ACERTO', cx + cw - 63, cy + 36, { font: F.black, size: 20, anchor: 'middle', fill: C.muted, tracking: 0.08 })}`;
+    // faixa vermelha com o nome
+    const ny = cy + 30 + jh;
+    b += `<rect x="${cx + 12}" y="${ny}" width="${cw - 24}" height="${Math.min(62, ch * 0.19)}" rx="8" fill="${C.red}"/>`;
+    b += text(up(p.name), cx + cw / 2, ny + Math.min(62, ch * 0.19) * 0.7, { font: F.black, size: Math.min(36, ch * 0.11), anchor: 'middle', fill: '#fff', maxWidth: cw - 44 });
+    const ly = ny + Math.min(62, ch * 0.19) + 34;
+    b += text(up(p.line1), cx + cw / 2, ly, { font: F.bold, size: 22, anchor: 'middle', fill: C.text, tracking: 0.08, maxWidth: cw - 30 });
+    b += text(p.line2, cx + cw / 2, ly + 30, { font: F.body, size: 21, anchor: 'middle', fill: C.muted, maxWidth: cw - 30 });
+  });
+  return frame({ kicker: '', footer: s.footer }, b).svg.replace(/<text[^>]*><\/text>/g, '');
+}
+
+/* ---------- Tomou uma Facada? ---------- */
+function facadaArt(s: Extract<ArtSpec, { kind: 'facada' }>): string {
+  const { top } = frame(s, '');
+  let body = '';
+  let y = top;
+  const hero = s.items[0];
+  if (hero && hero.pct > 15) {
+    body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="250" rx="24" fill="${C.loss}"/>`;
+    body += text('FACADA DA SEMANA', PAD + 14, y + 52, { font: F.black, size: 30, fill: '#0A0D12', tracking: 0.12 });
+    body += text(`+${hero.pct}%`, W - PAD - 10, y + 150, { font: F.black, size: 140, anchor: 'end', fill: '#0A0D12' });
+    if (hero.to) body += crest(hero.to.crest, hero.to.name, PAD + 70, y + 150, 110);
+    body += text(up(hero.player), PAD + 150, y + 128, { font: F.black, size: 50, fill: '#0A0D12', maxWidth: W - PAD * 2 - 460 });
+    body += text(`pagou ${hero.paid} · vale ${hero.value}`, PAD + 150, y + 170, { font: F.bodyBold, size: 26, fill: '#0A0D12', maxWidth: W - PAD * 2 - 460 });
+    body += text(hero.to?.name ?? '', PAD + 150, y + 210, { font: F.body, size: 24, fill: '#0A0D12', maxWidth: W - PAD * 2 - 460 });
+    y += 280;
+  }
+  const rest = s.items.slice(hero && hero.pct > 15 ? 1 : 0, 6);
+  const rowH = Math.min(118, Math.floor((H - 120 - y) / Math.max(rest.length, 1)));
+  for (const it of rest) {
+    body += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="${rowH - 12}" rx="16" fill="${C.panel}"/>`;
+    const mid = y + (rowH - 12) / 2;
+    if (it.to) body += crest(it.to.crest, it.to.name, PAD + 30, mid, rowH * 0.5);
+    body += text(up(it.player), PAD + 80, mid - 4, { font: F.black, size: 36, fill: C.text, maxWidth: W - PAD * 2 - 330 });
+    body += text(`${it.to?.name ?? ''} · pagou ${it.paid} · vale ${it.value}`, PAD + 80, mid + 30, { font: F.body, size: 22, fill: C.muted, maxWidth: W - PAD * 2 - 330 });
+    const col = it.pct > 15 ? C.loss : it.pct < -15 ? C.win : C.draw;
+    body += `<rect x="${W - PAD - 170}" y="${mid - 26}" width="170" height="52" rx="26" fill="${col}"/>`;
+    body += text(`${it.pct > 0 ? '+' : ''}${it.pct}%`, W - PAD - 85, mid + 13, { font: F.black, size: 34, anchor: 'middle', fill: '#0A0D12' });
+    y += rowH;
+  }
+  return frame(s, body).svg;
+}
+
+/* ---------- Coletiva de imprensa: painel de patrocinadores ao fundo ---------- */
+function coletivaArt(s: Extract<ArtSpec, { kind: 'coletiva' }>): string {
+  let wall = '';
+  for (let r = 0; r < 14; r++)
+    for (let c = 0; c < 5; c++) {
+      const x = (c + (r % 2 ? 0.5 : 0)) * 240 - 60;
+      const y = 130 + r * 96;
+      wall += text(r % 2 ? 'DONOS DA BOLA' : 'SM INSIDER', x, y, { font: F.black, size: 30, fill: '#FFFFFF', tracking: 0.06 });
+    }
+  let b = `<g opacity="0.03">${wall}</g>`;
+  b += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#fade)" opacity="0.2"/>`;
+  // microfone
+  const mx = W - PAD - 70;
+  b += `<g transform="translate(${mx - 40},150)"><rect x="18" y="0" width="44" height="78" rx="22" fill="${C.red}"/><path d="M8 50a32 32 0 0 0 64 0" fill="none" stroke="${C.text}" stroke-width="7"/><rect x="36" y="82" width="8" height="34" fill="${C.text}"/><rect x="16" y="114" width="48" height="8" rx="4" fill="${C.text}"/></g>`;
+  if (s.club) b += crest(s.club.crest, s.club.name, PAD + 80, 330, 150);
+  b += text('COLETIVA DE IMPRENSA', PAD + 180, 300, { font: F.bold, size: 30, fill: C.red, tracking: 0.12 });
+  b += text(up(s.coach), PAD + 180, 372, { font: F.black, size: 76, fill: C.text, maxWidth: W - PAD * 2 - 300 });
+  b += text(s.subtitle, PAD + 180, 416, { font: F.body, size: 28, fill: C.muted, maxWidth: W - PAD * 2 - 200 });
+  let y = 470;
+  const avail = H - 130 - y;
+  const qs = s.questions.slice(0, 3);
+  const wrapped = qs.map((q) => wrap(q, F.bodyBold, 36, W - PAD * 2 - 140, 3));
+  const lines = wrapped.reduce((t, l) => t + l.length, 0);
+  const lh = Math.min(46, (avail - qs.length * 70) / Math.max(lines, 1));
+  wrapped.forEach((ls, i) => {
+    const h = ls.length * lh + 54;
+    b += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="${h}" rx="20" fill="${C.panel}"/>`;
+    b += text(String(i + 1), PAD + 34, y + h / 2 + 26, { font: F.black, size: 76, anchor: 'middle', fill: C.red });
+    ls.forEach((l, j) => (b += text(l, PAD + 96, y + 44 + j * lh + lh * 0.3, { font: F.bodyBold, size: Math.min(36, lh * 0.8), fill: C.text })));
+    y += h + 18;
+  });
+  b += text('RESPONDA NO GRUPO', W / 2, H - 120, { font: F.black, size: 30, anchor: 'middle', fill: C.red, tracking: 0.16 });
+  return frame({ kicker: '', footer: s.footer }, b).svg;
+}
+
 export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'ranking':
@@ -742,6 +857,12 @@ export function artworkSvg(spec: ArtSpec): string {
       return meme(spec);
     case 'players':
       return playersArt(spec);
+    case 'reforcos':
+      return reforcos(spec);
+    case 'facada':
+      return facadaArt(spec);
+    case 'coletiva':
+      return coletivaArt(spec);
   }
 }
 

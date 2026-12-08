@@ -1,5 +1,4 @@
-import {
-  bestRated,
+import {  bestRated,
   biggestUpset,
   findDivision,
   formPoints,
@@ -16,8 +15,7 @@ import {
   type DivisionView,
   type GenScope,
   type LeagueView,
-  type Match,
-} from '@sm/core';
+  type Match, money, premium } from '@sm/core';
 import { crestDataUri, type ArtSpec, type ClubRef, type ScoreGame } from './art.js';
 import type { Bolao } from './leagueView.js';
 
@@ -290,6 +288,61 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         away: { ...(await ref(m.away, m.awayId)), pos: a?.position, points: a?.points, form: a?.form },
         headline: jab && quotes.length < 2 ? jab : undefined,
         quotes,
+      };
+    }
+
+    case 'mercado_da_bola': {
+      const ids = new Set(Array.isArray(c.data.transfers) ? (c.data.transfers as string[]) : []);
+      const list = (view.transfers ?? []).filter((t) => ids.has(t.id));
+      if (!list.length) break;
+      const club = typeof c.data.club === 'string' ? c.data.club : null;
+      const clubName = club ? list[0]!.toName : '';
+      return {
+        kind: 'reforcos',
+        kicker: 'Mercado da Bola',
+        title: club ? 'Novos reforços' : 'Maiores negócios',
+        subtitle: club ? `${clubName} · ${list.length} contratação(ões)` : `${list.length} negócios da liga`,
+        footer: baseFooter,
+        club: club ? await ref(clubName, club) : undefined,
+        players: await Promise.all(
+          list.map(async (t) => ({
+            name: t.player,
+            line1: [t.rating ? `Rating ${t.rating}` : '', t.age ? `${t.age} anos` : ''].filter(Boolean).join(' · '),
+            line2: `${t.fromId ? 'do' : 'de'} ${t.fromName}${t.offers.length ? ' · troca' : t.amount ? ` · ${money(t.amount)}` : ''}`,
+            status: t.status,
+            to: club || !t.toId ? undefined : await ref(t.toName, t.toId),
+          })),
+        ),
+      };
+    }
+
+    case 'tomou_uma_facada': {
+      const ids = Array.isArray(c.data.ranked) ? (c.data.ranked as string[]) : [];
+      const byId = new Map((view.transfers ?? []).map((t) => [t.id, t]));
+      const list = ids.map((i) => byId.get(i)).filter((t): t is NonNullable<typeof t> => !!t && premium(t) !== null);
+      if (!list.length) break;
+      return {
+        kind: 'facada',
+        kicker: 'Tomou uma Facada?',
+        title: 'Valor pago × valor de mercado',
+        footer: baseFooter,
+        items: await Promise.all(list.map(async (t) => ({ player: t.player, to: t.toId ? await ref(t.toName, t.toId) : undefined, paid: money(t.amount), value: money(t.value), pct: premium(t)! }))),
+      };
+    }
+
+    case 'coletiva': {
+      const club = typeof c.data.club === 'string' ? c.data.club : null;
+      const qs = Array.isArray(c.data.questions) ? (c.data.questions as string[]) : [];
+      if (!club || !qs.length) break;
+      const r = view.divisions.flatMap((d) => d.standings.map((x) => ({ ...x, div: d.name }))).find((x) => x.smClubId === club);
+      if (!r) break;
+      return {
+        kind: 'coletiva',
+        footer: `${r.div} · ${baseFooter}`,
+        club: await ref(r.name, club),
+        coach: coach(club) ?? `Técnico do ${r.name}`,
+        subtitle: `${r.name} · ${r.position}º lugar · ${r.points} pts`,
+        questions: qs,
       };
     }
 

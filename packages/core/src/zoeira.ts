@@ -150,6 +150,40 @@ export const BANK = {
     '{a}, quem saiu mais satisfeito, você ou {b}?',
     '{a}, dava pra ter ganhado do {clube_b}?',
   ],
+  // mercado
+  mercado_reforco: [
+    '{t}, o {clube} foi às compras. Agora não tem mais desculpa.',
+    'Chegou reforço no {clube}. {t}, a torcida já está cobrando resultado.',
+    '{t} abriu o cofre. Se o {clube} não subir na tabela, o grupo vai lembrar.',
+    'Mercado movimentado no {clube}. {t}, qual desses chega jogando?',
+  ],
+  mercado_geral: [
+    'O mercado ferveu. {t}, o maior negócio foi seu: vai render ou vai virar meme?',
+    '{t} gastou {valor} em {jogador}. A pergunta do grupo: valeu?',
+    'Cofre aberto: {t} pagou {valor} por {jogador}. O resto da liga está anotando.',
+  ],
+  facada: [
+    '{t} pagou {valor} por {jogador}, que vale {mercado}. Isso não é contratação, é facada.',
+    'Facada da semana: {jogador} custou {pct}% acima do valor. {t}, quem te vendeu isso?',
+    '{t}, o vendedor do {origem} está até agora comemorando. {pct}% acima do valor por {jogador}.',
+    'Alguém avisa o {t} que dava pra pechinchar? {jogador} saiu {pct}% mais caro que o valor de mercado.',
+  ],
+  pechincha: [
+    'Negócio da China: {t} levou {jogador} por {pct}% abaixo do valor. Assalto à luz do dia.',
+    '{t} comprou {jogador} na promoção: {pct}% abaixo do valor. O {origem} vai se arrepender.',
+    'Quem precisa de dinheiro quando tem o {t} negociando? {jogador} saiu {pct}% abaixo do valor.',
+  ],
+  // coletiva de imprensa
+  coletiva_lider: ['O {clube} é líder com {pts} pontos. O título já é obrigação?', 'Liderar dá mais pressão ou mais tranquilidade?', 'Quem você vê como maior ameaça à liderança do {clube}?'],
+  coletiva_topo: ['O {clube} está em {pos}º. Dá pra pensar em título ou o foco é garantir a parte de cima?', 'Faltam {gap} pontos para o líder. Onde o {clube} vai buscar esses pontos?'],
+  coletiva_meio: ['Em {pos}º, o {clube} está no meio da tabela. Isso é o teto deste elenco?', 'O que falta para o {clube} brigar lá em cima?'],
+  coletiva_baixo: ['O {clube} está em {pos}º, com {pts} pontos. A diretoria já te ligou?', 'O que muda para o {clube} sair lá de baixo?', 'Você ainda acredita na permanência? Seja sincero com o grupo.'],
+  coletiva_forma_ruim: ['Foram {fp} pontos nos últimos 5 jogos. Fase ruim ou é o nível do time?', 'O {clube} não engrena. O problema é tático, físico ou de elenco?'],
+  coletiva_forma_boa: ['{fp} de 15 pontos nos últimos 5. Qual foi a virada de chave?', 'O {clube} está voando. Alguém do grupo ainda duvida do seu trabalho?'],
+  coletiva_defesa: ['Sua defesa já sofreu {ga} gols. Vai contratar zagueiro ou vai insistir?', '{ga} gols sofridos em {j} jogos. Quem é o responsável lá atrás?'],
+  coletiva_ataque: ['O ataque do {clube} fez só {gf} gols. Cadê o centroavante?', '{gf} gols em {j} jogos. O {clube} cria pouco ou finaliza mal?'],
+  coletiva_reforco: ['{jogador} chegou ao {clube}. Ele é titular já na próxima rodada?', 'Foram {n} reforço(s) no mercado. Qual foi a melhor contratação?'],
+  coletiva_ultimo: ['Sobre o {placar} contra o {adversario}, o que você diria ao grupo?', 'Depois do {placar} contra o {adversario}, o que vai mudar?'],
   // craques e bagres
   craque_hat: [
     '{jogador} fez {n} e levou a bola pra casa. {tecnico}, renova esse contrato agora.',
