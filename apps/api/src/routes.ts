@@ -149,6 +149,28 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { id: cid, version, status: 'draft' };
   });
 
+  /** Atualiza o texto de um conteúdo com os dados de agora (mesmo quadro, mesmo jogo). A arte fica; refaça se quiser. */
+  app.post('/content/:cid/refresh', async (req) => {
+    const { cid } = req.params as { cid: string };
+    const u = await user(req);
+    const c = await contentLeague(cid);
+    requireRole(u, c.league_id, 'editor');
+    if (c.status === 'published') throw new HttpError(409, 'Conteúdo já publicado. Gere um novo para atualizar.');
+    const row = must(await ctx.db.from('content_items').select('scope,tone,data_snapshot,programs(key)').eq('id', cid).single(), 'conteúdo') as unknown as { scope: Record<string, unknown> | null; tone: string; data_snapshot: Record<string, unknown> | null; programs: { key: string } };
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', c.league_id).single(), 'liga') as LeagueRow;
+    const view = await loadLeagueView(ctx, league);
+    const sc = (row.scope ?? {}) as GenScope;
+    const scope: GenScope = { ...sc, matchId: sc.matchId ?? (typeof row.data_snapshot?.match === 'string' ? row.data_snapshot.match : undefined), mode: sc.mode ?? (row.data_snapshot?.mode as GenScope['mode']) };
+    const d = await draftContent(ctx, view, row.programs.key, scope, row.tone as Tone, false, c.league_id);
+    if (!d.result.ok) throw new HttpError(422, d.result.reason ?? 'Não foi possível atualizar com os dados atuais.');
+    const last = must(await ctx.db.from('content_versions').select('version').eq('content_id', cid).order('version', { ascending: false }).limit(1), 'versões') as Array<{ version: number }>;
+    const version = (last[0]?.version ?? 0) + 1;
+    must(await ctx.db.from('content_versions').insert({ league_id: c.league_id, content_id: cid, version, title: d.result.title, body: d.result.body, edited_by: u.id }), 'versão');
+    must(await ctx.db.from('content_items').update({ title: d.result.title, body: d.result.body, data_snapshot: { ...(row.data_snapshot ?? {}), ...d.result.data }, status: 'draft', approved_by: null, approved_at: null, updated_at: new Date().toISOString() }).eq('id', cid), 'atualização');
+    await activity(ctx, { leagueId: c.league_id, actorId: u.id, action: 'content.refreshed', entity: 'content_items', entityId: cid, metadata: { version } });
+    return { id: cid, version, title: d.result.title, body: d.result.body, note: d.ai?.note ?? null };
+  });
+
   app.post('/content/:cid/approve', async (req) => {
     const { cid } = req.params as { cid: string };
     const u = await user(req);
@@ -195,7 +217,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { cid } = req.params as { cid: string };
     const u = await user(req);
     const c = await contentLeague(cid);
-    const b = parse(z.object({ groupId: z.string().uuid(), mode: z.enum(['simulation', 'live']).default('simulation'), scheduledAt: z.string().datetime().optional() }), req.body);
+    const b = parse(z.object({ groupId: z.string().uuid(), mode: z.enum(['simulation', 'live']).default('simulation'), scheduledAt: z.string().datetime().optional(), withArt: z.boolean().default(true) }), req.body);
     const g = must(await ctx.db.from('wa_groups').select('id,kind,name,league_id').eq('id', b.groupId).single(), 'grupo') as { id: string; kind: string; name: string; league_id: string };
     // grupo oficial em modo real exige administrador da liga; teste/simulação, editor
     requireRole(u, c.league_id, g.kind === 'official' && b.mode === 'live' ? 'league_admin' : 'editor');
@@ -210,6 +232,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         mode: b.mode,
         status: b.scheduledAt ? 'scheduled' : 'pending',
         scheduled_at: b.scheduledAt ?? null,
+        with_art: b.withArt,
         dedupe_key: dedupeKey(cid, b.groupId, last[0]?.version ?? 1) + (b.mode === 'simulation' ? ':sim' : ''),
         created_by: u.id,
       })

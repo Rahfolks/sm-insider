@@ -1124,13 +1124,34 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
 /** Cena para o GPT desenhar o fundo da capa (sem texto, sem escudo, sem pessoa real). */
 export function capaPrompt(scene: CapaScene, a: string[], b: string[]): string {
   const kit = (c: string[]) => (c.length ? `${c.join(' and ')} kit` : 'dark kit');
-  const base = {
-    pre: `Two professional football players seen from behind walking out of the stadium tunnel side by side before a big match, one in a ${kit(a)} and the other in a ${kit(b)}, packed stadium with flags in those colors and smoke from flares, dramatic floodlights`,
-    win: `A professional football player in a ${kit(a)} celebrating a goal with arms wide open in front of a roaring crowd at night, a dejected opponent in a ${kit(b)} kneeling in the background`,
-    draw: `Two exhausted professional football players after a tense match, one in a ${kit(a)} and one in a ${kit(b)}, hands on hips under the floodlights, rain, packed stadium`,
-    news: `A football resting on the penalty spot of a floodlit stadium at night, fans in the stands waving flags in ${a.length ? a.join(' and ') : 'team'} colors, cinematic`,
-    generic: `Packed football stadium at night, fans with flags and scarves in ${a.length ? a.join(' and ') : 'team'} colors, flares, cinematic floodlights`,
-  }[scene];
+  // várias cenas por situação, sorteadas, para a capa não repetir
+  const variants: Record<CapaScene, string[]> = {
+    pre: [
+      `Two professional football players face to face, foreheads almost touching, staring each other down in the stadium tunnel before a big match, one in a ${kit(a)} and the other in a ${kit(b)}, dramatic light, tension`,
+      `A football player in a ${kit(a)} smirking and pointing at the camera while a rival in a ${kit(b)} walks past him annoyed, stadium tunnel, packed crowd glow behind`,
+      `Two rival football captains in a ${kit(a)} and a ${kit(b)} shaking hands too hard, squeezing, fake smiles, referee between them, floodlights, packed stadium`,
+      `Split stadium at night: one half of the stands full of fans with ${a.length ? a.join(' and ') : 'team'} flags and flares, the other half with ${b.length ? b.join(' and ') : 'rival'} flags, an empty ball on the center spot between them, epic and provocative`,
+      `A football player in a ${kit(a)} tying his boots calmly with a confident grin while in the background a rival in a ${kit(b)} looks nervous, locker room before kickoff`,
+    ],
+    win: [
+      `A professional football player in a ${kit(a)} celebrating a goal by cupping his ear toward the silent rival fans, a dejected opponent in a ${kit(b)} kneeling in the background, night stadium`,
+      `A football player in a ${kit(a)} doing a shushing gesture with a finger to his lips in front of the rival stand, opponents in a ${kit(b)} with hands on their heads, floodlights`,
+      `Players in a ${kit(a)} piling on each other in celebration by the corner flag while a goalkeeper in a ${kit(b)} sits on the grass staring at the ball in the net`,
+      `A fan in a ${kit(a)} shirt laughing and holding a sign with no text toward crying fans in ${kit(b)} shirts in the stands, stadium at night`,
+    ],
+    draw: [
+      `Two exhausted professional football players after a tense match, one in a ${kit(a)} and one in a ${kit(b)}, hands on hips under the floodlights, rain, packed stadium`,
+      `Two rival coaches in tracksuits on the touchline both shrugging with frustrated faces, one with ${a.length ? a.join(' and ') : 'team'} colors and one with ${b.length ? b.join(' and ') : 'rival'} colors, rain`,
+      `A football sitting exactly on the halfway line, players in a ${kit(a)} and a ${kit(b)} walking away in opposite directions, empty-handed feeling, dusk`,
+    ],
+    news: [
+      `A football resting on the penalty spot of a floodlit stadium at night, fans in the stands waving flags in ${a.length ? a.join(' and ') : 'team'} colors, cinematic`,
+      `Press conference room with microphones on a table and an empty chair, team colors ${a.length ? a.join(' and ') : 'team'} on the backdrop, camera flashes`,
+    ],
+    generic: [`Packed football stadium at night, fans with flags and scarves in ${a.length ? a.join(' and ') : 'team'} colors, flares, cinematic floodlights`],
+  };
+  const list = variants[scene];
+  const base = list[Math.floor(Math.random() * list.length)]!;
   return `${base}. Photorealistic sports photography, vertical 4:5 framing, main subject in the upper half, lower half darker and less detailed. No text, no letters, no numbers, no logos, no club crests, no sponsors, faces turned away or not recognizable, not any real person.`;
 }
 

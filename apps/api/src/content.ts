@@ -21,13 +21,19 @@ export async function recentPhrases(ctx: AppContext, leagueId: string): Promise<
   return rows.flatMap((r) => (Array.isArray(r.data_snapshot?.phrases) ? (r.data_snapshot!.phrases as unknown[]).filter((x): x is string => typeof x === 'string') : []));
 }
 
+/** Manchetes e perguntas das últimas entrevistas, para o GPT não repetir frases. */
+export async function recentDuelLines(ctx: AppContext, leagueId: string): Promise<string[]> {
+  const rows = must(await ctx.db.from('content_items').select('body,programs!inner(key)').eq('league_id', leagueId).in('programs.key', ['cara_a_cara', 'pos_jogo']).order('created_at', { ascending: false }).limit(12), 'entrevistas recentes') as Array<{ body: string }>;
+  return rows.flatMap((r) => r.body.split('\n').filter((l) => l.startsWith('❓') || (/^\*[^*]+\*$/.test(l) && !l.includes('CARA A CARA'))).map((l) => l.replace(/^❓\s*@[^,]+,\s*/, '').replace(/\*/g, '').trim()));
+}
+
 export async function draftContent(ctx: AppContext, view: LeagueView, program: string, scope: GenScope, tone: Tone, useAI: boolean, leagueId?: string): Promise<Draft> {
   const result = generate(view, program, scope, tone);
   // Entrevistas pré e pós-jogo: o GPT redige a partir dos fatos reais (com conferência); se falhar, fica o texto das regras
   if (result.ok && leagueId && scope.matchId && (program === 'cara_a_cara' || program === 'pos_jogo') && scope.mode !== 'resposta') {
     const mode = program === 'pos_jogo' ? 'pos' : ((result.data as { mode?: 'pre' | 'pos' }).mode ?? 'pre');
-    const news = await newsForContent(ctx, leagueId).catch(() => []);
-    const g = await gptDuel(ctx, leagueId, view, scope.matchId, mode, scope.duelQuotes ?? [], news);
+    const [news, avoid] = await Promise.all([newsForContent(ctx, leagueId).catch(() => []), recentDuelLines(ctx, leagueId).catch(() => [])]);
+    const g = await gptDuel(ctx, leagueId, view, scope.matchId, mode, scope.duelQuotes ?? [], news, avoid);
     if (g.result?.ok) return { result: { ...g.result, data: { ...result.data, ...g.result.data } }, ai: { used: true, note: 'Escrito pelo GPT com os dados da liga.' } };
     if (g.note) return { result, ai: { used: false, note: g.note } };
   }

@@ -80,8 +80,8 @@ const STYLE =
 interface DuelOut {
   headline: string;
   intro: string;
-  home: string[];
-  away: string[];
+  home: string[] | string;
+  away: string[] | string;
 }
 
 export async function gptDuel(
@@ -92,6 +92,7 @@ export async function gptDuel(
   mode: DuelMode,
   quotes: DuelQuote[],
   news: RealNews[],
+  avoid: string[] = [],
 ): Promise<{ result?: GenResult; note?: string }> {
   const ready = gptTextReady();
   if (!ready.ok) return { note: `GPT indisponível (${ready.reason}); usado o texto das regras.` };
@@ -105,14 +106,18 @@ export async function gptDuel(
   const task =
     mode === 'pos'
       ? 'Entrevista PÓS-JOGO. headline: manchete curta (até 70 caracteres) com o fato mais forte do resultado. intro: 2 frases contando o que aconteceu e o que muda na tabela ou na sequência. ' +
-        'home: 2 perguntas para o técnico do mandante; away: 2 perguntas para o técnico do visitante. Quem venceu recebe pergunta de cobrança/ironia sobre o próximo passo; quem perdeu recebe pergunta de cobrança sobre o erro.'
+        'home: UMA pergunta para o técnico do mandante; away: UMA pergunta para o técnico do visitante. Quem venceu recebe ironia sobre o próximo passo; quem perdeu recebe cobrança sobre o erro.'
       : 'Entrevista PRÉ-JOGO. headline: manchete curta (até 70 caracteres) com o que está em jogo. intro: 2 frases sobre o momento dos dois times e o que vale o jogo. ' +
-        'home: 2 perguntas para o técnico do mandante; away: 2 perguntas para o técnico do visitante. Provoque com a campanha, a sequência, o artilheiro, o reforço ou a notícia real do elenco.';
+        'home: UMA pergunta para o técnico do mandante; away: UMA pergunta para o técnico do visitante. Provoque com a campanha, a sequência, o artilheiro, o reforço ou a notícia real do elenco.';
+  // ângulos sorteados a cada geração, para o tom não ficar sempre igual
+  const ANGLES = ['ironia fina', 'comparação cruel entre os dois', 'profecia de resenha (o que o grupo vai falar se perder)', 'cobrança da diretoria imaginária', 'número que dói', 'zoeira com a torcida', 'pergunta de sim ou não que encurrala', 'desafio direto ao rival', 'lembrar o último vexame ou a última glória', 'tom de narrador de TV exagerado'];
+  const picks = [...ANGLES].sort(() => Math.random() - 0.5).slice(0, 2);
+  const avoidTxt = avoid.length ? `\n\nJÁ USADO RECENTEMENTE (não repita essas frases, estruturas nem piadas; escreva diferente):\n${avoid.slice(0, 25).map((x) => `- ${x.slice(0, 140)}`).join('\n')}` : '';
   let out: DuelOut;
   try {
     const r = await gptJson<DuelOut>(ctx, leagueId, {
-      instructions: `${STYLE}\nFormato: {"headline": string, "intro": string, "home": [string, string], "away": [string, string]}`,
-      input: `${task}\n\nPACOTE DE FATOS:\n${pack}`,
+      instructions: `${STYLE}\nFormato: {"headline": string, "intro": string, "home": [string], "away": [string]}`,
+      input: `${task} Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoidTxt}`,
       purpose: mode === 'pos' ? 'entrevista_pos' : 'entrevista_pre',
     });
     out = r.data;
@@ -120,8 +125,8 @@ export async function gptDuel(
     return { note: `${(e as Error).message} Usado o texto das regras.` };
   }
   const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/^[\s❓•-]+/, '').trim() : '');
-  const hq = (Array.isArray(out.home) ? out.home : []).map(clean).filter(Boolean).slice(0, 2);
-  const aq = (Array.isArray(out.away) ? out.away : []).map(clean).filter(Boolean).slice(0, 2);
+  const hq = (Array.isArray(out.home) ? out.home : [out.home]).map(clean).filter(Boolean).slice(0, 1);
+  const aq = (Array.isArray(out.away) ? out.away : [out.away]).map(clean).filter(Boolean).slice(0, 1);
   const headline = clean(out.headline).replace(/^\*|\*$/g, '');
   const intro = clean(out.intro);
   if (!headline || !intro || !hq.length || !aq.length) return { note: 'O GPT devolveu a entrevista incompleta; usado o texto das regras.' };

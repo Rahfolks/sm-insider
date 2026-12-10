@@ -9,6 +9,7 @@ type PubRow = {
   id: string;
   league_id: string;
   content_id: string;
+  with_art?: boolean;
   group_id: string;
   mode: 'simulation' | 'live';
   status: string;
@@ -81,7 +82,7 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
       messageId = `sim-${pubId}`;
     } else {
       if (ctx.wa.status().state !== 'connected') return fail('failed', 'WhatsApp desconectado no momento do envio.');
-      const img = await artworkBuffer(ctx, pub.content_id);
+      const img = pub.with_art === false ? null : await artworkBuffer(ctx, pub.content_id);
       messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text, tagged.mentions)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text, tagged.mentions)).messageId;
       const poll = pub.content_items.data_snapshot?.poll as { question?: string; options?: string[] } | undefined;
       if (poll?.question && poll.options && poll.options.length >= 2) await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);

@@ -15,6 +15,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
   const [groupId, setGroupId] = useState('');
   const [mode, setMode] = useState<'simulation' | 'live'>('simulation');
   const [when, setWhen] = useState('');
+  const [withArt, setWithArt] = useState(true);
   const [busy, setBusy] = useState(false);
   const health = useAsync(() => api<{ whatsapp: { driver: string; state: string }; officialSend: boolean }>('/health'), []);
   const tags = useAsync(() => api<{ items: Array<{ name: string; club: string; status: 'marca' | 'sem_numero' | 'opt_out' | 'inativo' }> }>(`/content/${item.id}/mentions`), [item.id]);
@@ -48,7 +49,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
     if (mode === 'live' && !confirm(`Enviar de verdade para o grupo "${g.name}"?`)) return;
     setBusy(true);
     try {
-      const r = await api<{ status: string; reason?: string }>(`/content/${item.id}/publish`, { method: 'POST', body: { groupId: g.id, mode, scheduledAt } });
+      const r = await api<{ status: string; reason?: string }>(`/content/${item.id}/publish`, { method: 'POST', body: { groupId: g.id, mode, scheduledAt, withArt } });
       if (r.status === 'sent') toast(mode === 'simulation' ? 'Simulação concluída. Nada foi enviado ao WhatsApp.' : `Enviado para ${g.name}.`);
       else if (r.status === 'scheduled') toast(`Agendado para ${new Date(scheduledAt!).toLocaleString('pt-BR')}.`);
       else toast(r.reason ?? `Envio ${r.status}.`, true);
@@ -102,6 +103,10 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
           <input className="in" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} id="pub-when" />
         </label>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={withArt} onChange={(e) => setWithArt(e.target.checked)} />
+        Enviar a arte junto (a imagem vai com o texto como legenda)
+      </label>
       {mode === 'simulation' && liveBlock && <p className="sm faint" style={{ margin: 0 }}>Envio real indisponível: {liveBlock}</p>}
       <button className="btn pri" disabled={busy || !g || stale.length > 0} onClick={submit}>
         {busy ? <span className="spin" /> : when ? 'Agendar' : mode === 'live' ? 'Enviar agora' : 'Simular envio'}
@@ -418,6 +423,20 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
     }
   };
 
+  /** Atualiza o texto do conteúdo com os dados de agora (mesmo jogo, mesmo quadro). */
+  const refreshText = async (c: Row) => {
+    setBusy(`refresh:${c.id}`);
+    try {
+      const r = await api<{ note: string | null }>(`/content/${c.id}/refresh`, { method: 'POST' });
+      toast(r.note ? `Texto atualizado. ${r.note}` : 'Texto atualizado. Se a manchete mudou, refaça a arte.');
+      queue.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const makeArt = async (id: string) => {
     setBusy(`art:${id}`);
     try {
@@ -514,6 +533,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
             {c.status === 'draft' && admin && <button className="btn pri" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve', true)}>{busy === `approve:${c.id}` ? <span className="spin" /> : 'Aprovar e publicar'}</button>}
             {['approved', 'scheduled', 'published'].includes(c.status) && <button className="btn pri" onClick={() => setPublishing(c)}>{c.status === 'published' ? 'Publicar de novo' : 'Publicar'}</button>}
             {c.status !== 'published' && <button className="mini" onClick={() => edit(c)}>Editar</button>}
+            {c.status !== 'published' && c.programs.key !== 'fabrica_memes' && <button className="mini" disabled={busy === `refresh:${c.id}`} onClick={() => refreshText(c)}>{busy === `refresh:${c.id}` ? <span className="spin" /> : 'Atualizar texto'}</button>}
             {art(c) && <button className="mini" disabled={busy === `art:${c.id}`} onClick={() => makeArt(c.id)}>Refazer arte</button>}
             {c.status === 'draft' && admin && <button className="mini" onClick={() => act(c, 'reject')}>Rejeitar</button>}
             {c.status === 'draft' && !admin && <span className="sm faint">Aguardando aprovação do admin</span>}

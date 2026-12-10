@@ -69,8 +69,11 @@ export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instruc
     instructions: p.instructions,
     input: `${p.input}\n\nResponda somente com o objeto JSON pedido.`,
     max_output_tokens: p.maxTokens ?? 1400,
+    // redação curta: pouco raciocínio deixa a resposta bem mais rápida
+    reasoning: { effort: 'low' },
     text: { format: { type: 'json_object' } },
   };
+  const t0 = Date.now();
   for (let i = 0; i < 12 && chain.length; i++) {
     const model = chain[0]!;
     body.model = model;
@@ -93,6 +96,7 @@ export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instruc
       working = model;
       blockedReason = null;
       const cost = textCost(model, j.usage);
+      ctx.log.info({ model, ms: Date.now() - t0, purpose: p.purpose, usage: j.usage }, 'GPT texto');
       await ctx.db.from('ai_image_usage').insert({ league_id: leagueId, engine: 'openai-text', model, quality: 'texto', cost_usd: cost, purpose: p.purpose });
       return { data, model, cost };
     }
@@ -100,8 +104,9 @@ export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instruc
     const code = `${j.error?.code ?? ''} ${j.error?.type ?? ''}`;
     ctx.log.warn({ status: r.status, code, msg, model }, 'OpenAI recusou o texto');
     const bad = j.error?.param ?? /Unknown parameter: '([^']+)'/.exec(msg)?.[1];
-    if (r.status === 400 && bad && bad in body && !['model', 'input', 'instructions'].includes(bad)) {
-      delete body[bad.split('.')[0]!];
+    const root = bad?.split('.')[0];
+    if (r.status === 400 && root && root in body && !['model', 'input', 'instructions'].includes(root)) {
+      delete body[root];
       continue;
     }
     if (/does not exist|model_not_found|not have access to model/i.test(msg + code)) {
