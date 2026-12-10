@@ -127,7 +127,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         kind: 'capa',
         kicker: `${played ? 'Pós-jogo' : 'Pré-jogo'} · Rodada ${m.round}`,
         headline: gptHead ?? fallback,
-        sub: subOf([m.home + ' ' + (m.homeGoals ?? ''), 'Responde aqui']),
+        sub: subOf(played ? [`${m.home} ${m.homeGoals}×`, 'Responde aqui'] : ['Responde aqui']),
         footer: `${d.name} · Temporada ${season}`,
         home: await sideOf(m, d, true),
         away: await sideOf(m, d, false),
