@@ -385,3 +385,13 @@ describe('Futebol real × liga', () => {
     expect(generate(league, 'giro_europeu', {}).ok).toBe(false);
   });
 });
+
+describe('cruzamento: nomes ambíguos', () => {
+  it('"Ronaldo" sozinho não vira Cristiano Ronaldo; nome único (Raphinha) continua valendo', async () => {
+    const { matchPlayers } = await import('./news.js');
+    const roster = [{ name: 'Cristiano RONALDO', smClubId: '1', clubName: 'Barcelona' }, { name: 'RAPHINHA', smClubId: '2', clubName: 'Arsenal' }];
+    expect(matchPlayers('Ronaldo Fenômeno elogia seleção', roster)).toEqual([]);
+    expect(matchPlayers('Cristiano Ronaldo marca de novo', roster).map((m) => m.by)).toEqual(['nome']);
+    expect(matchPlayers('Raphinha decide clássico na Espanha', roster).map((m) => m.player)).toEqual(['RAPHINHA']);
+  });
+});

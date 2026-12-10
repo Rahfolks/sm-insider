@@ -120,7 +120,7 @@ export interface NewsMatch {
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** Palavras que aparecem em manchete e também são sobrenome comum: não servem sozinhas. */
-const STOP = new Set(['silva', 'santos', 'souza', 'sousa', 'costa', 'pereira', 'oliveira', 'lima', 'alves', 'ferreira', 'rodrigues', 'gomes', 'martins', 'junior', 'júnior', 'neto', 'filho', 'real', 'city', 'united', 'brasil', 'madrid', 'santos', 'campos', 'rocha', 'ramos', 'nunes', 'moreira', 'garcia', 'gonzalez', 'fernandez', 'lopez', 'martinez', 'rodriguez', 'sanchez', 'perez', 'diaz', 'hernandez', 'smith', 'jones', 'williams', 'brown', 'king', 'young', 'walker', 'white', 'james', 'grande', 'novo', 'nova', 'time', 'gol', 'golpe', 'final', 'copa', 'liga']);
+const STOP = new Set(['silva', 'santos', 'souza', 'sousa', 'costa', 'pereira', 'oliveira', 'lima', 'alves', 'ferreira', 'rodrigues', 'gomes', 'martins', 'junior', 'júnior', 'neto', 'filho', 'real', 'city', 'united', 'brasil', 'madrid', 'santos', 'campos', 'rocha', 'ramos', 'nunes', 'moreira', 'garcia', 'gonzalez', 'fernandez', 'lopez', 'martinez', 'rodriguez', 'sanchez', 'perez', 'diaz', 'hernandez', 'smith', 'jones', 'williams', 'brown', 'king', 'young', 'walker', 'white', 'james', 'grande', 'novo', 'nova', 'time', 'gol', 'golpe', 'final', 'copa', 'liga', 'ronaldo', 'ronaldinho', 'danilo', 'fred', 'paulinho', 'marcelo', 'gabriel', 'bruno', 'pedro', 'thiago', 'lucas', 'felipe', 'joao', 'jesus', 'diego', 'rafael', 'carlos', 'andre', 'matheus', 'vitor', 'victor']);
 
 /** Encontra jogadores da liga citados no título (nome completo ou sobrenome distintivo e único). */
 export function matchPlayers(title: string, roster: RosterPlayer[]): NewsMatch[] {

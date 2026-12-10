@@ -85,6 +85,12 @@ export async function collectTrends(ctx: AppContext, league: LeagueRow): Promise
     const ins = await ctx.db.from('trend_items').upsert(rows, { onConflict: 'league_id,url', ignoreDuplicates: true }).select('id');
     if (!ins.error) added += ins.data?.length ?? 0;
   }
+  // recalcula o cruzamento das notícias recentes (elenco muda; regras de nome melhoram)
+  const recent = must(await ctx.db.from('trend_items').select('id,title,matches').eq('league_id', league.id).eq('kind', 'noticia').gte('created_at', new Date(Date.now() - 7 * 86400_000).toISOString()).limit(500), 'recentes') as Array<{ id: string; title: string; matches: unknown }>;
+  for (const it of recent) {
+    const m = matchPlayers(it.title, players);
+    if (JSON.stringify(m) !== JSON.stringify(it.matches ?? [])) await ctx.db.from('trend_items').update({ matches: m }).eq('id', it.id);
+  }
   // limpeza: notícias com mais de 30 dias (referências ficam)
   await ctx.db.from('trend_items').delete().eq('league_id', league.id).eq('kind', 'noticia').eq('favorite', false).lt('created_at', new Date(Date.now() - 30 * 86400_000).toISOString());
   return { sources: sources.length, added };
