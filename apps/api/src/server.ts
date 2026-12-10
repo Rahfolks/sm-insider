@@ -82,10 +82,9 @@ export async function main() {
 
   // Reconecta a sessão salva automaticamente (se já houve QR lido antes)
   if (wa.kind === 'baileys') {
-    const { count } = env.SESSION_ENCRYPTION_KEY
-      ? await db.from('whatsapp_sessions').select('id', { count: 'exact', head: true }).eq('id', env.WHATSAPP_SESSION)
-      : await db.from('wa_auth').select('key', { count: 'exact', head: true }).eq('session', env.WHATSAPP_SESSION);
-    if (count) wa.start().catch((e: Error) => log.error({ err: e.message }, 'WhatsApp não iniciou'));
+    const keyed = await db.from('wa_auth').select('key', { count: 'exact', head: true }).eq('session', env.WHATSAPP_SESSION);
+    const legacy = env.SESSION_ENCRYPTION_KEY ? await db.from('whatsapp_sessions').select('id', { count: 'exact', head: true }).eq('id', env.WHATSAPP_SESSION) : { count: 0 };
+    if (keyed.count || legacy.count) wa.start().catch((e: Error) => log.error({ err: e.message }, 'WhatsApp não iniciou'));
   }
   if (env.JOBS_ENABLED) startJobs(ctx);
 

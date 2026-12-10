@@ -58,3 +58,32 @@ describe('sessão do serviço anterior', () => {
     expect(writes).toHaveLength(0);
   });
 });
+
+describe('migração para o formato por chave', () => {
+  it('copia credenciais e chaves e o leitor por chave devolve os mesmos valores', async () => {
+    const { migrateLegacyToKeys, useSupabaseAuthState } = await import('./whatsapp/authState.js');
+    const keyB64 = crypto.randomBytes(32).toString('base64');
+    const creds = initAuthCreds();
+    const legacy = { encrypted_data: oldEncrypt({ creds, keys: { 'pre-key': { '7': { public: Buffer.from([1, 2]), private: Buffer.from([3]) } }, session: { 'a.0': { x: 1 } } } }) };
+    const store = new Map<string, string>();
+    const q = (table: string) => {
+      const f: Record<string, string> = {};
+      const api: Record<string, unknown> = {
+        select: () => api,
+        eq: (k: string, v: string) => { f[k] = v; return api; },
+        maybeSingle: async () => table === 'whatsapp_sessions' ? { data: legacy, error: null } : { data: store.has(f.key!) ? { value: store.get(f.key!) } : null, error: null },
+        then: (res: (v: unknown) => void) => res({ count: f.key && store.has(f.key) ? 1 : 0, error: null }),
+        upsert: async (rows: Array<{ key: string; value: string }>) => { rows.forEach((r) => store.set(r.key, r.value)); return { error: null }; },
+      };
+      return api;
+    };
+    const db = { from: q } as never;
+    expect(await migrateLegacyToKeys(db, 's', secret, keyB64)).toBe('migrated');
+    expect([...store.keys()].sort()).toEqual(['creds', 'pre-key-7', 'session-a.0']);
+    expect(await migrateLegacyToKeys(db, 's', secret, keyB64)).toBe('already');
+    const { state } = await useSupabaseAuthState(db, 's', keyB64);
+    expect(state.creds.registrationId).toBe(creds.registrationId);
+    const got = await state.keys.get('pre-key', ['7']);
+    expect(Buffer.from(got['7']!.public).equals(Buffer.from([1, 2]))).toBe(true);
+  });
+});

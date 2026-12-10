@@ -2,7 +2,7 @@ import makeWASocket, { Browsers, DisconnectReason, type WASocket } from '@whiske
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import QRCode from 'qrcode';
-import { useLegacyAuthState, useSupabaseAuthState } from './authState.js';
+import { migrateLegacyToKeys, useSupabaseAuthState } from './authState.js';
 import type { IncomingMessage, WaGroupInfo, WaParticipant, WhatsAppDriver, WaStatus } from './types.js';
 
 const MAX_RETRIES = 6;
@@ -43,9 +43,18 @@ export class BaileysDriver implements WhatsAppDriver {
     if (this.sock) return;
     this.stopping = false;
     this.set({ state: this.retries ? 'reconnecting' : 'starting', qr: undefined, lastError: undefined });
-    const { state, saveCreds, clear } = this.legacySecret
-      ? await useLegacyAuthState(this.db, this.session, this.legacySecret)
-      : await useSupabaseAuthState(this.db, this.session, this.keyB64);
+    // a sessão antiga regravava ~1,5 MB a cada mensagem do grupo (estourou a banda do Render): migra para o formato por chave
+    if (this.legacySecret) {
+      const m = await migrateLegacyToKeys(this.db, this.session, this.legacySecret, this.keyB64);
+      if (m === 'migrated') this.log.info('sessão do WhatsApp migrada para o formato por chave');
+    }
+    const keyed = await useSupabaseAuthState(this.db, this.session, this.keyB64);
+    const { state, saveCreds } = keyed;
+    const clear = async () => {
+      await keyed.clear();
+      // sessão encerrada no celular: a cópia antiga também não vale mais
+      if (this.legacySecret) await this.db.from('whatsapp_sessions').delete().eq('id', this.session);
+    };
 
     // mesma identificação de navegador do serviço anterior, para o WhatsApp reconhecer o mesmo dispositivo
     const sock = makeWASocket({
