@@ -404,7 +404,7 @@ details.meme-data[open] > summary { margin-bottom: 6px; }
 /* =================== Diário esportivo =================== */
 body { background: var(--bg); color: var(--text); }
 .side { background: var(--bg); border-right: 1px solid var(--ink); padding: 0 0 24px; display: flex; flex-direction: column; }
-.logo { padding: 18px 18px 16px; border-bottom: 4px solid var(--ink); font: 800 30px/0.9 var(--disp); letter-spacing: -0.01em; text-transform: uppercase; }
+.logo { padding: 18px 18px 16px; border-bottom: 4px solid var(--ink); font: 800 25px/0.9 var(--disp); white-space: nowrap; letter-spacing: -0.01em; text-transform: uppercase; }
 .logo span { color: var(--brand); }
 .nav { display: flex; flex-direction: column; padding: 8px 0; }
 .nav a { border-radius: 0; padding: 12px 18px; font: 700 19px/1 var(--disp); letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
