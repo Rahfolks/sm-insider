@@ -22,6 +22,13 @@ const fmtDate = (d: string | null) => {
   return `${WEEKDAY[dt.getUTCDay()]}, ${String(dd).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
 };
 
+/** Minúscula no início só quando a frase começa com palavra comum (não com nome próprio). */
+const STARTERS = new Set(['o', 'a', 'os', 'as', 'e', 'é', 'qual', 'quais', 'como', 'por', 'porque', 'quem', 'que', 'quando', 'onde', 'depois', 'se', 'você', 'vai', 'dá', 'tem', 'já', 'foi', 'era', 'seu', 'sua', 'teu', 'tua', 'no', 'na', 'com', 'sem', 'contra', 'pra', 'para', 'quanto', 'quantos', 'ainda', 'agora', 'então', 'sério', 'cadê', 'bora', 'fala', 'diz', 'explica', 'confessa', 'responde', 'de', 'do', 'da', 'em', 'um', 'uma', 'três', 'dois', 'duas', 'quatro', 'cinco']);
+export const lowerStart = (s: string) => {
+  const w = s.split(/[\s,?!.]/)[0] ?? '';
+  return STARTERS.has(w.toLowerCase()) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+};
+
 const formStr = (r: { form: string[] } | null) => (r?.form?.length ? r.form.slice(-5).join('') : 'sem jogos');
 
 function sideFacts(label: string, s: SideContext, played: boolean): string[] {
@@ -66,6 +73,7 @@ const STYLE =
   'Escreva em português do Brasil, com o tom de páginas como Que Jogada e Tudo é Futebol: direto, provocativo, engraçado, sem ofender ninguém e sem palavrão. ' +
   'Use SOMENTE os fatos do pacote. Não invente números, placares, jogadores, lesões, declarações ou notícias. Todo número que você escrever precisa estar no pacote. ' +
   'Cada pergunta precisa citar um fato concreto do pacote (posição, sequência, artilheiro, gol do jogo, reforço, fala real, notícia real) e ser difícil de responder com "vamos ver". ' +
+  'Frases curtas, linguagem de torcedor e de resenha de boteco. Proibido tom de entrevista coletiva ou de consultoria: nada de "priorizar", "ajuste", "criar oportunidades", "manter a consistência", "o que precisa mudar". Prefira cutucadas diretas, ironia e comparação. ' +
   'Nunca repita a mesma ideia nas perguntas. Não use @ nem nomes de técnicos: o app coloca a marcação. Não use hashtags. Pode usar *negrito* do WhatsApp com moderação. ' +
   'Responda só com JSON.';
 
@@ -123,7 +131,7 @@ export async function gptDuel(
   const tags = [c.home.tag, c.away.tag];
   if (strayMentions(tags, all).length) return { note: 'O GPT marcou alguém fora do confronto; usado o texto das regras.' };
 
-  const q = (tag: string, s: string) => (tag.startsWith('@') ? `❓ ${tag}, ${s.charAt(0).toLowerCase()}${s.slice(1)}` : `❓ ${s}`);
+  const q = (tag: string, s: string) => (tag.startsWith('@') ? `❓ ${tag}, ${lowerStart(s)}` : `❓ ${s}`);
   const header =
     mode === 'pos'
       ? `*${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}* · rodada ${m.round} da ${c.division}`
@@ -187,7 +195,7 @@ export async function gptNews(ctx: AppContext, leagueId: string, view: LeagueVie
   if (!headline || !comment || !question) return { note: 'O GPT devolveu o post incompleto; usado o texto das regras.' };
   const all = `${headline}\n${comment}\n${question}`;
   if (strayNumbers(pack, all).length || strayMentions([coach], all).length) return { note: 'O GPT saiu dos fatos da notícia; usado o texto das regras.' };
-  const q = coach.startsWith('@') ? `${coach}, ${question.charAt(0).toLowerCase()}${question.slice(1)}` : question;
+  const q = coach.startsWith('@') ? `${coach}, ${lowerStart(question)}` : question;
   return {
     result: {
       ...base,
