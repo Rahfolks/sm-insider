@@ -452,7 +452,7 @@ body { background: var(--bg); color: var(--text); }
 /* Criar: índice numerado, como sumário de jornal */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 28px; }
 .tile { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; padding: 16px 0 18px; border-top: 2px solid var(--ink); text-decoration: none; color: var(--ink); }
-.tile-n { grid-row: span 2; font: 800 44px/0.85 var(--disp); color: var(--brand); }
+.tile-n { grid-row: span 2; min-width: 58px; font: 800 44px/0.85 var(--disp); color: var(--brand); }
 .tile b { font: 800 30px/0.95 var(--disp); text-transform: uppercase; }
 .tile span:last-child { font: 400 16px/1.35 var(--serif); color: var(--muted); }
 .tile:hover b { color: var(--brand); }
@@ -480,6 +480,7 @@ body { background: var(--bg); color: var(--text); }
 .bnav a { text-transform: uppercase; font: 700 12px/1 var(--disp); letter-spacing: 0.04em; }
 .bnav .on { color: var(--ink); box-shadow: inset 0 3px var(--brand); }
 @media (max-width: 760px) {
+  .side { display: none; }
   .show-m { display: inline-flex; }
   .top h1 { font-size: 32px; }
   .tile b { font-size: 26px; }
