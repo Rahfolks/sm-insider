@@ -17,7 +17,7 @@ const parse = <T,>(schema: z.ZodType<T>, v: unknown): T => {
   return r.data;
 };
 
-const Scope = z.object({ division: z.string().optional(), matchId: z.string().optional(), quoteIds: z.array(z.number()).optional(), club: z.string().max(20).optional(), mode: z.enum(['pre', 'pos', 'resposta']).optional(), newsId: z.string().uuid().optional() });
+const Scope = z.object({ division: z.string().optional(), matchId: z.string().optional(), quoteIds: z.array(z.number()).optional(), club: z.string().max(20).optional(), mode: z.enum(['pre', 'pos', 'resposta']).optional(), newsId: z.string().uuid().optional(), digest: z.boolean().optional() });
 const Tone = z.enum(TONES);
 
 export function registerRoutes(app: FastifyInstance, ctx: AppContext) {

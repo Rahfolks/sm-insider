@@ -1,4 +1,4 @@
-import { findMatch, matchContext, type DuelMode, type DuelQuote, type GenResult, type LeagueView, type MatchContext, type SideContext } from '@sm/core';
+import { cleanHeadline, findMatch, matchContext, who, type DuelMode, type DuelQuote, type GenResult, type LeagueView, type MatchContext, type SideContext } from '@sm/core';
 import type { AppContext } from './context.js';
 import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
 
@@ -21,15 +21,6 @@ const fmtDate = (d: string | null) => {
   const dt = new Date(Date.UTC(y!, m! - 1, dd!));
   return `${WEEKDAY[dt.getUTCDay()]}, ${String(dd).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
 };
-
-/** Limpa títulos de feed: tira "3h ESPN.com.br", "há 2 horas" e afins do fim. */
-export function cleanHeadline(t: string): string {
-  return t
-    .replace(/\s+(há\s+)?\d+\s*(h|min|d|horas?|minutos?|dias?)\b.*$/i, '')
-    .replace(/\s+[-|·–]\s*(ESPN|TNT|OneFootball|365Scores|ge|UOL|Lance)[^]*$/i, '')
-    .replace(/\s+(ESPN\.com\.br|ESPN Brasil)$/i, '')
-    .trim();
-}
 
 const formStr = (r: { form: string[] } | null) => (r?.form?.length ? r.form.slice(-5).join('') : 'sem jogos');
 
@@ -151,6 +142,62 @@ export async function gptDuel(
       questions: { [c.home.tag]: hq.map((s) => q(c.home.tag, s).slice(2)), [c.away.tag]: aq.map((s) => q(c.away.tag, s).slice(2)) },
       data: { match: m.smId, mode, facts: c.facts, gpt: true, headline, home: c.home.row, away: c.away.row, quotes: [c.home.quote?.id, c.away.quote?.id].filter(Boolean) },
       missing: [],
+    },
+  };
+}
+
+export { cleanHeadline };
+
+/* ---------- Futebol real × liga ---------- */
+
+interface NewsOut {
+  headline: string;
+  comment: string;
+  question: string;
+}
+
+/** Post de uma notícia real ligada ao elenco de um técnico da liga, redigido pelo GPT. */
+export async function gptNews(ctx: AppContext, leagueId: string, view: LeagueView, base: GenResult, n: { title: string; url: string; source: string; matches: Array<{ player: string; smClubId: string; club: string }> }): Promise<{ result?: GenResult; note?: string }> {
+  const ready = gptTextReady();
+  if (!ready.ok || !base.ok) return { note: ready.reason ? `GPT indisponível (${ready.reason}); usado o texto das regras.` : undefined };
+  const m = n.matches[0]!;
+  const coach = who(view, m.smClubId, m.club);
+  const row = view.divisions.flatMap((d) => d.standings.map((r) => ({ r, d: d.name }))).find((x) => x.r.smClubId === m.smClubId);
+  const pack = [
+    `Notícia real (${n.source}): "${cleanHeadline(n.title)}"`,
+    `Na liga virtual do Soccer Manager, ${m.player} está no elenco do ${m.club}${coach.startsWith('@') ? ' (o app marca o técnico)' : ''}.`,
+    row ? `${m.club} na liga: ${row.r.position}º da ${row.d} com ${row.r.points} pontos em ${row.r.played} jogos, últimos 5: ${row.r.form.slice(-5).join('')}` : '',
+    ...n.matches.slice(1, 3).map((x) => `Também citado na notícia: ${x.player}, do elenco do ${x.club} na liga`),
+  ].filter(Boolean).join('\n');
+  let out: NewsOut;
+  try {
+    const r = await gptJson<NewsOut>(ctx, leagueId, {
+      instructions: `${STYLE}\nFormato: {"headline": string, "comment": string, "question": string}`,
+      input: 'Post "Futebol real × Soccer Manager". headline: manchete curta (até 70 caracteres) juntando a notícia real com o time da liga. comment: 1 ou 2 frases ligando a notícia ao momento do time na liga, com humor. question: 1 pergunta provocativa para o técnico desse elenco.\n\nPACOTE DE FATOS:\n' + pack,
+      purpose: 'futebol_real',
+      maxTokens: 600,
+    });
+    out = r.data;
+  } catch (e) {
+    return { note: `${(e as Error).message} Usado o texto das regras.` };
+  }
+  const headline = String(out.headline ?? '').trim().replace(/^\*|\*$/g, '');
+  const comment = String(out.comment ?? '').trim();
+  const question = String(out.question ?? '').trim().replace(/^[❓\s]+/, '');
+  if (!headline || !comment || !question) return { note: 'O GPT devolveu o post incompleto; usado o texto das regras.' };
+  const all = `${headline}\n${comment}\n${question}`;
+  if (strayNumbers(pack, all).length || strayMentions([coach], all).length) return { note: 'O GPT saiu dos fatos da notícia; usado o texto das regras.' };
+  const q = coach.startsWith('@') ? `${coach}, ${question.charAt(0).toLowerCase()}${question.slice(1)}` : question;
+  return {
+    result: {
+      ...base,
+      title: `Futebol real: ${headline}`,
+      body:
+        `🌍 *FUTEBOL REAL × SOCCER MANAGER*\n*${headline}*\n\n📰 ${n.source}: "${cleanHeadline(n.title)}"\n🔗 ${n.url}` +
+        `\n\n⚽ ${comment}\n\n❓ ${q}` +
+        `\n\n_Notícia do futebol real, da fonte acima. Não muda rating no jogo; o Insider só cruza com os elencos da liga._`,
+      questions: { [coach]: [q] },
+      data: { ...base.data, gpt: true, headline },
     },
   };
 }

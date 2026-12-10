@@ -148,3 +148,12 @@ export function matchPlayers(title: string, roster: RosterPlayer[]): NewsMatch[]
   }
   return [...out.values()];
 }
+
+/** Limpa títulos de feed: tira "3h ESPN.com.br", "há 2 horas", "- ESPN" e afins do fim. */
+export function cleanHeadline(t: string): string {
+  return t
+    .replace(/\s+(há\s+)?\d+\s*(h|min|d|horas?|minutos?|dias?)\b.*$/i, '')
+    .replace(/\s+[-|·–]\s*(ESPN|TNT|OneFootball|365Scores|ge|UOL|Lance)\b.*$/i, '')
+    .replace(/\s+(ESPN\.com\.br|ESPN Brasil)$/i, '')
+    .trim();
+}

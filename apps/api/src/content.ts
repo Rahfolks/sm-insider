@@ -1,7 +1,7 @@
 import { HttpError } from './auth.js';
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
-import { gptDuel } from './gptWriter.js';
+import { gptDuel, gptNews } from './gptWriter.js';
 import { newsForContent } from './trends.js';
 import { renderArtwork } from './art.js';
 import { buildArtSpec } from './artSpec.js';
@@ -28,6 +28,14 @@ export async function draftContent(ctx: AppContext, view: LeagueView, program: s
     const g = await gptDuel(ctx, leagueId, view, scope.matchId, mode, scope.duelQuotes ?? [], news);
     if (g.result?.ok) return { result: { ...g.result, data: { ...result.data, ...g.result.data } }, ai: { used: true, note: 'Escrito pelo GPT com os dados da liga.' } };
     if (g.note) return { result, ai: { used: false, note: g.note } };
+  }
+  if (result.ok && leagueId && program === 'giro_europeu' && !scope.digest) {
+    const n = (scope.news ?? []).find((x) => x.matches.length);
+    if (n) {
+      const g = await gptNews(ctx, leagueId, view, result, n);
+      if (g.result) return { result: g.result, ai: { used: true, note: 'Escrito pelo GPT a partir da notícia e dos dados da liga.' } };
+      if (g.note) return { result, ai: { used: false, note: g.note } };
+    }
   }
   if (!result.ok || !useAI) return { result };
   const ai = await rewriteWithAI(ctx.env, result.body, tone);

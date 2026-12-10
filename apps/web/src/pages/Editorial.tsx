@@ -315,6 +315,7 @@ export function Editorial() {
   const [mode, setMode] = useState<'pre' | 'pos' | 'resposta'>('pre');
   const [find, setFind] = useState('');
   const [newsId, setNewsId] = useState<string | null>(null);
+  const [digest, setDigest] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(GROUPS[0]!.name);
   const [quoteIds, setQuoteIds] = useState<number[]>([]);
   const [tone, setTone] = useState<Tone>('jornalistico');
@@ -387,7 +388,7 @@ export function Editorial() {
   }
 
   const scope = () =>
-    program?.scope === 'match' ? (program.key === 'cara_a_cara' ? { matchId, mode } : { matchId }) : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? (program.key === 'giro_europeu' && newsId ? { newsId } : {}) : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
+    program?.scope === 'match' ? (program.key === 'cara_a_cara' ? { matchId, mode } : { matchId }) : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? (program.key === 'giro_europeu' ? (digest ? { digest: true } : newsId ? { newsId } : {}) : {}) : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
 
   const runPreview = async () => {
     if (!program) return;
@@ -618,6 +619,18 @@ export function Editorial() {
           {program && !editing && !saved && (
             <section className="card estep" id="ed-config">
               <h2 className="h2"><span className="stepn">2</span>Configurar</h2>
+              {program.key === 'giro_europeu' && (
+                <>
+                  <div className="eyebrow">Formato</div>
+                  <div className="chips" style={{ marginBottom: 6 }}>
+                    <button className={!digest ? 'on' : ''} onClick={() => { setDigest(false); setPreview(null); }}>{newsId ? 'Notícia escolhida' : 'Notícia mais recente'}</button>
+                    <button className={digest ? 'on' : ''} onClick={() => { setDigest(true); setPreview(null); }}>Resumo da semana por clube</button>
+                  </div>
+                  <p className="sm faint" style={{ margin: '0 0 8px' }}>
+                    {digest ? 'Junta as notícias reais dos últimos 7 dias por elenco da liga e marca o técnico de cada um.' : 'Uma notícia real com jogador de um elenco da liga, marcando o técnico. Para escolher outra notícia, use Tendências.'}
+                  </p>
+                </>
+              )}
               {program.scope === 'match' && (
                 <>
                   {program.key === 'cara_a_cara' && (

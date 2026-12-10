@@ -1,4 +1,4 @@
-import { extractHeadlines, isFeed, matchPlayers, parseFeed, robotsAllows, type Headline, type RosterPlayer } from '@sm/core';
+import { cleanHeadline, extractHeadlines, isFeed, matchPlayers, parseFeed, robotsAllows, type Headline, type RosterPlayer } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -81,7 +81,7 @@ export async function collectTrends(ctx: AppContext, league: LeagueRow): Promise
     const r = await readSource(s.url);
     await ctx.db.from('trend_sources').update({ last_status: r.status, last_error: r.error, last_checked_at: new Date().toISOString(), last_count: r.items.length }).eq('id', s.id);
     if (!r.items.length) continue;
-    const rows = r.items.map((h) => ({ league_id: league.id, source_id: s.id, kind: 'noticia', url: h.url, title: h.title.slice(0, 300), source_name: s.name, published_at: h.published, matches: matchPlayers(h.title, players) }));
+    const rows = r.items.map((h) => ({ league_id: league.id, source_id: s.id, kind: 'noticia', url: h.url, title: cleanHeadline(h.title).slice(0, 300), source_name: s.name, published_at: h.published, matches: matchPlayers(h.title, players) }));
     const ins = await ctx.db.from('trend_items').upsert(rows, { onConflict: 'league_id,url', ignoreDuplicates: true }).select('id');
     if (!ins.error) added += ins.data?.length ?? 0;
   }
@@ -103,10 +103,10 @@ export async function collectAllTrends(ctx: AppContext) {
 
 /** Notícias com jogador da liga para o quadro Futebol Real × Liga (a escolhida ou a mais recente). */
 export async function newsForContent(ctx: AppContext, leagueId: string, newsId?: string) {
-  let q = ctx.db.from('trend_items').select('id,title,url,source_name,published_at,matches').eq('league_id', leagueId).eq('kind', 'noticia').order('created_at', { ascending: false }).limit(40);
+  let q = ctx.db.from('trend_items').select('id,title,url,source_name,published_at,matches').eq('league_id', leagueId).eq('kind', 'noticia').order('created_at', { ascending: false }).limit(150);
   if (newsId) q = q.eq('id', newsId);
   const rows = must(await q, 'notícias') as Array<{ id: string; title: string; url: string; source_name: string | null; published_at: string | null; matches: Array<{ player: string; smClubId: string; club: string }> }>;
-  return rows.filter((r) => r.matches?.length).map((r) => ({ title: r.title, url: r.url, source: r.source_name ?? 'Fonte externa', published: r.published_at, matches: r.matches }));
+  return rows.filter((r) => r.matches?.length).map((r) => ({ id: r.id, title: cleanHeadline(r.title), url: r.url, source: r.source_name ?? 'Fonte externa', published: r.published_at, matches: r.matches }));
 }
 
 export function registerTrends(app: FastifyInstance, ctx: AppContext) {

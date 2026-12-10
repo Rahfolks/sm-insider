@@ -36,6 +36,8 @@ export interface GenScope {
   mode?: DuelMode;
   /** Notícias do futebol real já cruzadas com os elencos (Futebol Real × Liga). */
   news?: Array<{ title: string; url: string; source: string; published: string | null; matches: Array<{ player: string; smClubId: string; club: string }> }>;
+  /** Futebol Real: resumo da semana por clube em vez de uma notícia. */
+  digest?: boolean;
   /** Falas reais dos técnicos (para o Cara a Cara e o Pós-jogo). */
   duelQuotes?: DuelQuote[];
   /** smId da partida (Cara a Cara). */
@@ -139,7 +141,36 @@ function previa(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
 }
 
 /** Futebol Real × Liga: notícia externa (com fonte, data e link) sobre jogador de um elenco da liga. */
+/** Resumo semanal: o que o noticiário real falou dos jogadores de cada elenco da liga. */
+function futebolRealSemana(league: LeagueView, scope: GenScope): GenResult {
+  const week = Date.now() - 7 * 86400_000;
+  const items = (scope.news ?? []).filter((n) => n.matches.length && (!n.published || new Date(n.published).getTime() >= week));
+  const byClub = new Map<string, { club: string; lines: Map<string, string> }>();
+  for (const n of items) {
+    for (const m of n.matches) {
+      const e = byClub.get(m.smClubId) ?? { club: m.club, lines: new Map<string, string>() };
+      if (!e.lines.has(m.player) && e.lines.size < 3) e.lines.set(m.player, `${m.player}: "${n.title}" (${n.source})`);
+      byClub.set(m.smClubId, e);
+    }
+  }
+  if (!byClub.size) return fail('Nenhuma notícia dos últimos 7 dias cita jogador dos elencos da liga. Veja as fontes em Tendências.', [{ key: 'news', label: 'Notícias da semana com jogadores da liga' }]);
+  const clubs = [...byClub.entries()].sort((a, b) => b[1].lines.size - a[1].lines.size).slice(0, 8);
+  const top = clubs[0]!;
+  return {
+    ok: true,
+    title: `Futebol real da semana: ${clubs.length} ${clubs.length === 1 ? 'elenco' : 'elencos'} no noticiário`,
+    body:
+      `🌍 *O QUE O MUNDO REAL DISSE DO SEU ELENCO*\nResumo da semana: jogadores dos times da liga que estiveram no noticiário de verdade.\n` +
+      clubs.map(([id, e]) => `\n⚽ *${e.club}* · ${who(league, id, e.club)}\n${[...e.lines.values()].map((l) => `• ${l}`).join('\n')}`).join('\n') +
+      `\n\n❓ ${who(league, top[0], top[1].club)}, seu elenco foi o mais citado da semana. No Soccer Manager eles rendem o mesmo?` +
+      `\n\n_Notícias do futebol real, com a fonte de cada uma. Não mudam rating no jogo; o Insider só cruza com os elencos da liga._`,
+    data: { digest: true, clubs: clubs.map(([id]) => id), news: null },
+    missing: [],
+  };
+}
+
 function futebolReal(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  if (scope.digest) return futebolRealSemana(league, scope);
   const n = (scope.news ?? []).find((x) => x.matches.length);
   if (!n) return fail('Nenhuma notícia do futebol real cita jogador dos elencos da liga. Veja as fontes em Tendências.', [{ key: 'news', label: 'Notícia com jogador da liga' }]);
   const m = n.matches[0]!;
