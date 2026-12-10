@@ -74,6 +74,7 @@ const STYLE =
   'Use SOMENTE os fatos do pacote. Não invente números, placares, jogadores, lesões, declarações ou notícias. Todo número que você escrever precisa estar no pacote. ' +
   'Cada pergunta precisa citar um fato concreto do pacote (posição, sequência, artilheiro, gol do jogo, reforço, fala real, notícia real) e ser difícil de responder com "vamos ver". ' +
   'Frases curtas, linguagem de torcedor e de resenha de boteco. Proibido tom de entrevista coletiva ou de consultoria: nada de "priorizar", "ajuste", "criar oportunidades", "manter a consistência", "o que precisa mudar". Prefira cutucadas diretas, ironia e comparação. ' +
+  'A pergunta vem logo depois da marcação do técnico: comece direto, sem saudação nem interjeição ("Alô", "E aí", "Fala"). ' +
   'Nunca repita a mesma ideia nas perguntas. Não use @ nem nomes de técnicos: o app coloca a marcação. Não use hashtags. Pode usar *negrito* do WhatsApp com moderação. ' +
   'Responda só com JSON.';
 
