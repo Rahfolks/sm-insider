@@ -1137,7 +1137,7 @@ export function capaPrompt(scene: CapaScene, a: string[], b: string[]): string {
       `A professional football player in a ${kit(a)} celebrating a goal by cupping his ear toward the silent rival fans, a dejected opponent in a ${kit(b)} kneeling in the background, night stadium`,
       `A football player in a ${kit(a)} doing a shushing gesture with a finger to his lips in front of the rival stand, opponents in a ${kit(b)} with hands on their heads, floodlights`,
       `Players in a ${kit(a)} piling on each other in celebration by the corner flag while a goalkeeper in a ${kit(b)} sits on the grass staring at the ball in the net`,
-      `A fan in a ${kit(a)} shirt laughing and holding a sign with no text toward crying fans in ${kit(b)} shirts in the stands, stadium at night`,
+      `A football player in a ${kit(a)} sliding on his knees in celebration toward the corner flag, arms wide, while players in a ${kit(b)} argue with each other in the background, night stadium`,
     ],
     draw: [
       `Two exhausted professional football players after a tense match, one in a ${kit(a)} and one in a ${kit(b)}, hands on hips under the floodlights, rain, packed stadium`,
