@@ -16,7 +16,7 @@ import {  bestRated,
   type GenScope,
   type LeagueView,
   type Match, money, premium } from '@sm/core';
-import { crestDataUri, type ArtSpec, type ClubRef, type ScoreGame } from './art.js';
+import { crestColors, crestDataUri, type ArtSpec, type CapaScene, type ClubRef, type ScoreGame } from './art.js';
 import type { Bolao } from './leagueView.js';
 
 export interface ContentForArt {
@@ -80,6 +80,83 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     return null;
   };
 
+  /** Frase de apoio: primeira linha de texto corrido do conteúdo (sem perguntas, links e cabeçalhos). */
+  const subOf = (skip: string[]) =>
+    c.body
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l.length > 40 && !/^[❓⚔🎙📰🔗⚽💬🌍_•]/u.test(l) && !l.startsWith('*') && !skip.some((k) => l.includes(k)))
+      ?.replace(/[*_]/g, '')
+      .trim();
+  const sideOf = async (m: Match, d: DivisionView, home: boolean) => {
+    const id = home ? m.homeId : m.awayId;
+    const r = rowOf(d, id);
+    return { ...(await ref(home ? m.home : m.away, id)), pos: r?.position, points: r?.points, form: r?.form };
+  };
+
+  async function capaSpec(): Promise<ArtSpec | null> {
+    const gptHead = typeof c.data.headline === 'string' ? c.data.headline : null;
+    if (c.programKey === 'cara_a_cara' || c.programKey === 'pos_jogo') {
+      const f = findMatch(typeof c.data.match === 'string' ? c.data.match : c.scope.matchId);
+      if (!f) return null;
+      const { d, m } = f;
+      const mode = c.programKey === 'pos_jogo' ? 'pos' : ((c.data.mode as string) ?? c.scope.mode ?? (m.played ? 'pos' : 'pre'));
+      if (mode === 'resposta') return null;
+      const played = m.played && m.homeGoals !== null && m.awayGoals !== null;
+      const hw = played && m.homeGoals! > m.awayGoals!;
+      const aw = played && m.awayGoals! > m.homeGoals!;
+      const hc = await crestColors(m.homeId);
+      const ac = await crestColors(m.awayId);
+      const winC = aw ? ac : hc;
+      const loseC = aw ? hc : ac;
+      const scorer = (() => {
+        const winnerId = hw ? m.homeId : aw ? m.awayId : null;
+        const g = m.goals.filter((x) => x.smClubId === winnerId);
+        const top = [...new Set(g.map((x) => x.player))].map((p) => ({ p, n: g.filter((x) => x.player === p).length })).sort((a, b) => b.n - a.n)[0];
+        return top ? shortName(top.p) : null;
+      })();
+      const rh = rowOf(d, m.homeId);
+      const ra = rowOf(d, m.awayId);
+      const fallback = played
+        ? hw || aw
+          ? `${hw ? m.home : m.away} ${Math.max(m.homeGoals!, m.awayGoals!) - Math.min(m.homeGoals!, m.awayGoals!) >= 3 ? 'atropela' : 'vence'} ${hw ? m.away : m.home}${scorer ? ` com ${scorer} decisivo` : ''}`
+          : `${m.home} e ${m.away} ficam no ${m.homeGoals}×${m.awayGoals}`
+        : `${rh?.position ?? '?'}º contra ${ra?.position ?? '?'}º: ${m.home} × ${m.away}`;
+      const scene: CapaScene = played ? (hw || aw ? 'win' : 'draw') : 'pre';
+      return {
+        kind: 'capa',
+        kicker: `${played ? 'Pós-jogo' : 'Pré-jogo'} · Rodada ${m.round}`,
+        headline: gptHead ?? fallback,
+        sub: subOf([m.home + ' ' + (m.homeGoals ?? ''), 'Responde aqui']),
+        footer: `${d.name} · Temporada ${season}`,
+        home: await sideOf(m, d, true),
+        away: await sideOf(m, d, false),
+        score: played ? `${m.homeGoals}×${m.awayGoals}` : null,
+        colors: scene === 'win' ? [winC[0] ?? '', loseC[0] ?? ''] : [hc[0] ?? '', ac[0] ?? ''],
+        scene,
+        sceneColors: scene === 'win' ? [winC, loseC] : [hc, ac],
+      } as ArtSpec;
+    }
+    if (c.programKey === 'giro_europeu') {
+      const clubs = Array.isArray(c.data.clubs) ? (c.data.clubs as string[]) : typeof c.data.club === 'string' ? [c.data.club] : [];
+      const id = clubs[0];
+      const name = id ? view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === id)?.name : undefined;
+      const cc = id ? await crestColors(id) : [];
+      return {
+        kind: 'capa',
+        kicker: c.data.digest ? 'Futebol real · Semana' : 'Futebol real × Liga',
+        headline: gptHead ?? c.title.replace(/^Futebol real( da semana)?:\s*/i, ''),
+        sub: subOf([]),
+        footer: baseFooter,
+        club: id && name ? await ref(name, id) : undefined,
+        colors: [cc[0] ?? '', cc[1] ?? cc[0] ?? ''],
+        scene: 'news',
+        sceneColors: [cc, []],
+      } as ArtSpec;
+    }
+    return null;
+  }
+
   const bolao: Bolao = (view as LeagueView & { bolao?: Bolao }).bolao ?? {};
   const scorers = (m: Match, id: string) => m.goals.filter((g) => g.smClubId === id && g.player).map((g) => `${shortName(g.player)}${g.minute !== null ? ` ${g.minute}'` : ''}`);
   const game = async (m: Match, status: string, pills: boolean): Promise<ScoreGame> => ({
@@ -92,6 +169,10 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     homeGoals: m.played ? scorers(m, m.homeId) : [],
     awayGoals: m.played ? scorers(m, m.awayId) : [],
   });
+
+  // Capa (foto ou cores dos clubes + manchete com o fato): entrevistas, pós-jogo e futebol real
+  const capa = await capaSpec();
+  if (capa) return capa;
 
   switch (c.programKey) {
     case 'power_ranking': {

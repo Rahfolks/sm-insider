@@ -257,6 +257,7 @@ export type ArtSpec =
   | { kind: 'coletiva'; footer: string; club?: ClubRef; coach: string; subtitle: string; questions: string[] }
   | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
+  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]] }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
 /** Jogo no placar estilo "ao vivo": placar ou status no centro, palpites do Bolão (1/X/2) e autores dos gols. */
@@ -1049,8 +1050,94 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 }
 
+/* ---------- Capa: foto (GPT) ou cores dos clubes + manchete, estilo página de resenha ---------- */
+export type CapaScene = 'pre' | 'win' | 'draw' | 'news' | 'generic';
+
+const KIT_HEX: Record<string, string> = {
+  black: '#15171c', white: '#e9ecef', maroon: '#6b1020', red: '#c8102e', orange: '#e8691b', yellow: '#e9b824',
+  green: '#16884a', 'sky blue': '#4aa8e0', 'navy blue': '#13285a', blue: '#1d58c8', purple: '#5b2aa6', pink: '#d24c8f',
+};
+export const kitHex = (n: string) => KIT_HEX[n] ?? '#1d2633';
+
+function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
+  const [c1, c2] = [kitHex(s.colors[0] ?? ''), kitHex(s.colors[1] ?? s.colors[0] ?? '')];
+  const bg = s.bg
+    ? `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`
+    : `<rect width="${W}" height="${H}" fill="url(#kit)"/><rect width="${W}" height="${H}" fill="url(#pitch)"/>` +
+      // linhas do campo em perspectiva
+      `<g stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="4" fill="none"><ellipse cx="${W / 2}" cy="${H * 0.36}" rx="300" ry="90"/><line x1="0" y1="${H * 0.36}" x2="${W}" y2="${H * 0.36}"/><path d="M120 ${H * 0.62} L${W / 2 - 160} ${H * 0.2} M${W - 120} ${H * 0.62} L${W / 2 + 160} ${H * 0.2}"/></g>`;
+  // manchete: até 3 linhas, encolhe se for longa
+  let size = 112;
+  let lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 6);
+  while (size > 70 && lines.length > 3) {
+    size -= 6;
+    lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 6);
+  }
+  lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 3);
+  const lh = size * 0.9;
+  const hasStrip = !!(s.home && s.away);
+  const stripY = H - 250;
+  const subLines = s.sub ? wrap(s.sub, F.body, 32, W - PAD * 2, 2) : [];
+  const bottom = (hasStrip ? stripY - 40 : H - 140) - subLines.length * 42 - (subLines.length ? 36 : 0);
+  const headTop = bottom - lines.length * lh + size * 0.78;
+  let b = '';
+  b += `<rect x="${PAD}" y="${headTop - size * 0.78 - 72}" width="${width(up(s.kicker), F.bold, 30, 0.12) + 40}" height="48" rx="6" fill="${C.red}"/>`;
+  b += text(up(s.kicker), PAD + 20, headTop - size * 0.78 - 37, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12 });
+  lines.forEach((l, i) => (b += text(l, PAD, headTop + i * lh, { font: F.black, size, fill: '#FFFFFF' })));
+  subLines.forEach((l, i) => (b += text(l, PAD, bottom + 44 + i * 42, { font: F.body, size: 32, fill: '#D5DBE3' })));
+  if (hasStrip) {
+    const hs = s.home!, as = s.away!;
+    b += `<rect x="${PAD - 16}" y="${stripY}" width="${W - PAD * 2 + 32}" height="150" rx="24" fill="#0A0D12" fill-opacity="0.82" stroke="#FFFFFF" stroke-opacity="0.08"/>`;
+    b += crest(hs.crest, hs.name, PAD + 62, stripY + 75, 100);
+    b += crest(as.crest, as.name, W - PAD - 62, stripY + 75, 100);
+    b += text(up(hs.name), PAD + 130, stripY + 68, { font: F.black, size: 40, fill: C.text, maxWidth: 300 });
+    b += text(up(as.name), W - PAD - 130, stripY + 68, { font: F.black, size: 40, anchor: 'end', fill: C.text, maxWidth: 300 });
+    const meta = (p: Side) => (p.pos ? `${p.pos}º · ${p.points ?? 0} PTS` : '');
+    b += text(meta(hs), PAD + 130, stripY + 108, { font: F.bold, size: 28, fill: C.muted, tracking: 0.06 });
+    b += text(meta(as), W - PAD - 130, stripY + 108, { font: F.bold, size: 28, anchor: 'end', fill: C.muted, tracking: 0.06 });
+    b += s.score
+      ? text(s.score, W / 2, stripY + 100, { font: F.black, size: 84, anchor: 'middle', fill: '#FFFFFF' })
+      : text('VS', W / 2, stripY + 96, { font: F.black, size: 64, anchor: 'middle', fill: C.red });
+  } else if (s.club) {
+    b += crest(s.club.crest, s.club.name, W - PAD - 70, 170, 130);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="kit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="0.5" stop-color="#0A0D12"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+    <radialGradient id="pitch" cx="0.5" cy="0.25" r="0.8"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.55"/><stop offset="0.22" stop-color="#05070A" stop-opacity="0"/><stop offset="0.45" stop-color="#05070A" stop-opacity="0.1"/><stop offset="0.72" stop-color="#05070A" stop-opacity="0.88"/><stop offset="1" stop-color="#05070A" stop-opacity="0.97"/></linearGradient>
+  </defs>
+  ${bg}
+  <rect width="${W}" height="${H}" fill="url(#shade)"/>
+  <g>
+    <path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>
+    ${text('SM', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
+    ${text('SM INSIDER', PAD + 70, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
+  </g>
+  ${b}
+  <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
+  ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
+  ${text('DONOS DA BOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
+/** Cena para o GPT desenhar o fundo da capa (sem texto, sem escudo, sem pessoa real). */
+export function capaPrompt(scene: CapaScene, a: string[], b: string[]): string {
+  const kit = (c: string[]) => (c.length ? `${c.join(' and ')} kit` : 'dark kit');
+  const base = {
+    pre: `Two professional football players seen from behind walking out of the stadium tunnel side by side before a big match, one in a ${kit(a)} and the other in a ${kit(b)}, packed stadium with flags in those colors and smoke from flares, dramatic floodlights`,
+    win: `A professional football player in a ${kit(a)} celebrating a goal with arms wide open in front of a roaring crowd at night, a dejected opponent in a ${kit(b)} kneeling in the background`,
+    draw: `Two exhausted professional football players after a tense match, one in a ${kit(a)} and one in a ${kit(b)}, hands on hips under the floodlights, rain, packed stadium`,
+    news: `A football resting on the penalty spot of a floodlit stadium at night, fans in the stands waving flags in ${a.length ? a.join(' and ') : 'team'} colors, cinematic`,
+    generic: `Packed football stadium at night, fans with flags and scarves in ${a.length ? a.join(' and ') : 'team'} colors, flares, cinematic floodlights`,
+  }[scene];
+  return `${base}. Photorealistic sports photography, vertical 4:5 framing, main subject in the upper half, lower half darker and less detailed. No text, no letters, no numbers, no logos, no club crests, no sponsors, faces turned away or not recognizable, not any real person.`;
+}
+
 export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
+    case 'capa':
+      return capaArt(spec);
     case 'ranking':
       return ranking(spec);
     case 'match':

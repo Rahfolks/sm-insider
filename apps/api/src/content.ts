@@ -3,7 +3,9 @@ import { generate, programByKey, type GenResult, type GenScope, type LeagueView,
 import { rewriteWithAI } from './ai.js';
 import { gptDuel, gptNews } from './gptWriter.js';
 import { newsForContent } from './trends.js';
-import { renderArtwork } from './art.js';
+import sharp from 'sharp';
+import { capaPrompt, renderArtwork } from './art.js';
+import { gptConfig, gptImage } from './aiImage.js';
 import { buildArtSpec } from './artSpec.js';
 import { activity, must, type AppContext } from './context.js';
 import type { LeagueRow } from './sync.js';
@@ -78,7 +80,7 @@ export async function saveContent(
 }
 
 /** Gera a arte do conteúdo e guarda no bucket privado "artworks". */
-export async function createArtwork(ctx: AppContext, league: LeagueRow, contentId: string, view: LeagueView): Promise<{ path: string; signedUrl: string | null }> {
+export async function createArtwork(ctx: AppContext, league: LeagueRow, contentId: string, view: LeagueView, opts: { ai?: boolean } = {}): Promise<{ path: string; signedUrl: string | null; ai?: string }> {
   const c = must(await ctx.db.from('content_items').select('id,title,body,scope,data_snapshot,programs(key,name)').eq('id', contentId).single(), 'conteúdo') as unknown as {
     id: string;
     title: string;
@@ -90,6 +92,20 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
   if (c.programs.key === 'fabrica_memes') throw new HttpError(409, 'Meme da Fábrica: refaça a imagem na Fábrica de Memes.');
   const prog = programByKey(c.programs.key);
   const spec = await buildArtSpec(view, { title: c.title, body: c.body, scope: c.scope ?? {}, programKey: c.programs.key, programName: c.programs.name, data: c.data_snapshot ?? {} }, league.name, league.season);
+  // Capa com foto do GPT (só quando pedida na mão: as automáticas usam as cores dos clubes, sem custo)
+  let aiNote: string | undefined;
+  if (spec.kind === 'capa' && opts.ai && gptConfig().enabled) {
+    try {
+      const sc = spec.sceneColors ?? [spec.colors, []];
+      const img = await gptImage(ctx, league.id, capaPrompt(spec.scene ?? 'generic', sc[0], sc[1]), 'arte', undefined, '1024x1536');
+      const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).jpeg({ quality: 86 }).toBuffer();
+      spec.bg = `data:image/jpeg;base64,${jpg.toString('base64')}`;
+      aiNote = 'Foto gerada pelo GPT.';
+    } catch (e) {
+      aiNote = `Foto do GPT indisponível (${(e as Error).message}); usadas as cores dos clubes.`;
+      ctx.log.warn({ err: (e as Error).message }, 'fundo da capa pelo GPT falhou');
+    }
+  }
   const png = await renderArtwork(spec);
   // template do programa; se ainda não existir no banco, usa o genérico em vez de falhar
   const tpl = must(await ctx.db.from('art_templates').select('id,key').in('key', [prog?.art ?? 'noticia', 'noticia']), 'template') as Array<{ id: string; key: string }>;
@@ -100,5 +116,5 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
   if (up.error) throw new Error(`upload da arte: ${up.error.message}`);
   must(await ctx.db.from('artworks').insert({ league_id: league.id, content_id: contentId, template_id: template.id, data: { kind: spec.kind }, storage_path: path, status: 'ready' }), 'registro da arte');
   const signed = await ctx.db.storage.from('artworks').createSignedUrl(path, 3600);
-  return { path, signedUrl: signed.data?.signedUrl ?? null };
+  return { path, signedUrl: signed.data?.signedUrl ?? null, ai: aiNote };
 }

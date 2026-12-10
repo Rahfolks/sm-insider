@@ -176,7 +176,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const c = await contentLeague(cid);
     requireRole(u, c.league_id, 'editor');
     const league = await getLeague(c.league_id);
-    return createArtwork(ctx, league, cid, await loadLeagueView(ctx, league));
+    const ai = (req.body as { ai?: boolean } | null)?.ai ?? true;
+    return createArtwork(ctx, league, cid, await loadLeagueView(ctx, league), { ai });
   });
 
   app.get('/content/:cid/art', async (req) => {

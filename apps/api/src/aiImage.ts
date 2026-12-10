@@ -111,7 +111,7 @@ export async function aiStatus(ctx: AppContext) {
 }
 
 /** Gera uma imagem quadrada com a OpenAI. Lança HttpError com motivo claro (chave, limite, recusa). */
-export async function gptImage(ctx: AppContext, leagueId: string, prompt: string, purpose: string, quality?: Quality): Promise<Buffer> {
+export async function gptImage(ctx: AppContext, leagueId: string, prompt: string, purpose: string, quality?: Quality, size = '1024x1024'): Promise<Buffer> {
   const c = gptConfig();
   if (!c.key) throw new HttpError(409, 'Geração com GPT não configurada (falta a chave da OpenAI no servidor).');
   const q = quality ?? c.quality;
@@ -124,7 +124,7 @@ export async function gptImage(ctx: AppContext, leagueId: string, prompt: string
     : d.model ? [d.model] : [];
   if (!candidates.length) throw new HttpError(502, 'A chave da OpenAI não tem nenhum modelo de imagem liberado. Na OpenAI, confira os modelos permitidos do projeto.');
   let model = candidates.shift()!;
-  const body: Record<string, unknown> = { model, prompt, size: '1024x1024', quality: q, n: 1 };
+  const body: Record<string, unknown> = { model, prompt, size, quality: q, n: 1 };
   for (let attempt = 0; attempt < 10; attempt++) {
     let r: Response;
     try {
