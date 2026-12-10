@@ -101,7 +101,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     // Cara a Cara e Pós-jogo usam as falas reais dos técnicos do confronto
     if (b.program === 'giro_europeu') scope.news = await newsForContent(ctx, id, b.scope.newsId);
     if ((b.scope.matchId && (b.program === 'cara_a_cara' || b.program === 'pos_jogo')) || ['deu_zebra', 'var_da_resenha', 'plantao_da_zoeira'].includes(b.program)) scope.duelQuotes = await coachQuotes(ctx, id, view);
-    return draftContent(ctx, view, b.program, scope, b.tone as Tone, b.ai ?? false);
+    return draftContent(ctx, view, b.program, scope, b.tone as Tone, b.ai ?? false, id);
   });
 
   app.post('/leagues/:id/content', async (req) => {

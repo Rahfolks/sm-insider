@@ -1,6 +1,8 @@
 import { HttpError } from './auth.js';
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
+import { gptDuel } from './gptWriter.js';
+import { newsForContent } from './trends.js';
 import { renderArtwork } from './art.js';
 import { buildArtSpec } from './artSpec.js';
 import { activity, must, type AppContext } from './context.js';
@@ -17,8 +19,16 @@ export async function recentPhrases(ctx: AppContext, leagueId: string): Promise<
   return rows.flatMap((r) => (Array.isArray(r.data_snapshot?.phrases) ? (r.data_snapshot!.phrases as unknown[]).filter((x): x is string => typeof x === 'string') : []));
 }
 
-export async function draftContent(ctx: AppContext, view: LeagueView, program: string, scope: GenScope, tone: Tone, useAI: boolean): Promise<Draft> {
+export async function draftContent(ctx: AppContext, view: LeagueView, program: string, scope: GenScope, tone: Tone, useAI: boolean, leagueId?: string): Promise<Draft> {
   const result = generate(view, program, scope, tone);
+  // Entrevistas pré e pós-jogo: o GPT redige a partir dos fatos reais (com conferência); se falhar, fica o texto das regras
+  if (result.ok && leagueId && scope.matchId && (program === 'cara_a_cara' || program === 'pos_jogo') && scope.mode !== 'resposta') {
+    const mode = program === 'pos_jogo' ? 'pos' : ((result.data as { mode?: 'pre' | 'pos' }).mode ?? 'pre');
+    const news = await newsForContent(ctx, leagueId).catch(() => []);
+    const g = await gptDuel(ctx, leagueId, view, scope.matchId, mode, scope.duelQuotes ?? [], news);
+    if (g.result?.ok) return { result: { ...g.result, data: { ...result.data, ...g.result.data } }, ai: { used: true, note: 'Escrito pelo GPT com os dados da liga.' } };
+    if (g.note) return { result, ai: { used: false, note: g.note } };
+  }
   if (!result.ok || !useAI) return { result };
   const ai = await rewriteWithAI(ctx.env, result.body, tone);
   return { result: { ...result, body: ai.text }, ai: { used: ai.used, note: ai.note } };

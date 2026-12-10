@@ -44,7 +44,7 @@ export async function runAutopilot(ctx: AppContext) {
 
       for (const scope of scopes) {
         const key = externalKey(league.game_world_id, today, prog.key, scope.matchId ?? scope.division ?? '*');
-        const draft = await draftContent(ctx, view, prog.key, { ...scope, avoid: await recentPhrases(ctx, league.id) }, r.programs.default_tone, true);
+        const draft = await draftContent(ctx, view, prog.key, { ...scope, avoid: await recentPhrases(ctx, league.id) }, r.programs.default_tone, true, league.id);
         if (!draft.result.ok) {
           await activity(ctx, { leagueId: league.id, action: 'autopilot.skipped', entity: 'autopilot_rules', entityId: r.id, metadata: { program: prog.key, reason: draft.result.reason } });
           continue;

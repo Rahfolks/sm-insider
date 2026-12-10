@@ -25,7 +25,7 @@ export async function autoPosJogo(ctx: AppContext, league: LeagueRow): Promise<n
       const externalKey = `posjogo:${league.game_world_id}:${m.smId}`;
       const exists = must(await ctx.db.from('content_items').select('id').eq('external_key', externalKey).limit(1), 'pós-jogo existente') as unknown[];
       if (exists.length) continue;
-      const draft = await draftContent(ctx, view, 'pos_jogo', { matchId: m.smId, avoid: await recentPhrases(ctx, league.id), duelQuotes: quotes }, 'provocativo', false);
+      const draft = await draftContent(ctx, view, 'pos_jogo', { matchId: m.smId, avoid: await recentPhrases(ctx, league.id), duelQuotes: quotes }, 'provocativo', false, league.id);
       if (!draft.result.ok) continue;
       const saved = await saveContent(ctx, league, {
         program: 'pos_jogo',

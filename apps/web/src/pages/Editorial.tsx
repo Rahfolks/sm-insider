@@ -400,7 +400,12 @@ export function Editorial() {
       setPreview(p);
       if (p.result.ok) {
         setTitle(p.result.title);
-        setBody(p.result.body + (p.result.questions ? '\n\n' + Object.entries(p.result.questions).map(([c, qs]) => `Para ${c}:\n${qs.map((q) => `• ${q}`).join('\n')}`).join('\n\n') : ''));
+        {
+          // perguntas que já estão no texto não são repetidas no fim
+          const txt = p.result.body;
+          const extra = Object.entries(p.result.questions ?? {}).map(([c, qs]) => [c, qs.filter((q) => !txt.includes(q))] as const).filter(([, qs]) => qs.length);
+          setBody(txt + (extra.length ? '\n\n' + extra.map(([c, qs]) => `Para ${c}:\n${qs.map((q) => `• ${q}`).join('\n')}`).join('\n\n') : ''));
+        }
         setTimeout(() => document.getElementById('ed-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
       }
     } catch (e) {

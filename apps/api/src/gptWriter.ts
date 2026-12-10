@@ -1,0 +1,156 @@
+import { findMatch, matchContext, type DuelMode, type DuelQuote, type GenResult, type LeagueView, type MatchContext, type SideContext } from '@sm/core';
+import type { AppContext } from './context.js';
+import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
+
+/*
+ * Entrevistas pré e pós-jogo escritas pelo GPT a partir de um pacote de fatos montado pelo app
+ * (tabela, forma, sequência, artilheiros, gols do jogo, reforço, fala real no grupo, notícia real
+ * de jogador do elenco). O texto só é usado se não trouxer número nem @menção fora do pacote.
+ */
+
+export interface RealNews {
+  title: string;
+  source: string;
+  matches: Array<{ player: string; smClubId: string; club: string }>;
+}
+
+const WEEKDAY = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const fmtDate = (d: string | null) => {
+  if (!d) return '';
+  const [y, m, dd] = d.split('-').map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, dd!));
+  return `${WEEKDAY[dt.getUTCDay()]}, ${String(dd).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+};
+
+/** Limpa títulos de feed: tira "3h ESPN.com.br", "há 2 horas" e afins do fim. */
+export function cleanHeadline(t: string): string {
+  return t
+    .replace(/\s+(há\s+)?\d+\s*(h|min|d|horas?|minutos?|dias?)\b.*$/i, '')
+    .replace(/\s+[-|·–]\s*(ESPN|TNT|OneFootball|365Scores|ge|UOL|Lance)[^]*$/i, '')
+    .replace(/\s+(ESPN\.com\.br|ESPN Brasil)$/i, '')
+    .trim();
+}
+
+const formStr = (r: { form: string[] } | null) => (r?.form?.length ? r.form.slice(-5).join('') : 'sem jogos');
+
+function sideFacts(label: string, s: SideContext, played: boolean): string[] {
+  const r = s.before ?? s.row;
+  const out = [
+    `${label}: ${s.name} · técnico ${s.tag.startsWith('@') ? s.tag : '(sem técnico marcado)'}`,
+    r ? `  posição ${r.position}º com ${r.points} pontos em ${r.played} jogos (${r.won}V ${r.drawn}E ${r.lost}D, gols ${r.gf} a ${r.ga})` : '',
+    `  últimos 5: ${formStr(r)} (V vitória, E empate, D derrota)`,
+    s.streak > 1 ? `  sequência de ${s.streak} vitórias seguidas` : s.streak < -1 ? `  sequência de ${-s.streak} derrotas seguidas` : '',
+    s.topScorer ? `  artilheiro do time na temporada: ${s.topScorer.name} com ${s.topScorer.goals} gols` : '',
+    s.signing ? `  reforço recente: ${s.signing.player}` : '',
+    s.quote ? `  fala real do técnico no grupo: "${s.quote.text.slice(0, 220)}"` : '',
+    played && s.scorers.length ? `  gols neste jogo: ${s.scorers.map((g) => `${g.name}${g.goals > 1 ? ` (${g.goals})` : ''}`).join(', ')}` : '',
+    played && s.after && s.before ? `  posição depois do jogo: ${s.after.position}º (antes ${s.before.position}º)` : '',
+  ];
+  return out.filter(Boolean);
+}
+
+export function duelFactPack(c: MatchContext, news: RealNews[]): string {
+  const m = c.match;
+  const played = m.played && m.homeGoals !== null;
+  const lines = [
+    `Competição: ${c.division}, rodada ${m.round}${m.date ? `, ${fmtDate(m.date)}` : ''} (liga virtual do Soccer Manager, ${c.size} clubes na divisão)`,
+    played ? `Resultado final: ${m.home} ${m.homeGoals} x ${m.awayGoals} ${m.away}` : `Jogo ainda não disputado: ${m.home} (mandante) x ${m.away}`,
+    ...sideFacts('Mandante', c.home, played),
+    ...sideFacts('Visitante', c.away, played),
+    c.h2h.length ? `Confrontos anteriores nesta temporada: ${c.h2h.map((x) => `${x.home} ${x.homeGoals}x${x.awayGoals} ${x.away}`).join('; ')}` : 'Primeiro confronto entre eles nesta temporada',
+    c.favorite ? `Favorito pela campanha: ${c.favorite === 'home' ? m.home : m.away}` : 'Sem favorito claro pela campanha',
+    played && c.upset ? 'O resultado foi zebra (o favorito não venceu)' : '',
+    c.leaderBefore ? `Líder da divisão antes da rodada: ${c.leaderBefore}` : '',
+    ...c.facts.map((f) => `Fato: ${f}`),
+  ];
+  const real = news
+    .flatMap((n) => n.matches.filter((x) => x.smClubId === m.homeId || x.smClubId === m.awayId).map((x) => `Notícia real (${n.source}): "${cleanHeadline(n.title)}" — ${x.player} está no elenco do ${x.club} na liga`))
+    .slice(0, 4);
+  if (real.length) lines.push('Futebol real (jogadores destes elencos no noticiário de verdade):', ...real);
+  return lines.filter(Boolean).join('\n');
+}
+
+const STYLE =
+  'Você é o repórter do SM Insider, página de resenha de uma liga virtual do Soccer Manager entre amigos, publicada num grupo de WhatsApp. ' +
+  'Escreva em português do Brasil, com o tom de páginas como Que Jogada e Tudo é Futebol: direto, provocativo, engraçado, sem ofender ninguém e sem palavrão. ' +
+  'Use SOMENTE os fatos do pacote. Não invente números, placares, jogadores, lesões, declarações ou notícias. Todo número que você escrever precisa estar no pacote. ' +
+  'Cada pergunta precisa citar um fato concreto do pacote (posição, sequência, artilheiro, gol do jogo, reforço, fala real, notícia real) e ser difícil de responder com "vamos ver". ' +
+  'Nunca repita a mesma ideia nas perguntas. Não use @ nem nomes de técnicos: o app coloca a marcação. Não use hashtags. Pode usar *negrito* do WhatsApp com moderação. ' +
+  'Responda só com JSON.';
+
+interface DuelOut {
+  headline: string;
+  intro: string;
+  home: string[];
+  away: string[];
+}
+
+export async function gptDuel(
+  ctx: AppContext,
+  leagueId: string,
+  view: LeagueView,
+  matchId: string,
+  mode: DuelMode,
+  quotes: DuelQuote[],
+  news: RealNews[],
+): Promise<{ result?: GenResult; note?: string }> {
+  const ready = gptTextReady();
+  if (!ready.ok) return { note: `GPT indisponível (${ready.reason}); usado o texto das regras.` };
+  const found = findMatch(view, matchId);
+  if (!found) return {};
+  const c = matchContext(view, found.div, found.m, quotes);
+  const m = c.match;
+  if (mode === 'pos' && !m.played) return {};
+  if (mode === 'pre' && m.played) return {};
+  const pack = duelFactPack(c, news);
+  const task =
+    mode === 'pos'
+      ? 'Entrevista PÓS-JOGO. headline: manchete curta (até 70 caracteres) com o fato mais forte do resultado. intro: 2 frases contando o que aconteceu e o que muda na tabela ou na sequência. ' +
+        'home: 2 perguntas para o técnico do mandante; away: 2 perguntas para o técnico do visitante. Quem venceu recebe pergunta de cobrança/ironia sobre o próximo passo; quem perdeu recebe pergunta de cobrança sobre o erro.'
+      : 'Entrevista PRÉ-JOGO. headline: manchete curta (até 70 caracteres) com o que está em jogo. intro: 2 frases sobre o momento dos dois times e o que vale o jogo. ' +
+        'home: 2 perguntas para o técnico do mandante; away: 2 perguntas para o técnico do visitante. Provoque com a campanha, a sequência, o artilheiro, o reforço ou a notícia real do elenco.';
+  let out: DuelOut;
+  try {
+    const r = await gptJson<DuelOut>(ctx, leagueId, {
+      instructions: `${STYLE}\nFormato: {"headline": string, "intro": string, "home": [string, string], "away": [string, string]}`,
+      input: `${task}\n\nPACOTE DE FATOS:\n${pack}`,
+      purpose: mode === 'pos' ? 'entrevista_pos' : 'entrevista_pre',
+    });
+    out = r.data;
+  } catch (e) {
+    return { note: `${(e as Error).message} Usado o texto das regras.` };
+  }
+  const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/^[\s❓•-]+/, '').trim() : '');
+  const hq = (Array.isArray(out.home) ? out.home : []).map(clean).filter(Boolean).slice(0, 2);
+  const aq = (Array.isArray(out.away) ? out.away : []).map(clean).filter(Boolean).slice(0, 2);
+  const headline = clean(out.headline).replace(/^\*|\*$/g, '');
+  const intro = clean(out.intro);
+  if (!headline || !intro || !hq.length || !aq.length) return { note: 'O GPT devolveu a entrevista incompleta; usado o texto das regras.' };
+  const all = [headline, intro, ...hq, ...aq].join('\n');
+  const nums = strayNumbers(pack, all);
+  if (nums.length) return { note: `O GPT citou números que não estão nos dados (${nums.join(', ')}); usado o texto das regras.` };
+  const tags = [c.home.tag, c.away.tag];
+  if (strayMentions(tags, all).length) return { note: 'O GPT marcou alguém fora do confronto; usado o texto das regras.' };
+
+  const q = (tag: string, s: string) => (tag.startsWith('@') ? `❓ ${tag}, ${s.charAt(0).toLowerCase()}${s.slice(1)}` : `❓ ${s}`);
+  const header =
+    mode === 'pos'
+      ? `*${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}* · rodada ${m.round} da ${c.division}`
+      : `*${m.home}* (${c.home.row?.position ?? '?'}º) × *${m.away}* (${c.away.row?.position ?? '?'}º) · rodada ${m.round} da ${c.division}${m.date ? ` · ${fmtDate(m.date)}` : ''}`;
+  const body =
+    `⚔️ *CARA A CARA · ${mode === 'pos' ? 'PÓS-JOGO' : 'PRÉ-JOGO'}*\n` +
+    `*${headline}*\n${header}\n\n${intro}\n\n` +
+    `🎙️ *${m.home}*\n${hq.map((s) => q(c.home.tag, s)).join('\n')}\n\n` +
+    `🎙️ *${m.away}*\n${aq.map((s) => q(c.away.tag, s)).join('\n')}\n\n` +
+    `Responde aqui no grupo 👇`;
+  return {
+    result: {
+      ok: true,
+      title: `${mode === 'pos' ? 'Pós-jogo' : 'Pré-jogo'}: ${headline}`,
+      body,
+      questions: { [c.home.tag]: hq.map((s) => q(c.home.tag, s).slice(2)), [c.away.tag]: aq.map((s) => q(c.away.tag, s).slice(2)) },
+      data: { match: m.smId, mode, facts: c.facts, gpt: true, headline, home: c.home.row, away: c.away.row, quotes: [c.home.quote?.id, c.away.quote?.id].filter(Boolean) },
+      missing: [],
+    },
+  };
+}
