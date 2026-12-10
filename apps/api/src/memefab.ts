@@ -10,6 +10,9 @@ import { activity, must, type AppContext } from './context.js';
 import { loadLeagueView } from './leagueView.js';
 import { coachQuotes } from './quotes.js';
 import { aiStatus, gptConfig, gptImage } from './aiImage.js';
+import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
+import { duelFactPack } from './gptWriter.js';
+import { findMatch, matchContext, who } from '@sm/core';
 import type { LeagueRow } from './sync.js';
 
 /*
@@ -230,6 +233,106 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const tags: Record<string, number> = {};
     for (const x of (lib.data ?? []) as Array<{ tag: string }>) tags[x.tag] = (tags[x.tag] ?? 0) + 1;
     return { ...r, level: q.level ?? l.meme_level, auto: l.auto_memes, bestTime: best, library: tags, ai: await aiStatus(ctx) };
+  });
+
+  /**
+   * Fábrica rápida: 1 toque → o GPT escreve 3 memes com os fatos da liga (de um jogo, de um clube
+   * ou "surpreenda-me"), desenha cada imagem e monta o card do Insider. Tudo vira rascunho.
+   */
+  app.post('/leagues/:id/memes/quick', async (req) => {
+    const { id } = req.params as { id: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ matchId: z.string().max(40).optional(), clubId: z.string().regex(/^\d+$/).optional(), ideia: z.string().trim().max(240).optional(), count: z.number().int().min(1).max(3).default(3) }).parse(req.body ?? {});
+    if (b.ideia && BLOCK.test(b.ideia)) throw new HttpError(400, 'Essa ideia não dá. A Central faz zoeira de futebol, nada de conteúdo adulto, violento ou ofensivo.');
+    const ready = gptTextReady();
+    if (!ready.ok) throw new HttpError(409, `GPT indisponível: ${ready.reason}.`);
+    if (!gptConfig().enabled) throw new HttpError(409, 'GPT não configurado.');
+    const l = await leagueRow(ctx, id);
+    const view = await loadLeagueView(ctx, l);
+    const quotes = await coachQuotes(ctx, id, view);
+    const rows = view.divisions.flatMap((d) => d.standings.map((r) => ({ r, d })));
+    const tagOf = (clubId: string) => who(view, clubId, rows.find((x) => x.r.smClubId === clubId)?.r.name ?? '');
+
+    // pacote de fatos
+    let pack = '';
+    let clubs: string[] = [];
+    const lastOf = (clubId: string) =>
+      view.divisions.flatMap((d) => d.matches.filter((m) => m.played && (m.homeId === clubId || m.awayId === clubId)).map((m) => ({ d, m }))).sort((a, c) => c.m.round - a.m.round)[0];
+    if (b.matchId) {
+      const f = findMatch(view, b.matchId);
+      if (!f) throw new HttpError(404, 'Jogo não encontrado.');
+      pack = duelFactPack(matchContext(view, f.div, f.m, quotes), []);
+      clubs = [f.m.homeId, f.m.awayId];
+    } else if (b.clubId) {
+      const x = rows.find((y) => y.r.smClubId === b.clubId);
+      if (!x) throw new HttpError(404, 'Clube não encontrado.');
+      const last = lastOf(b.clubId);
+      pack = last ? duelFactPack(matchContext(view, last.d, last.m, quotes), []) : `${x.r.name}: ${x.r.position}º da ${x.d.name} com ${x.r.points} pontos em ${x.r.played} jogos`;
+      pack = `Foco: ${x.r.name} (técnico ${tagOf(b.clubId)}).\n${pack}`;
+      clubs = last ? [last.m.homeId, last.m.awayId] : [b.clubId];
+    } else {
+      const r = await ideasFor(ctx, l, view, { max: 8 });
+      const ideas = r.ideas.filter((i) => !i.done).slice(0, 6);
+      if (!ideas.length) throw new HttpError(409, 'Ainda não há fatos suficientes na liga para memes.');
+      pack = ideas.map((i) => `- ${i.legenda.replace(/\n+/g, ' / ')}${i.clubId ? ` (clube: ${rows.find((y) => y.r.smClubId === i.clubId)?.r.name ?? ''}, técnico ${tagOf(i.clubId)})` : ''}`).join('\n');
+      pack = `Fatos e situações reais da rodada:\n${pack}`;
+      clubs = [...new Set(ideas.map((i) => i.clubId).filter((x): x is string => !!x))];
+    }
+    const tags = [...new Set(clubs.map(tagOf).filter((t) => t.startsWith('@')))];
+    const clubNames = clubs.map((c) => rows.find((y) => y.r.smClubId === c)?.r.name).filter(Boolean);
+
+    const level = { leve: 'leve, zoeira de amigos', provocativo: 'provocativo, cutuca sem humilhar', pesada: 'resenha pesada, zoeira forte mas sem ofensa pessoal' }[l.meme_level] ?? 'provocativo';
+    let memes: Array<{ legenda: string; caption: string; scene: string; club: string }> = [];
+    try {
+      const r = await gptJson<{ memes: typeof memes }>(ctx, id, {
+        instructions:
+          'Você cria memes de futebol para o SM Insider, página de resenha de uma liga virtual do Soccer Manager entre amigos (grupo de WhatsApp), no estilo das páginas Que Jogada e Tudo é Futebol. ' +
+          `Humor ${level}. Português do Brasil, linguagem de torcedor, curto e com punchline. ` +
+          'Use SOMENTE os fatos do pacote. Todo número que escrever precisa estar no pacote. Não invente jogadores, placares nem declarações. ' +
+          'legenda: o texto que vai no card do meme (1 a 3 linhas curtas; pode usar o formato fala + linha em branco + resposta). Sem @ e sem nome de técnico na legenda. ' +
+          'caption: mensagem curta para o grupo que acompanha o meme, marcando o técnico com a @marcação exata do pacote (só as que aparecem lá). ' +
+          'scene: descrição EM INGLÊS de uma imagem engraçada de futebol para ilustrar, com pessoas genéricas (nunca pessoas reais, nunca nomes), sem texto, sem escudos, sem logos. ' +
+          'club: nome do clube alvo (exatamente como no pacote). Os 3 memes precisam ter piadas e cenas diferentes. Responda só com JSON: {"memes":[{"legenda":"","caption":"","scene":"","club":""}]}',
+        input: `${b.ideia ? `Ideia do editor (use como direção): ${b.ideia}\n\n` : ''}Crie ${b.count} memes.\n\nPACOTE DE FATOS:\n${pack}\n\nMarcações permitidas: ${tags.join(', ') || 'nenhuma'}\nClubes: ${clubNames.join(', ')}`,
+        purpose: 'meme_texto',
+        maxTokens: 1500,
+      });
+      memes = Array.isArray(r.data.memes) ? r.data.memes : [];
+    } catch (e) {
+      throw e instanceof HttpError ? e : new HttpError(502, (e as Error).message);
+    }
+    const check = `${pack}\n${b.ideia ?? ''}`;
+    const notes: string[] = [];
+    const valid = memes
+      .slice(0, b.count)
+      .filter((m) => m && typeof m.legenda === 'string' && typeof m.scene === 'string' && m.legenda.trim() && m.scene.trim())
+      .filter((m) => {
+        const t = `${m.legenda}\n${m.caption ?? ''}`;
+        if (strayNumbers(check, t).length || strayMentions(tags, t).length || BLOCK.test(m.scene)) {
+          notes.push('Um meme saiu dos fatos da liga e foi descartado.');
+          return false;
+        }
+        return true;
+      });
+    if (!valid.length) throw new HttpError(502, 'O GPT não conseguiu montar memes fiéis aos fatos. Tente de novo.');
+    const names = await realNames(ctx, id);
+    const out = await Promise.allSettled(
+      valid.map(async (m) => {
+        const clubId = rows.find((y) => y.r.name.toLowerCase() === String(m.club ?? '').toLowerCase())?.r.smClubId ?? (clubs.length === 1 ? clubs[0]! : null);
+        const words = norm(m.scene).split(/[^a-z]+/);
+        const scene = names.some((n) => words.includes(n)) || words.some((w) => FAMOUS.has(w)) ? 'funny scene of a generic football coach reacting on the touchline' : m.scene;
+        const img = await gptImage(ctx, id, `${scene}, ${memeStyle('foto', await crestColors(clubId))}. Square social media meme image, no captions, no text, no watermark.`, 'meme');
+        const draft = await storeDraft(ctx, id, img, 'ia');
+        const caption = (m.caption ?? '').trim() || (clubId && tagOf(clubId).startsWith('@') ? `${tagOf(clubId)}, explica essa 👀` : 'Explica essa 👀');
+        const r = await composeMeme(ctx, l, view, { format: 'post', images: [draft.image], legenda: m.legenda.trim(), top: '', bottom: '', caption, clubId, idea: null, quadro: 'gpt' }, { actorId: u.id });
+        return { id: r.id, url: r.url, legenda: m.legenda.trim(), caption, clubId };
+      }),
+    );
+    const items = out.filter((x): x is PromiseFulfilledResult<{ id: string; url: string | null; legenda: string; caption: string; clubId: string | null }> => x.status === 'fulfilled').map((x) => x.value);
+    for (const x of out) if (x.status === 'rejected') notes.push(`Uma imagem falhou: ${(x.reason as Error).message}`);
+    if (!items.length) throw new HttpError(502, notes[0] ?? 'Não consegui gerar os memes agora.');
+    return { items, notes, ai: await aiStatus(ctx) };
   });
 
   /** Gera a imagem da cena com IA e guarda como rascunho. */
