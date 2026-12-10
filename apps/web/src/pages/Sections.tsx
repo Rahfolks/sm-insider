@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { api, useAsync } from '../lib';
+import { useToast } from '../ui';
 import { go, useHash } from '../lib';
 import { atLeast, useApp } from '../ui';
 import { Dashboard } from './Dashboard';
@@ -145,6 +147,51 @@ export function Grupo() {
 }
 
 /* ---------- Ajustes ---------- */
+const LEVELS: Array<[string, string]> = [['leve', 'Leve'], ['provocativo', 'Provocativo'], ['pesada', 'Resenha pesada']];
+
+/** Tudo o que o app prepara sozinho, num lugar só. Rascunhos vão para a Fila; nada sai sem aprovação. */
+function Automaticos() {
+  const { league } = useApp();
+  const toast = useToast();
+  const pos = useAsync(() => api<{ auto_pos_jogo: boolean }>(`/leagues/${league.id}/settings`), [league.id]);
+  const memes = useAsync(() => api<{ auto: boolean; level: string }>(`/leagues/${league.id}/memes/ideas?only=__none__`), [league.id]);
+  const save = async (fn: () => Promise<unknown>, ok: string, reload: () => void) => {
+    try {
+      await fn();
+      reload();
+      toast(ok);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  return (
+    <div className="wrap">
+      <section className="card">
+        <h2 className="h2">O que o app prepara sozinho</h2>
+        <p className="sm muted" style={{ marginTop: 0 }}>Tudo vira rascunho na Fila. Nada é enviado ao grupo sem a sua aprovação.</p>
+        <div className="stack">
+          <label className="check">
+            <input type="checkbox" checked={!!pos.data?.auto_pos_jogo} disabled={!pos.data} onChange={(e) => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_pos_jogo: e.target.checked } }), e.target.checked ? 'Pós-jogo automático ligado.' : 'Pós-jogo automático desligado.', pos.reload)} />
+            Pós-jogo de cada confronto quando a rodada termina (texto, arte e uma pergunta por técnico)
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={!!memes.data?.auto} disabled={!memes.data} onChange={(e) => save(() => api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { auto_memes: e.target.checked } }), e.target.checked ? 'Memes automáticos ligados.' : 'Memes automáticos desligados.', memes.reload)} />
+            Três memes quando a rodada termina
+          </label>
+          <div>
+            <div className="eyebrow">Humor dos memes</div>
+            <div className="chips">
+              {LEVELS.map(([k, l]) => (
+                <button key={k} className={memes.data?.level === k ? 'on' : ''} disabled={!memes.data} onClick={() => save(() => api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { meme_level: k } }), `Humor: ${l}.`, memes.reload)}>{l}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function Ajustes() {
   const { role } = useApp();
   const tabs: Tab[] = [
@@ -156,7 +203,12 @@ export function Ajustes() {
   ];
   const sub = useSub(tabs);
   const page: Record<string, ReactNode> = {
-    automatico: <Autopilot />,
+    automatico: (
+      <>
+        <Automaticos />
+        <Autopilot />
+      </>
+    ),
     whatsapp: <WhatsApp />,
     fontes: <Tendencias only="fontes" />,
     liga: <Config />,

@@ -81,14 +81,6 @@ export function Config() {
         )) : <Empty title="Nenhuma sincronização ainda" />}
       </section>
       <section className="card c12">
-        <h2 className="h2">Pós-jogo automático</h2>
-        <label className="check">
-          <input type="checkbox" checked={!!settings.data?.auto_pos_jogo} disabled={!settings.data} onChange={(e) => togglePos(e.target.checked)} />
-          Quando a rodada terminar, preparar um pós-jogo por confronto, com arte e uma pergunta para cada técnico
-        </label>
-        <p className="sm faint">Os rascunhos aparecem na Fila da Central Editorial. Nada é enviado sem a sua aprovação: lá você envia todos de uma vez, um a cada 3 minutos.</p>
-      </section>
-      <section className="card c12">
         <h2 className="h2">Atualizar a tabela pelo celular</h2>
         <ol className="stack sm" style={{ paddingLeft: 20, margin: '0 0 12px' }}>
           <li>Toque em <b>Gerar atalho</b> e depois em <b>Copiar</b>.</li>
