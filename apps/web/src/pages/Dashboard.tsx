@@ -76,6 +76,14 @@ export function Dashboard() {
       <section className="card c4">
         <h2 className="h2">Status</h2>
         <div className="item"><span className={`tag ${stale ? 'warn' : 'ok'}`}><span className="dot" /></span><div><b>Sincronização</b><div className="sm muted">Última: {ago(view.lastSync)}{stale ? ' · abra o jogo com a extensão' : ''}</div></div>{atLeast(role, 'league_admin') && <button className="mini" onClick={() => api(`/leagues/${league.id}/sync`, { method: 'POST' }).then(reloadView)}>Agora</button>}</div>
+        {view.divisions.map((d) => {
+          // a tabela já contou jogos que os resultados ainda não têm: falta abrir a página de Resultados dessa divisão
+          const tabela = Math.max(0, ...d.standings.map((r) => r.played));
+          const res = lastPlayedRound(d) ?? 0;
+          return tabela > res ? (
+            <div key={d.name} className="item"><span className="tag warn"><span className="dot" /></span><div><b>{d.name}: resultados atrasados</b><div className="sm muted">A tabela já tem {tabela} jogos, mas os placares só vão até a rodada {res}. No jogo, com a extensão, abra Resultados e Próximos jogos da {d.name}.</div></div></div>
+          ) : null;
+        })}
         <div className="item"><span className={`tag ${wa?.state === 'connected' ? 'ok' : wa?.driver === 'simulated' ? '' : 'err'}`}><span className="dot" /></span><div><b>WhatsApp</b><div className="sm muted">{health.loading ? 'verificando…' : !wa ? 'API fora do ar' : wa.driver === 'simulated' ? 'Modo simulação (nada é enviado)' : wa.state === 'connected' ? 'Conectado' : `Desconectado (${wa.state})`}</div></div></div>
         {auto.data?.state && <div className="item"><span className={`tag ${auto.data.state.mode === 'off' ? '' : 'warn'}`}><span className="dot" /></span><div><b>Autopilot</b><div className="sm muted">{AUTOPILOT_LABEL[auto.data.state.mode]}</div></div></div>}
         <div className="item"><span className="tag ok"><span className="dot" /></span><div><b>Grupos oficiais</b><div className="sm muted">{health.data?.officialSend ? 'Envio real liberado' : 'Bloqueados (homologação)'}</div></div></div>
