@@ -14,8 +14,175 @@ type Hist = { id: string; title: string; body: string; status: string; created_a
 const STATUS: Record<string, string> = { draft: 'Rascunho', approved: 'Aprovado', published: 'Publicado', rejected: 'Descartado', scheduled: 'Agendado' };
 const quadroLabel = (q: string | null | undefined) => (q && q in QUADROS ? `${QUADROS[q as keyof typeof QUADROS].emoji} ${QUADROS[q as keyof typeof QUADROS].label}` : null);
 
-/** Central de Memes: quadros com os dados da liga, nível do humor, biblioteca de reações, automático e histórico. */
+type Quick = { id: string; url: string | null; legenda: string; caption: string; clubId: string | null; state?: 'aprovado' | 'descartado' };
+
+/** Fábrica de Memes: 1 tela. Escolhe o alvo, um toque, o GPT entrega 3 memes prontos para aprovar. */
 export function Memes() {
+  const { league, view } = useApp();
+  const toast = useToast();
+  const [adv, setAdv] = useState(false);
+  const [alvo, setAlvo] = useState<'surpresa' | 'jogo' | 'tecnico'>('surpresa');
+  const [matchId, setMatchId] = useState('');
+  const [clubId, setClubId] = useState('');
+  const [ideia, setIdeia] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<Quick[]>([]);
+  const [ai, setAi] = useState<AiInfo | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const hist = useAsync(() => api<{ items: Hist[] }>(`/leagues/${league.id}/memes/history`), [league.id]);
+  const status = useAsync(() => api<IdeasRes>(`/leagues/${league.id}/memes/ideas?only=__none__`), [league.id]);
+  const aiInfo = ai ?? status.data?.ai ?? null;
+
+  const divs = view?.divisions ?? [];
+  const recentes = divs.flatMap((d) => {
+    const lr = lastPlayedRound(d);
+    const nr = d.matches.filter((m) => !m.played).map((m) => m.round).sort((a, b) => a - b)[0];
+    return d.matches.filter((m) => (m.played && m.round === lr) || (!m.played && m.round === nr)).map((m) => ({ ...m, div: d.name }));
+  });
+  const clubes = divs.flatMap((d) => d.standings.map((r) => ({ ...r, coach: view?.coaches.find((c) => c.smClubId === r.smClubId)?.name ?? null }))).sort((a, b) => a.name.localeCompare(b.name));
+  const pronto = alvo === 'surpresa' || (alvo === 'jogo' && matchId) || (alvo === 'tecnico' && clubId);
+
+  const criar = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ items: Quick[]; notes: string[]; ai: AiInfo }>(`/leagues/${league.id}/memes/quick`, {
+        method: 'POST',
+        body: { ...(alvo === 'jogo' ? { matchId } : alvo === 'tecnico' ? { clubId } : {}), ...(ideia.trim() ? { ideia: ideia.trim() } : {}), count: 3 },
+      });
+      setItems(r.items);
+      setAi(r.ai);
+      if (r.notes.length) toast(r.notes[0]!, true);
+      hist.reload();
+      setTimeout(() => document.getElementById('mq-res')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const aprovar = async (q: Quick) => {
+    try {
+      await api(`/content/${q.id}/approve`, { method: 'POST' });
+      setItems((xs) => xs.map((x) => (x.id === q.id ? { ...x, state: 'aprovado' } : x)));
+      setPublishing({ id: q.id, status: 'approved', title: q.legenda.split('\n')[0]!.slice(0, 180), body: q.caption, tone: 'humoristico', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'fabrica_memes', name: 'Central de Memes' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const descartar = async (q: Quick) => {
+    try {
+      await api(`/content/${q.id}/reject`, { method: 'POST', body: { reason: 'Descartado na Fábrica de Memes' } });
+      setItems((xs) => xs.map((x) => (x.id === q.id ? { ...x, state: 'descartado' } : x)));
+      hist.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+
+  if (adv) return (
+    <div className="stack">
+      <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdv(false)}>← Voltar para a Fábrica simples</button>
+      <MemesAvancado />
+    </div>
+  );
+
+  return (
+    <div className="stack">
+      <section className="card mq-hero">
+        <h1 className="h1" style={{ margin: 0 }}>Fábrica de Memes</h1>
+        <p className="muted" style={{ margin: '4px 0 14px' }}>Escolha o alvo e toque em criar. O GPT escreve e desenha 3 memes com o que aconteceu na liga. Você aprova o que gostar; nada vai para o grupo sem você.</p>
+
+        <div className="eyebrow">Sobre o quê?</div>
+        <div className="chips" style={{ marginBottom: 10 }}>
+          {([['surpresa', '🎲 Surpreenda-me'], ['jogo', '⚽ Um jogo'], ['tecnico', '🎯 Um técnico']] as const).map(([k, l]) => (
+            <button key={k} className={alvo === k ? 'on' : ''} onClick={() => setAlvo(k)}>{l}</button>
+          ))}
+        </div>
+        {alvo === 'jogo' && (
+          <select className="in" value={matchId} onChange={(e) => setMatchId(e.target.value)} style={{ marginBottom: 10 }}>
+            <option value="">Escolha o jogo…</option>
+            {recentes.map((m) => (
+              <option key={m.smId} value={m.smId}>{m.played ? `R${m.round} · ${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}` : `R${m.round} · ${m.home} × ${m.away} (próximo)`}</option>
+            ))}
+          </select>
+        )}
+        {alvo === 'tecnico' && (
+          <select className="in" value={clubId} onChange={(e) => setClubId(e.target.value)} style={{ marginBottom: 10 }}>
+            <option value="">Escolha o técnico…</option>
+            {clubes.map((c) => (
+              <option key={c.smClubId} value={c.smClubId}>{c.coach ? `${c.coach} · ${c.name}` : c.name}</option>
+            ))}
+          </select>
+        )}
+        <input className="in" value={ideia} onChange={(e) => setIdeia(e.target.value)} maxLength={240} placeholder="Tem uma ideia? (opcional) ex.: zoar a defesa que levou 4" style={{ marginBottom: 12 }} />
+        <button className="btn pri big" disabled={busy || !pronto || aiInfo?.gpt === false} onClick={criar} style={{ width: '100%' }}>
+          {busy ? <><span className="spin" /> Criando 3 memes… (até 1 min)</> : '✨ Criar 3 memes'}
+        </button>
+        <p className="sm faint" style={{ margin: '8px 0 0' }}>
+          {aiInfo?.gpt === false
+            ? `GPT indisponível${aiInfo.problem ? `: ${aiInfo.problem}` : ''}.`
+            : aiInfo
+              ? `Custa por volta de US$ 0,15 por toque · gasto no mês: US$ ${aiInfo.spent.toFixed(2)} de US$ ${aiInfo.cap.toFixed(2)}`
+              : ' '}
+        </p>
+      </section>
+
+      {items.length > 0 && (
+        <section className="card" id="mq-res">
+          <h2 className="h2" style={{ marginTop: 0 }}>Escolha o seu</h2>
+          <div className="mq-grid">
+            {items.map((q) => (
+              <div key={q.id} className={`mq-item${q.state ? ` ${q.state}` : ''}`}>
+                {q.url ? <img src={q.url} alt={q.legenda} /> : <div className="meme-ph">Sem prévia</div>}
+                <p className="sm" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>💬 {q.caption}</p>
+                {q.state === 'descartado' ? (
+                  <span className="sm faint">Descartado</span>
+                ) : q.state === 'aprovado' ? (
+                  <button className="btn sm" onClick={() => aprovar(q)}>Publicar…</button>
+                ) : (
+                  <div className="row" style={{ gap: 6 }}>
+                    <button className="btn pri sm" onClick={() => aprovar(q)}>Aprovar</button>
+                    <button className="btn sm" onClick={() => descartar(q)}>Descartar</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <button className="btn" disabled={busy} onClick={criar} style={{ marginTop: 12 }}>{busy ? 'Criando…' : '🔄 Criar outros 3'}</button>
+        </section>
+      )}
+
+      <section className="card">
+        <h2 className="h2" style={{ marginTop: 0 }}>Últimos memes</h2>
+        {hist.data?.items.length ? (
+          <div className="cm-grid">
+            {hist.data.items.slice(0, 12).map((h) => (
+              <div key={h.id} className="cm-item">
+                {h.url ? <img src={h.url} alt="" /> : <div className="meme-ph">Sem prévia</div>}
+                <span className="sm faint">{STATUS[h.status] ?? h.status} · {new Date(h.created_at).toLocaleDateString('pt-BR')}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          !hist.loading && <Empty title="Nenhum meme ainda">Os memes criados aparecem aqui.</Empty>
+        )}
+        <button className="btn sm" onClick={() => setAdv(true)} style={{ marginTop: 8 }}>Ferramentas avançadas (formatos, biblioteca, automático)</button>
+      </section>
+
+      <Sheet open={!!publishing} onClose={() => setPublishing(null)}>
+        {publishing && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Publicar meme</h2>
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); hist.reload(); }} />
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}
+
+/** Ferramentas avançadas: quadros com os dados da liga, nível do humor, biblioteca de reações, automático e histórico. */
+function MemesAvancado() {
   const { league, view, role } = useApp();
   const toast = useToast();
   const admin = atLeast(role, 'league_admin');
