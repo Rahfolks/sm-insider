@@ -6,7 +6,7 @@ import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type Img = { image: string; url: string | null; source: 'ia' | 'upload' | 'dados' | 'biblioteca'; engine?: 'gpt' | 'gratuito'; note?: string | null };
-type AiInfo = { gpt: boolean; model: string; quality: string; cap: number; spent: number; price: number };
+type AiInfo = { gpt: boolean; model: string | null; available?: string[]; problem?: string | null; quality: string; cap: number; spent: number; price: number };
 type IdeasRes = { ideas: MemeIdea[]; phrases: string[]; level: MemeLevel; auto: boolean; bestTime: { hour: number | null; sample: number }; library: Record<string, number>; ai?: AiInfo };
 type LibItem = { id: string; tag: string; label: string | null; image: string; url: string | null };
 type Hist = { id: string; title: string; body: string; status: string; created_at: string; quadro: string | null; url: string | null; sent: Array<{ at: string | null; group: string | null }> };
@@ -381,9 +381,11 @@ export function Memes() {
                   <button className={engine === 'gratuito' ? 'on' : ''} onClick={() => setEngine('gratuito')}>Gratuito</button>
                 </div>
                 <span className="sm faint">
-                  {engine === 'auto' ? `≈ ${usd(ai.price)} por imagem · ` : ''}gasto estimado no mês: {usd(ai.spent)} de {usd(ai.cap)}
+                  {engine === 'auto' ? `${ai.model ?? ''} · ≈ ${usd(ai.price)} por imagem · ` : ''}gasto no mês: {usd(ai.spent)} de {usd(ai.cap)}
                 </span>
               </div>
+            ) : ai?.problem ? (
+              <span className="sm" style={{ color: 'var(--warn, #b45309)' }}>GPT indisponível: {ai.problem} Usando o gerador gratuito.</span>
             ) : (
               <span className="sm faint">Usando o gerador gratuito. Com a chave da OpenAI no servidor, aparece a opção GPT, com imagens melhores e sem espera.</span>
             )}
