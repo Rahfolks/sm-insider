@@ -1,4 +1,5 @@
 import { registerArteJogo } from './arteJogo.js';
+import { registerPosJogo } from './posJogo.js';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import cors from '@fastify/cors';
 import pino from 'pino';
@@ -42,6 +43,7 @@ export async function buildApp(ctx: AppContext) {
   registerRadar(app, ctx);
   registerTrends(app, ctx);
   registerArteJogo(app, ctx);
+  registerPosJogo(app, ctx);
   return app;
 }
 

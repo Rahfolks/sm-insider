@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { RadarItem } from '@sm/core';
 import { api, useAsync } from '../lib';
-import { Crest, Empty, ErrorBox, Loading, UTabs, useApp } from '../ui';
+import { Crest, Empty, ErrorBox, Loading, UTabs, useApp, useToast } from '../ui';
 
 type Tag = { coach: string | null; status: 'ok' | 'sem_numero' | 'opt_out' | 'sem_tecnico' | 'anterior' };
 type Made = { id: string; program: string; name: string; mode: string | null; status: string; sent: boolean; scheduled: boolean };
@@ -23,6 +23,30 @@ export function Radar({ onCreate }: { onCreate: (program: string, opts: { matchI
   const [which, setWhich] = useState<'last' | 'next'>('last');
   const data = useAsync(() => api<Res>(`/leagues/${league.id}/radar?which=${which}`), [league.id, which]);
   const [open, setOpen] = useState<string | null>(null);
+  const [div, setDiv] = useState<string>('todas');
+  const [busy, setBusy] = useState<string | null>(null);
+  const toast = useToast();
+  const divs = data.data?.divisions ?? [];
+  const shown = div === 'todas' ? divs : divs.filter((d) => d.name === div);
+  const hasPos = (it: Item) => it.content.some((c) => c.program === 'pos_jogo' || (c.program === 'cara_a_cara' && c.mode === 'pos'));
+
+  /** Gera o pós-jogo (texto + arte) dos confrontos escolhidos e deixa na Fila. */
+  const posJogo = async (ids: string[], key: string) => {
+    if (!ids.length) return;
+    setBusy(key);
+    try {
+      const r = await api<{ items: Array<{ ok: boolean; existed?: boolean; reason?: string }> }>(`/leagues/${league.id}/pos-jogo`, { method: 'POST', body: { matchIds: ids } });
+      const novos = r.items.filter((x) => x.ok && !x.existed).length;
+      const ja = r.items.filter((x) => x.existed).length;
+      const erro = r.items.find((x) => !x.ok);
+      toast(`${novos ? `${novos} pós-jogo pronto${novos > 1 ? 's' : ''} na Fila.` : ''}${ja ? ` ${ja} já existia${ja > 1 ? 'm' : ''}.` : ''}${erro ? ` Falhou: ${erro.reason}` : ''}`.trim() || 'Nada para gerar.', !!erro && !novos);
+      data.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const go = (it: Item, r: Item['recommended'][number]) => {
     if (r.program === 'memes') {
@@ -42,17 +66,34 @@ export function Radar({ onCreate }: { onCreate: (program: string, opts: { matchI
           </p>
         </div>
         <UTabs value={which} onChange={setWhich} items={[['last', 'Última rodada'], ['next', 'Próxima rodada']]} />
+        {divs.length > 1 && (
+          <div className="chips" style={{ marginTop: 10 }}>
+            <button className={div === 'todas' ? 'on' : ''} onClick={() => setDiv('todas')}>Todas as divisões</button>
+            {divs.map((d) => (
+              <button key={d.name} className={div === d.name ? 'on' : ''} onClick={() => setDiv(d.name)}>{d.name}</button>
+            ))}
+          </div>
+        )}
       </section>
       {data.error && <ErrorBox error={data.error} retry={data.reload} />}
       {data.loading && !data.data ? (
         <Loading lines={6} />
       ) : (
-        (data.data?.divisions ?? []).map((d) => (
+        shown.map((d) => {
+          const pend = d.items.filter((it) => it.score && !hasPos(it)).map((it) => it.matchId);
+          return (
           <section key={d.name} className="stack">
-            <h2 className="eyebrow">
-              {d.name}
-              {d.round ? ` · rodada ${d.round}` : ''}
-            </h2>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h2 className="eyebrow" style={{ margin: 0 }}>
+                {d.name}
+                {d.round ? ` · rodada ${d.round}` : ''}
+              </h2>
+              {which === 'last' && pend.length > 0 && (
+                <button className="btn pri sm" disabled={!!busy} onClick={() => posJogo(pend, `div:${d.name}`)}>
+                  {busy === `div:${d.name}` ? <><span className="spin" /> Gerando {pend.length}…</> : `Fazer pós-jogo de ${pend.length === d.items.length ? 'todos' : 'os que faltam'} (${pend.length})`}
+                </button>
+              )}
+            </div>
             {d.items.length ? (
               <div className="radar-grid">
                 {d.items.map((it) => {
@@ -109,7 +150,16 @@ export function Radar({ onCreate }: { onCreate: (program: string, opts: { matchI
                         </div>
                       )}
                       <div className="radar-recs">
-                        {it.recommended.map((r) => (
+                        {it.score && (
+                          hasPos(it) ? (
+                            <a className="btn sm" href="#fila">Pós-jogo na Fila</a>
+                          ) : (
+                            <button className="btn pri sm" disabled={!!busy} onClick={() => posJogo([it.matchId], it.matchId)}>
+                              {busy === it.matchId ? <><span className="spin" /> Gerando…</> : 'Fazer pós-jogo'}
+                            </button>
+                          )
+                        )}
+                        {it.recommended.filter((r) => !(it.score && (r.program === 'pos_jogo' || (r.program === 'cara_a_cara' && r.mode === 'pos')))).map((r) => (
                           <button key={r.program + (r.mode ?? '')} className="btn sm" title={r.why} onClick={() => go(it, r)}>
                             {r.label}
                           </button>
@@ -123,7 +173,8 @@ export function Radar({ onCreate }: { onCreate: (program: string, opts: { matchI
               <Empty title={which === 'last' ? 'Nenhum jogo disputado capturado' : 'Nenhum jogo futuro capturado'}>Atualize a tabela para o Radar ler a rodada.</Empty>
             )}
           </section>
-        ))
+          );
+        })
       )}
     </div>
   );
