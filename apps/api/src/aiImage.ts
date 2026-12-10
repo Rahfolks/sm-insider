@@ -13,7 +13,13 @@ const PRICES: Record<string, Record<Quality, number>> = {
   'gpt-image-1-mini': { low: 0.005, medium: 0.011, high: 0.036 },
   'gpt-image-1.5': { low: 0.009, medium: 0.034, high: 0.133 },
   'gpt-image-1': { low: 0.011, medium: 0.042, high: 0.167 },
+  'dall-e-3': { low: 0.04, medium: 0.04, high: 0.08 },
+  'dall-e-2': { low: 0.02, medium: 0.02, high: 0.02 },
 };
+/** Ordem de tentativa: o configurado e, se a conta não tiver acesso, os seguintes (DALL·E não exige verificação). */
+const CHAIN = ['gpt-image-1-mini', 'gpt-image-1.5', 'gpt-image-1', 'dall-e-3'];
+let workingModel: string | null = null;
+const unavailable = new Set<string>();
 export type Quality = 'low' | 'medium' | 'high';
 
 export function gptConfig() {
@@ -40,7 +46,8 @@ export async function monthSpend(ctx: AppContext): Promise<number> {
 
 export async function aiStatus(ctx: AppContext) {
   const c = gptConfig();
-  return { gpt: c.enabled, model: c.model, quality: c.quality, cap: c.cap, spent: c.enabled ? await monthSpend(ctx) : 0, price: priceOf(c.model, c.quality) };
+  const model = workingModel ?? c.model;
+  return { gpt: c.enabled, model, quality: c.quality, cap: c.cap, spent: c.enabled ? await monthSpend(ctx) : 0, price: priceOf(model, c.quality) };
 }
 
 /** Gera uma imagem quadrada com a OpenAI. Lança HttpError com motivo claro (chave, limite, recusa). */
@@ -48,32 +55,49 @@ export async function gptImage(ctx: AppContext, leagueId: string, prompt: string
   const c = gptConfig();
   if (!c.key) throw new HttpError(409, 'Geração com GPT não configurada (falta a chave da OpenAI no servidor).');
   const q = quality ?? c.quality;
-  const cost = priceOf(c.model, q);
   const spent = await monthSpend(ctx);
-  if (spent + cost > c.cap) throw new HttpError(429, `Teto mensal de IA atingido (US$ ${spent.toFixed(2)} de US$ ${c.cap.toFixed(2)}). Use o gerador gratuito ou aumente OPENAI_MONTHLY_CAP_USD.`);
-  let r: Response;
-  try {
-    r = await fetch('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: c.model, prompt, size: '1024x1024', quality: q, n: 1 }),
-      signal: AbortSignal.timeout(120_000),
-    });
-  } catch (e) {
-    throw new HttpError(502, `A OpenAI não respondeu (${(e as Error).message}).`);
-  }
-  const j = (await r.json().catch(() => ({}))) as { data?: Array<{ b64_json?: string }>; error?: { message?: string; code?: string; type?: string } };
-  if (!r.ok) {
+  const chain = [...new Set([workingModel ?? c.model, c.model, ...CHAIN])].filter((m) => !unavailable.has(m));
+  let lastErr: HttpError | null = null;
+  for (const model of chain) {
+    const cost = priceOf(model, q);
+    if (spent + cost > c.cap) throw new HttpError(429, `Teto mensal de IA atingido (US$ ${spent.toFixed(2)} de US$ ${c.cap.toFixed(2)}). Use o gerador gratuito ou aumente OPENAI_MONTHLY_CAP_USD.`);
+    const dalle = model.startsWith('dall-e');
+    const body = dalle
+      ? { model, prompt: prompt.slice(0, 3900), size: '1024x1024', n: 1, response_format: 'b64_json', ...(model === 'dall-e-3' ? { quality: q === 'high' ? 'hd' : 'standard' } : {}) }
+      : { model, prompt, size: '1024x1024', quality: q, n: 1 };
+    let r: Response;
+    try {
+      r = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(120_000),
+      });
+    } catch (e) {
+      throw new HttpError(502, `A OpenAI não respondeu (${(e as Error).message}).`);
+    }
+    const j = (await r.json().catch(() => ({}))) as { data?: Array<{ b64_json?: string }>; error?: { message?: string; code?: string; type?: string } };
+    if (r.ok) {
+      const b64 = j.data?.[0]?.b64_json;
+      if (!b64) throw new HttpError(502, 'A OpenAI não devolveu a imagem.');
+      workingModel = model;
+      must(await ctx.db.from('ai_image_usage').insert({ league_id: leagueId, engine: 'openai', model, quality: q, cost_usd: cost, purpose }), 'registro de gasto');
+      return Buffer.from(b64, 'base64');
+    }
     const code = `${j.error?.code ?? ''} ${j.error?.type ?? ''}`;
-    ctx.log.warn({ status: r.status, code, msg: j.error?.message }, 'OpenAI recusou a imagem');
+    const msg = j.error?.message ?? '';
+    ctx.log.warn({ status: r.status, code, msg, model }, 'OpenAI recusou a imagem');
+    // modelo sem acesso nesta conta (não existe ou exige verificação): tenta o próximo
+    if ((r.status === 400 || r.status === 403 || r.status === 404) && /does not exist|not have access|must be verified|verify|model_not_found/i.test(msg + code)) {
+      unavailable.add(model);
+      lastErr = new HttpError(502, `Nenhum modelo de imagem liberado nesta conta da OpenAI (${msg.slice(0, 120)}).`);
+      continue;
+    }
     if (r.status === 401) throw new HttpError(502, 'A chave da OpenAI foi recusada. Confira OPENAI_API_KEY no Render.');
-    if (/insufficient_quota|billing/i.test(code) || /quota|billing|limit/i.test(j.error?.message ?? '')) throw new HttpError(429, 'A conta da OpenAI está sem saldo ou chegou ao limite de gasto.');
+    if (/insufficient_quota|billing/i.test(code) || /quota|billing|limit/i.test(msg)) throw new HttpError(429, 'A conta da OpenAI está sem saldo ou chegou ao limite de gasto.');
     if (r.status === 429) throw new HttpError(429, 'A OpenAI está limitando pedidos agora. Tente em instantes.');
-    if (/safety|moderation|content_policy/i.test(code + (j.error?.message ?? ''))) throw new HttpError(400, 'A OpenAI recusou essa cena pelas regras de conteúdo. Descreva de outro jeito.');
-    throw new HttpError(502, `A OpenAI respondeu ${r.status}: ${(j.error?.message ?? 'erro').slice(0, 160)}`);
+    if (/safety|moderation|content_policy/i.test(code + msg)) throw new HttpError(400, 'A OpenAI recusou essa cena pelas regras de conteúdo. Descreva de outro jeito.');
+    throw new HttpError(502, `A OpenAI respondeu ${r.status}: ${msg.slice(0, 160) || 'erro'}`);
   }
-  const b64 = j.data?.[0]?.b64_json;
-  if (!b64) throw new HttpError(502, 'A OpenAI não devolveu a imagem.');
-  must(await ctx.db.from('ai_image_usage').insert({ league_id: leagueId, engine: 'openai', model: c.model, quality: q, cost_usd: cost, purpose }), 'registro de gasto');
-  return Buffer.from(b64, 'base64');
+  throw lastErr ?? new HttpError(502, 'Nenhum modelo de imagem disponível na conta da OpenAI.');
 }
