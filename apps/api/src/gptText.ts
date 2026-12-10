@@ -67,7 +67,7 @@ export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instruc
   const chain = [...new Set([working, pref, ...TEXT_MODELS].filter((m): m is string => !!m && !missing.has(m)))];
   const body: Record<string, unknown> = {
     instructions: p.instructions,
-    input: p.input,
+    input: `${p.input}\n\nResponda somente com o objeto JSON pedido.`,
     max_output_tokens: p.maxTokens ?? 1400,
     text: { format: { type: 'json_object' } },
   };
