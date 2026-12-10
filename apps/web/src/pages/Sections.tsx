@@ -156,7 +156,7 @@ const LEVELS: Array<[string, string]> = [['leve', 'Leve'], ['provocativo', 'Prov
 function Automaticos() {
   const { league } = useApp();
   const toast = useToast();
-  const pos = useAsync(() => api<{ auto_pos_jogo: boolean }>(`/leagues/${league.id}/settings`), [league.id]);
+  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number }>(`/leagues/${league.id}/settings`), [league.id]);
   const memes = useAsync(() => api<{ auto: boolean; level: string }>(`/leagues/${league.id}/memes/ideas?only=__none__`), [league.id]);
   const save = async (fn: () => Promise<unknown>, ok: string, reload: () => void) => {
     try {
@@ -181,6 +181,15 @@ function Automaticos() {
             <input type="checkbox" checked={!!memes.data?.auto} disabled={!memes.data} onChange={(e) => save(() => api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { auto_memes: e.target.checked } }), e.target.checked ? 'Memes automáticos ligados.' : 'Memes automáticos desligados.', memes.reload)} />
             Três memes quando a rodada termina
           </label>
+          <div>
+            <div className="eyebrow">Limite de envios reais por dia, por grupo</div>
+            <div className="chips">
+              {[16, 30, 40, 60, 100].map((n) => (
+                <button key={n} className={(pos.data?.max_sends_per_day ?? 40) === n ? 'on' : ''} disabled={!pos.data} onClick={() => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { max_sends_per_day: n } }), `Limite: ${n} envios por dia.`, pos.reload)}>{n}</button>
+              ))}
+            </div>
+            <p className="sm faint" style={{ margin: '6px 0 0' }}>Protege o número de bloqueio por excesso de mensagens. Conta só envios reais, por grupo, do dia (horário da liga).</p>
+          </div>
           <div>
             <div className="eyebrow">Humor dos memes</div>
             <div className="chips">

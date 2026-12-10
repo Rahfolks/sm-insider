@@ -298,7 +298,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await user(req);
     requireRole(u, id, 'league_admin');
-    const b = parse(z.object({ auto_pos_jogo: z.boolean().optional() }), req.body);
+    const b = parse(z.object({ auto_pos_jogo: z.boolean().optional(), max_sends_per_day: z.number().int().min(1).max(200).optional() }), req.body);
     must(await ctx.db.from('leagues').update(b).eq('id', id), 'configuração');
     await activity(ctx, { leagueId: id, actorId: u.id, action: 'league.settings', entity: 'leagues', entityId: id, metadata: b });
     return { ok: true };
@@ -307,7 +307,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/leagues/:id/settings', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await user(req), id, 'editor');
-    return must(await ctx.db.from('leagues').select('auto_pos_jogo,allow_official_send').eq('id', id).single(), 'configuração');
+    return must(await ctx.db.from('leagues').select('auto_pos_jogo,allow_official_send,max_sends_per_day').eq('id', id).single(), 'configuração');
   });
 
   app.get('/leagues/:id/publications', async (req) => {

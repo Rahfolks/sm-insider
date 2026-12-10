@@ -3,7 +3,7 @@ import { canPublish, zonedParts } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
 
 /** Limite de envios reais por grupo por dia (comporta o pós-jogo de uma rodada inteira + extras). */
-const DEFAULT_MAX_PER_DAY = 16;
+const DEFAULT_MAX_PER_DAY = 40;
 
 type PubRow = {
   id: string;
@@ -16,7 +16,7 @@ type PubRow = {
   created_by: string | null;
   content_items: { id: string; title: string; body: string; status: 'draft' | 'approved' | 'scheduled' | 'published' | 'in_review' | 'rejected'; data_snapshot: Record<string, unknown> };
   wa_groups: { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; jid: string | null; league_id: string };
-  leagues: { timezone: string };
+  leagues: { timezone: string; max_sends_per_day?: number | null };
 };
 
 async function sentTodayCount(ctx: AppContext, groupId: string, tz: string): Promise<number> {
@@ -46,7 +46,7 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
   if (!claim.data?.length) return { ok: false, status: 'skipped', reason: 'Já processada por outro ciclo.' };
 
   const pub = must(
-    await ctx.db.from('publications').select('*, content_items(id,title,body,status,data_snapshot), wa_groups(id,name,kind,allowed,jid,league_id), leagues(timezone)').eq('id', pubId).single(),
+    await ctx.db.from('publications').select('*, content_items(id,title,body,status,data_snapshot), wa_groups(id,name,kind,allowed,jid,league_id), leagues(timezone,max_sends_per_day)').eq('id', pubId).single(),
     'publicação',
   ) as unknown as PubRow;
 
@@ -62,7 +62,7 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
     mode: pub.mode,
     allowOfficialSend: ctx.env.ALLOW_OFFICIAL_SEND,
     sentToday: pub.mode === 'live' ? await sentTodayCount(ctx, pub.group_id, pub.leagues.timezone) : 0,
-    maxPerDay: DEFAULT_MAX_PER_DAY,
+    maxPerDay: pub.leagues.max_sends_per_day ?? DEFAULT_MAX_PER_DAY,
     killSwitch: await killSwitch(ctx, pub.league_id),
   });
   if (!guard.ok) return fail('blocked', guard.reason);
