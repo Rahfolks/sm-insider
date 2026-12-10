@@ -409,9 +409,9 @@ function MemesAvancado() {
     <div className="wrap">
       <section className="card papo-head">
         <div>
-          <h2 className="h2" style={{ margin: 0 }}>Central de Memes</h2>
+          <h2 className="h2" style={{ margin: 0 }}>Memes: ferramentas avançadas</h2>
           <p className="sm muted" style={{ margin: '6px 0 0' }}>
-            Memes no padrão das páginas de resenha, feitos com o que aconteceu na liga: placares, tabela, mercado e o que cada técnico falou no grupo. Tudo passa pela sua aprovação antes de ir para o grupo.
+            Monte o meme peça por peça: formato, imagem (placar, tabela, print, Biblioteca ou IA) e texto.
           </p>
         </div>
         <div className="cm-ctrl">
@@ -428,12 +428,7 @@ function MemesAvancado() {
         <div className="stack" style={{ gap: 6 }}>
           <b>Memes prontos em um toque</b>
           <span className="sm muted">A Central escolhe as 3 melhores ideias, monta com placar, tabela, print da fala ou a Biblioteca de reações, e deixa como rascunho para você revisar.</span>
-          {admin && (
-            <label className="check sm">
-              <input type="checkbox" checked={!!ideas.data?.auto} disabled={!ideas.data} onChange={(e) => toggleAuto(e.target.checked)} />
-              Fazer isso sozinho quando a rodada terminar (vai para a Fila, nunca direto para o grupo)
-            </label>
-          )}
+          {admin && <span className="sm faint">Para fazer isso sozinho a cada rodada, use Ajustes › Automático.</span>}
           <span className="sm faint">
             {bt?.hour !== null && bt?.hour !== undefined
               ? `Melhor horário: o grupo mais responde ao Insider por volta das ${bt.hour}h (${bt.sample} respostas analisadas).`
