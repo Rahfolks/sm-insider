@@ -155,7 +155,7 @@ export function Memes() {
       <section className="card">
         <h2 className="h2" style={{ marginTop: 0 }}>Últimos memes</h2>
         {hist.data?.items.length ? (
-          <div className="cm-grid">
+          <div className="cm-grid mq-hist">
             {hist.data.items.slice(0, 12).map((h) => (
               <div key={h.id} className="cm-item">
                 {h.url ? <img src={h.url} alt="" /> : <div className="meme-ph">Sem prévia</div>}
