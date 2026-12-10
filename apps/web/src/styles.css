@@ -344,3 +344,24 @@ details.meme-data[open] > summary { margin-bottom: 6px; }
 .coach-card .nm { font: 700 18px/1.15 var(--disp); overflow-wrap: anywhere; }
 .coach-card details { font-size: 13px; }
 .coach-card details summary { cursor: pointer; color: var(--muted); }
+
+.radar-head { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.radar-head > div:first-child { flex: 1 1 320px; min-width: 0; }
+.radar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.radar-card { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+.radar-card.hot { border-left-color: var(--brand); }
+.radar-card.warm { border-left-color: var(--live); }
+.radar-top { display: flex; gap: 12px; align-items: center; }
+.radar-pot { flex: none; width: 58px; height: 58px; border-radius: 12px; background: var(--raised); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.radar-card.hot .radar-pot { background: var(--brand); color: #fff; }
+.radar-pot b { font: 800 26px/1 var(--disp); }
+.radar-pot span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.85; }
+.radar-match { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+.rm-side { display: flex; gap: 6px; align-items: center; min-width: 0; font-weight: 600; font-size: 14px; }
+.rm-side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-side.r { justify-content: flex-end; text-align: right; }
+.rm-score { font: 800 22px/1 var(--disp); white-space: nowrap; }
+.radar-hl { font: 700 17px/1.2 var(--disp); }
+.radar-why { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.radar-recs { display: flex; gap: 6px; flex-wrap: wrap; }
+.linkish { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; text-align: left; align-self: flex-start; }

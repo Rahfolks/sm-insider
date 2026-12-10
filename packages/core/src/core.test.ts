@@ -297,3 +297,22 @@ describe('técnico novo não herda jogos do anterior', () => {
     expect(who(lv, '1', 'AC Milan', '2026-12-07')).toBe('técnico do AC Milan');
   });
 });
+
+describe('Radar da Rodada', () => {
+  it('pontua cada jogo com motivos explicados e ordena do maior potencial para o menor', async () => {
+    const { roundRadar } = await import('./radar.js');
+    const divs = roundRadar(league);
+    const items = divs.flatMap((d) => d.items);
+    expect(items.length).toBeGreaterThan(0);
+    for (const d of divs) for (let i = 1; i < d.items.length; i++) expect(d.items[i - 1]!.potential).toBeGreaterThanOrEqual(d.items[i]!.potential);
+    for (const it of items) {
+      expect(it.potential).toBeGreaterThanOrEqual(5);
+      expect(it.potential).toBeLessThanOrEqual(100);
+      expect(it.potential).toBe(Math.min(100, Math.max(5, 5 + it.reasons.reduce((a, r) => a + r.pts, 0))));
+      expect(it.recommended[0]!.program).toBe('cara_a_cara');
+      expect(it.headline + it.summary).not.toMatch(/NaN|undefined|null/);
+    }
+    const next = roundRadar(league, { which: 'next' }).flatMap((d) => d.items);
+    for (const it of next) expect(it.recommended[0]!.mode).toBe('pre');
+  });
+});

@@ -259,6 +259,12 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
     } catch (e) {
       ctx.log.error({ err: (e as Error).message }, 'memes automáticos falharam');
     }
+    try {
+      const { refreshRadar } = await import('./radar.js');
+      await refreshRadar(ctx, league);
+    } catch (e) {
+      ctx.log.error({ err: (e as Error).message }, 'radar da rodada falhou');
+    }
   }
   return results;
 }

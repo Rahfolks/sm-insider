@@ -10,3 +10,4 @@ export * from './papo.js';
 export * from './mercado.js';
 export * from './memefab.js';
 export * from './confronto.js';
+export * from './radar.js';

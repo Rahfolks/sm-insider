@@ -3,6 +3,7 @@ import { lastPlayedRound, nextRound, PROGRAMS, TONE_LABEL, TONES, type GenResult
 import { ago, api, ApiError, useAsync, useHash } from '../lib';
 import { atLeast, Empty, ErrorBox, Icon, Loading, MatchCard, Notice, Sheet, UTabs, useApp, useToast } from '../ui';
 import { STATUS_LABEL, type ContentRow } from './Insider';
+import { Radar } from './Radar';
 
 type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; listen: boolean; jid: string | null };
 type Preview = { result: GenResult; ai?: { used: boolean; note?: string } };
@@ -296,7 +297,7 @@ export function Editorial() {
   const { view, league, role } = useApp();
   const toast = useToast();
   const [, arg] = useHash();
-  const [tab, setTab] = useState<'criar' | 'fila' | 'publicados'>('criar');
+  const [tab, setTab] = useState<'radar' | 'criar' | 'fila' | 'publicados'>('criar');
   const [program, setProgram] = useState<ProgramDef | null>(null);
   const [division, setDivision] = useState(view?.divisions[0]?.name ?? '');
   const [matchId, setMatchId] = useState('');
@@ -498,11 +499,25 @@ export function Editorial() {
         value={tab}
         onChange={setTab}
         items={[
+          ['radar', 'Radar da Rodada'],
           ['criar', 'Criar'],
           ['fila', `Fila${pending.length ? ` (${pending.length})` : ''}`],
           ['publicados', 'Publicados'],
         ]}
       />
+
+      {tab === 'radar' && (
+        <Radar
+          onCreate={(key, o) => {
+            const p = PROGRAMS.find((x) => x.key === key);
+            if (!p) return;
+            pick(p);
+            if (o.matchId) setMatchId(o.matchId);
+            if (o.mode) setMode(o.mode);
+            if (o.division) setDivision(o.division);
+          }}
+        />
+      )}
 
       {tab === 'criar' && (
         <div className="ed">
