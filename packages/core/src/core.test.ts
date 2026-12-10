@@ -336,3 +336,52 @@ describe('Central da Zoeira (formatos do mesmo motor)', () => {
     if (op.ok) expect(op.poll?.options).toEqual(['Concordo', 'Discordo', 'Depende']);
   });
 });
+
+describe('Futebol real × liga', () => {
+  it('lê RSS e Atom', async () => {
+    const { parseFeed, isFeed } = await import('./news.js');
+    const rss = '<?xml version="1.0"?><rss><channel><item><title><![CDATA[Vini Jr marca dois]]></title><link>https://x.com/a</link><pubDate>Tue, 08 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>';
+    expect(isFeed(rss)).toBe(true);
+    expect(parseFeed(rss)).toEqual([{ url: 'https://x.com/a', title: 'Vini Jr marca dois', published: '2026-12-08T10:00:00.000Z' }]);
+    const atom = '<feed><entry><title>Haaland faz hat-trick</title><link href="https://y.com/b"/><updated>2026-12-08T10:00:00Z</updated></entry></feed>';
+    expect(parseFeed(atom)[0]!.url).toBe('https://y.com/b');
+  });
+  it('pega manchetes do HTML e ignora menus', async () => {
+    const { extractHeadlines } = await import('./news.js');
+    const html = '<a href="/futebol/">Futebol</a><a href="https://www.espn.com.br/futebol/palmeiras/artigo/_/id/1/barboza-revela-mal-estar">Barboza revela mal-estar no vestiário do Palmeiras antes do jogo</a><a href="https://outro.com/x/y/z">Link de outro site com texto bem comprido aqui</a>';
+    const h = extractHeadlines(html, 'https://www.espn.com.br/futebol/');
+    expect(h.map((x) => x.title)).toEqual(['Barboza revela mal-estar no vestiário do Palmeiras antes do jogo']);
+  });
+  it('respeita o robots.txt', async () => {
+    const { robotsAllows } = await import('./news.js');
+    const r = 'User-agent: *\nDisallow: /admin\nAllow: /admin/public\n\nUser-agent: GPTBot\nDisallow: /';
+    expect(robotsAllows(r, '/futebol/')).toBe(true);
+    expect(robotsAllows(r, '/admin/x')).toBe(false);
+    expect(robotsAllows(r, '/admin/public/x')).toBe(true);
+    expect(robotsAllows('User-agent: *\nDisallow: /', '/futebol/')).toBe(false);
+  });
+  it('acha jogadores da liga pelo nome completo ou sobrenome único, sem falso positivo de sobrenome comum', async () => {
+    const { matchPlayers } = await import('./news.js');
+    const roster = [
+      { name: 'Erling Haaland', smClubId: '1', clubName: 'Arsenal' },
+      { name: 'Vinícius Júnior', smClubId: '2', clubName: 'Chelsea' },
+      { name: 'Thiago Silva', smClubId: '3', clubName: 'Bayern' },
+      { name: 'Lucas Silva', smClubId: '4', clubName: 'Inter' },
+    ];
+    expect(matchPlayers('Haaland faz três e lidera a artilharia', roster).map((m) => m.player)).toEqual(['Erling Haaland']);
+    expect(matchPlayers('Vinicius Junior fica no banco do Real', roster).map((m) => m.by)).toEqual(['nome']);
+    expect(matchPlayers('Silva renova contrato', roster)).toEqual([]);
+    expect(matchPlayers('Thiago Silva renova contrato', roster).map((m) => m.player)).toEqual(['Thiago Silva']);
+  });
+  it('gera o quadro com fonte, data e link, e avisa que não muda rating', () => {
+    const n = [{ title: 'Haaland faz três', url: 'https://x.com/a', source: 'ESPN', published: '2026-12-08T10:00:00Z', matches: [{ player: 'Erling Haaland', smClubId: league.divisions[0]!.standings[0]!.smClubId, club: league.divisions[0]!.standings[0]!.name }] }];
+    const r = generate(league, 'giro_europeu', { news: n });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.body).toContain('https://x.com/a');
+      expect(r.body).toContain('ESPN');
+      expect(r.body).toMatch(/Não muda rating/);
+    }
+    expect(generate(league, 'giro_europeu', {}).ok).toBe(false);
+  });
+});

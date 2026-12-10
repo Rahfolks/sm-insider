@@ -52,7 +52,7 @@ export const PROGRAMS: ProgramDef[] = [
   { key: 'desaparecidos_fc', name: 'Desaparecidos FC', description: 'Artilheiros que pararam de marcar', scope: 'division_or_all', defaultTone: 'humoristico', art: 'noticia' },
   { key: 'opiniao_impopular', name: 'Opinião Impopular', description: 'Uma afirmação polêmica sustentada por números, com enquete', scope: 'division_or_all', defaultTone: 'provocativo', art: 'noticia' },
   { key: 'professor_pardal', name: 'Professor Pardal', description: 'Decisões táticas que não funcionaram', scope: 'division_or_all', defaultTone: 'humoristico', art: 'noticia' },
-  { key: 'giro_europeu', name: 'Giro Europeu', description: 'Futebol real que mexe no SMW', scope: 'league', defaultTone: 'jornalistico', art: 'noticia' },
+  { key: 'giro_europeu', name: 'Futebol Real × Liga', description: 'Notícia do futebol real sobre um jogador de um elenco da liga, com fonte e link', scope: 'league', defaultTone: 'jornalistico', art: 'noticia' },
   { key: 'central_das_copas', name: 'Central das Copas', description: 'Chaveamento e confrontos de copa', scope: 'league', defaultTone: 'jornalistico', art: 'noticia' },
 ];
 

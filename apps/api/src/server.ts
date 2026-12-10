@@ -11,6 +11,7 @@ import { registerPapo, runPapo } from './papo.js';
 import { registerMemeFactory } from './memefab.js';
 import { registerCoaches } from './coaches.js';
 import { registerRadar } from './radar.js';
+import { collectAllTrends, registerTrends } from './trends.js';
 import { SimulatedDriver } from './whatsapp/simulated.js';
 import { BaileysDriver } from './whatsapp/baileys.js';
 import { attachResenhaCapture } from './resenha.js';
@@ -38,6 +39,7 @@ export async function buildApp(ctx: AppContext) {
   registerMemeFactory(app, ctx);
   registerCoaches(app, ctx);
   registerRadar(app, ctx);
+  registerTrends(app, ctx);
   return app;
 }
 
@@ -63,6 +65,8 @@ export function startJobs(ctx: AppContext) {
   every('publisher', 60_000, () => runPublisher(ctx));
   every('autopilot', 5 * 60_000, () => runAutopilot(ctx));
   every('papo', 5 * 60_000, () => runPapo(ctx));
+  // manchetes do futebol real: a cada 3 horas (leitura leve, respeitando o robots.txt)
+  every('tendencias', 3 * 3600_000, () => collectAllTrends(ctx));
 }
 
 export async function main() {

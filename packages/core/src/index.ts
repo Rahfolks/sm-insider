@@ -12,3 +12,4 @@ export * from './memefab.js';
 export * from './confronto.js';
 export * from './radar.js';
 export * from './zoeiraFormats.js';
+export * from './news.js';

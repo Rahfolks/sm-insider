@@ -1,0 +1,150 @@
+/*
+ * Futebol real × liga: leitura de manchetes de fontes externas (RSS/Atom ou a página de manchetes)
+ * e cruzamento com os jogadores dos elencos da liga. Só título, link e data da fonte; o texto do
+ * Insider é próprio e sempre identifica a fonte. Nada de rating "confirmado" sem fonte.
+ */
+
+export interface Headline {
+  url: string;
+  title: string;
+  published: string | null;
+}
+
+const decode = (s: string) =>
+  s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** RSS 2.0 ou Atom. */
+export function parseFeed(xml: string): Headline[] {
+  const out: Headline[] = [];
+  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/g) ?? [];
+  for (const b of blocks) {
+    const title = decode(b.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? '');
+    const link = b.match(/<link[^>]*href="([^"]+)"/)?.[1] ?? decode(b.match(/<link[^>]*>([\s\S]*?)<\/link>/)?.[1] ?? '');
+    const date = decode(b.match(/<(pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/\1>/)?.[2] ?? '');
+    const d = date ? new Date(date) : null;
+    if (title && /^https?:\/\//.test(link)) out.push({ url: link, title, published: d && !Number.isNaN(d.getTime()) ? d.toISOString() : null });
+  }
+  return out;
+}
+
+export const isFeed = (body: string, contentType = '') => /xml|rss|atom/i.test(contentType) || /^\s*(<\?xml[^>]*>\s*)?<(rss|feed)[\s>]/i.test(body);
+
+/**
+ * Manchetes de uma página HTML: links do mesmo site com cara de matéria (caminho longo, texto de
+ * manchete). Ignora menus, rodapés e links curtos.
+ */
+export function extractHeadlines(html: string, baseUrl: string, max = 40): Headline[] {
+  const base = new URL(baseUrl);
+  const seen = new Set<string>();
+  const out: Headline[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    let url: URL;
+    try {
+      url = new URL(m[1]!, base);
+    } catch {
+      continue;
+    }
+    if (url.hostname.replace(/^www\./, '') !== base.hostname.replace(/^www\./, '')) continue;
+    const path = url.pathname.split('/').filter(Boolean);
+    if (path.length < 2 || path.join('/').length < 25) continue;
+    const title = decode(m[2]!);
+    if (title.length < 25 || title.length > 220 || title.split(' ').length < 5) continue;
+    const key = url.origin + url.pathname;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ url: key, title, published: null });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** robots.txt: o caminho é permitido para o nosso robô (ou para todos)? */
+export function robotsAllows(robots: string, path: string, agent = 'sminsiderbot'): boolean {
+  const groups: Array<{ agents: string[]; rules: Array<{ allow: boolean; path: string }> }> = [];
+  let cur: (typeof groups)[number] | null = null;
+  let lastWasAgent = false;
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, '').trim();
+    const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const k = m[1]!.toLowerCase();
+    const v = m[2]!.trim();
+    if (k === 'user-agent') {
+      if (!cur || !lastWasAgent) {
+        cur = { agents: [], rules: [] };
+        groups.push(cur);
+      }
+      cur.agents.push(v.toLowerCase());
+      lastWasAgent = true;
+    } else if ((k === 'allow' || k === 'disallow') && cur) {
+      if (v) cur.rules.push({ allow: k === 'allow', path: v });
+      lastWasAgent = false;
+    } else lastWasAgent = false;
+  }
+  const g = groups.find((x) => x.agents.includes(agent)) ?? groups.find((x) => x.agents.includes('*'));
+  if (!g) return true;
+  const matches = (rule: string) => {
+    const re = new RegExp('^' + rule.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$'));
+    return re.test(path);
+  };
+  const hit = g.rules.filter((r) => matches(r.path)).sort((a, b) => b.path.length - a.path.length)[0];
+  return !hit || hit.allow;
+}
+
+/* ---------------- cruzamento com os elencos ---------------- */
+
+export interface RosterPlayer {
+  name: string;
+  smClubId: string | null;
+  clubName: string;
+}
+
+export interface NewsMatch {
+  player: string;
+  smClubId: string;
+  club: string;
+  /** "nome" = nome completo na manchete; "sobrenome" = sobrenome único na liga. */
+  by: 'nome' | 'sobrenome';
+}
+
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Palavras que aparecem em manchete e também são sobrenome comum: não servem sozinhas. */
+const STOP = new Set(['silva', 'santos', 'souza', 'sousa', 'costa', 'pereira', 'oliveira', 'lima', 'alves', 'ferreira', 'rodrigues', 'gomes', 'martins', 'junior', 'júnior', 'neto', 'filho', 'real', 'city', 'united', 'brasil', 'madrid', 'santos', 'campos', 'rocha', 'ramos', 'nunes', 'moreira', 'garcia', 'gonzalez', 'fernandez', 'lopez', 'martinez', 'rodriguez', 'sanchez', 'perez', 'diaz', 'hernandez', 'smith', 'jones', 'williams', 'brown', 'king', 'young', 'walker', 'white', 'james', 'grande', 'novo', 'nova', 'time', 'gol', 'golpe', 'final', 'copa', 'liga']);
+
+/** Encontra jogadores da liga citados no título (nome completo ou sobrenome distintivo e único). */
+export function matchPlayers(title: string, roster: RosterPlayer[]): NewsMatch[] {
+  const t = ` ${norm(title).replace(/[^a-z0-9]+/g, ' ')} `;
+  const out = new Map<string, NewsMatch>();
+  const surnames = new Map<string, RosterPlayer[]>();
+  for (const p of roster) {
+    if (!p.smClubId) continue;
+    const parts = norm(p.name).split(/[^a-z0-9]+/).filter(Boolean);
+    const last = parts.at(-1);
+    if (last) surnames.set(last, [...(surnames.get(last) ?? []), p]);
+  }
+  for (const p of roster) {
+    if (!p.smClubId) continue;
+    const full = norm(p.name).replace(/[^a-z0-9]+/g, ' ').trim();
+    if (full.split(' ').length >= 2 && full.length >= 8 && t.includes(` ${full} `)) out.set(p.name, { player: p.name, smClubId: p.smClubId, club: p.clubName, by: 'nome' });
+  }
+  for (const [last, ps] of surnames) {
+    if (ps.length !== 1 || last.length < 5 || STOP.has(last)) continue;
+    const p = ps[0]!;
+    if (out.has(p.name)) continue;
+    // o sobrenome precisa aparecer com inicial maiúscula no título original (nome próprio)
+    const re = new RegExp(`(^|[^\\p{L}])${last.charAt(0).toUpperCase()}${last.slice(1)}([^\\p{L}]|$)`, 'u');
+    if (t.includes(` ${last} `) && re.test(title.normalize('NFD').replace(/[̀-ͯ]/g, ''))) out.set(p.name, { player: p.name, smClubId: p.smClubId!, club: p.clubName, by: 'sobrenome' });
+  }
+  return [...out.values()];
+}

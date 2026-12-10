@@ -118,9 +118,9 @@ const GROUPS: Array<{ name: string; hint: string; keys: string[] }> = [
   { name: 'Central da Zoeira', hint: 'Memes, manchetes e provocações da rodada', keys: ['deu_zebra', 'virou_passeio', 'crise_fc', 'var_da_resenha', 'plantao_da_zoeira', 'jornal_da_rodada', 'manchetes', 'memes', 'craques_bagres', 'estacionou_o_onibus', 'desaparecidos_fc'] },
   { name: 'Resultados e Confrontos', hint: 'Jogo a jogo, antes e depois', keys: ['cara_a_cara', 'pos_jogo', 'resultados', 'previa', 'bolao_insider'] },
   { name: 'Resenha com os Treinadores', hint: 'Perguntas e debates para o grupo responder', keys: ['coletiva', 'microfone_aberto', 'opiniao_impopular', 'resenha_da_rodada'] },
-  { name: 'Mercado e Análises', hint: 'Transferências, rankings e números', keys: ['mercado_da_bola', 'tomou_uma_facada', 'power_ranking', 'raio_x', 'craque', 'cadeira_quente', 'sem_filtro'] },
+  { name: 'Mercado e Análises', hint: 'Transferências, rankings, números e futebol real', keys: ['giro_europeu', 'mercado_da_bola', 'tomou_uma_facada', 'power_ranking', 'raio_x', 'craque', 'cadeira_quente', 'sem_filtro'] },
 ];
-const SOON = ['professor_pardal', 'selecao_da_rodada', 'giro_europeu', 'central_das_copas'];
+const SOON = ['professor_pardal', 'selecao_da_rodada', 'central_das_copas'];
 const DEFAULT_SHORTCUTS = ['cara_a_cara', 'pos_jogo', 'deu_zebra', 'jornal_da_rodada'];
 const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const FORMAT: Record<string, string> = {
@@ -151,6 +151,7 @@ const FORMAT: Record<string, string> = {
   estacionou_o_onibus: 'Manchete',
   desaparecidos_fc: 'Manchete',
   opiniao_impopular: 'Enquete',
+  giro_europeu: 'Manchete',
 };
 
 /** Miniatura esquemática do formato da arte. */
@@ -313,6 +314,7 @@ export function Editorial() {
   const [club, setClub] = useState('*');
   const [mode, setMode] = useState<'pre' | 'pos' | 'resposta'>('pre');
   const [find, setFind] = useState('');
+  const [newsId, setNewsId] = useState<string | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(GROUPS[0]!.name);
   const [quoteIds, setQuoteIds] = useState<number[]>([]);
   const [tone, setTone] = useState<Tone>('jornalistico');
@@ -348,6 +350,7 @@ export function Editorial() {
       const m = (view?.divisions ?? []).flatMap((d) => d.matches).find((x) => x.smId === rest);
       if (m) setMode(m.played ? 'pos' : 'pre');
     }
+    if (p.key === 'giro_europeu') setNewsId(rest || null);
     if (p.key === 'resenha_da_rodada' && rest) setQuoteIds(rest.split(',').map(Number).filter(Boolean));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arg]);
@@ -372,6 +375,7 @@ export function Editorial() {
 
   function pick(p: ProgramDef) {
     setTab('criar');
+    setNewsId(null);
     setProgram(p);
     setTone(p.defaultTone);
     setPreview(null);
@@ -383,7 +387,7 @@ export function Editorial() {
   }
 
   const scope = () =>
-    program?.scope === 'match' ? (program.key === 'cara_a_cara' ? { matchId, mode } : { matchId }) : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
+    program?.scope === 'match' ? (program.key === 'cara_a_cara' ? { matchId, mode } : { matchId }) : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? (program.key === 'giro_europeu' && newsId ? { newsId } : {}) : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
 
   const runPreview = async () => {
     if (!program) return;

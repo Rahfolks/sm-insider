@@ -34,6 +34,8 @@ export interface GenScope {
   division?: string;
   /** Cara a Cara: pré-jogo, pós-jogo ou direito de resposta. */
   mode?: DuelMode;
+  /** Notícias do futebol real já cruzadas com os elencos (Futebol Real × Liga). */
+  news?: Array<{ title: string; url: string; source: string; published: string | null; matches: Array<{ player: string; smClubId: string; club: string }> }>;
   /** Falas reais dos técnicos (para o Cara a Cara e o Pós-jogo). */
   duelQuotes?: DuelQuote[];
   /** smId da partida (Cara a Cara). */
@@ -132,6 +134,32 @@ function previa(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
       (top ? `\n\nJogo grande: ${top.m.home} (${top.h!.points} pts) recebe o ${top.m.away} (${top.a!.points} pts).` : '') +
       (CLOSERS[tone] ?? ''),
     data: { round: nr, matches: games.map((g) => g.smId) },
+    missing: [],
+  };
+}
+
+/** Futebol Real × Liga: notícia externa (com fonte, data e link) sobre jogador de um elenco da liga. */
+function futebolReal(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
+  const n = (scope.news ?? []).find((x) => x.matches.length);
+  if (!n) return fail('Nenhuma notícia do futebol real cita jogador dos elencos da liga. Veja as fontes em Tendências.', [{ key: 'news', label: 'Notícia com jogador da liga' }]);
+  const m = n.matches[0]!;
+  const t = who(league, m.smClubId, m.club);
+  const when = n.published ? new Date(n.published).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : null;
+  const q = Z.lineAny('fr_pergunta', [
+    '{t}, essa notícia do {j} muda alguma coisa nos seus planos no Soccer Manager?',
+    '{t}, o {j} é titular no seu time ou está só enfeitando o elenco?',
+    '{t}, vende ou segura o {j}? O grupo quer saber.',
+    '{t}, o {j} do mundo real está dando o que falar. E no seu time, rende?',
+  ], { t, j: m.player.split(/\s+/).at(-1)! });
+  const outros = n.matches.slice(1, 3).map((x) => `${x.player} (${x.club})`);
+  return {
+    ok: true,
+    title: `Futebol real: ${n.title}`.slice(0, 190),
+    body:
+      `🌍 *FUTEBOL REAL × SOCCER MANAGER*\n${OPENERS[tone]}📰 ${n.source}${when ? ` · ${when}` : ''}: "${n.title}"\n🔗 ${n.url}` +
+      `\n\n⚽ *No Soccer Manager:* ${m.player} está no elenco do ${m.club}.${outros.length ? ` Também citados: ${outros.join(', ')}.` : ''}\n${q}` +
+      `\n\n_Notícia do futebol real, da fonte acima. Não muda rating no jogo; o Insider só cruza com os elencos da liga._`,
+    data: { news: n.url, source: n.source, players: n.matches.map((x) => x.player), club: m.smClubId },
     missing: [],
   };
 }
@@ -704,7 +732,6 @@ function coletiva(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
 
 const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> = {
   selecao_da_rodada: { reason: 'A extensão captura a média de nota na temporada, não a nota de cada jogo. Sem isso não há seleção da rodada.', missing: [{ key: 'match_ratings', label: 'Nota individual por partida' }] },
-  giro_europeu: { reason: 'Nenhuma fonte de notícias do futebol real configurada. O Insider não publica projeção sem fonte.', missing: [{ key: 'news_source', label: 'Fonte de notícias' }] },
   central_das_copas: { reason: 'Competições de copa ainda não são capturadas.', missing: [{ key: 'cups', label: 'Copas e chaveamento' }] },
   professor_pardal: { reason: 'O jogo não entrega formações, escalações nem substituições. Sem isso, zoar decisão tática seria inventar.', missing: [{ key: 'tactics', label: 'Formações e escalações por partida' }] },
 };
@@ -746,6 +773,8 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return facada(league, scope, t);
     case 'coletiva':
       return coletiva(league, scope, t);
+    case 'giro_europeu':
+      return futebolReal(league, scope, t);
     case 'deu_zebra':
       return deuZebra(Z, league, scope.division, scope.duelQuotes ?? []);
     case 'virou_passeio':
