@@ -72,6 +72,8 @@ export interface CoachEntry {
   /** Nome do clube como aparece no roster. */
   club: string;
   smClubId: string | null;
+  /** Início do vínculo atual (YYYY-MM-DD). Jogos anteriores não são atribuídos a este técnico. */
+  since?: string | null;
 }
 
 export interface LeagueView {

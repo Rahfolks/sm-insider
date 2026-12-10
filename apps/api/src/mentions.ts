@@ -54,13 +54,35 @@ export function tagMentions(text: string, linked: Array<{ name: string; jid: str
 /** Aplica as marcações da liga ao texto que vai para o grupo. Técnicos sem vínculo ficam como texto. */
 export async function applyMentions(ctx: AppContext, leagueId: string, text: string): Promise<{ text: string; mentions: string[] }> {
   if (!text.includes('@')) return { text, mentions: [] };
-  const coaches = must(await ctx.db.from('coaches').select('id,name').eq('league_id', leagueId), 'técnicos') as Array<{ id: string; name: string }>;
+  const coaches = must(await ctx.db.from('coaches').select('id,name').eq('league_id', leagueId).eq('active', true), 'técnicos') as Array<{ id: string; name: string }>;
   const contacts = await leagueContacts(ctx, leagueId);
   const linked = coaches.flatMap((c) => {
     const ct = contacts.get(c.id);
     return ct && !ct.optOut ? [{ name: c.name, jid: ct.jid }] : [];
   });
   return tagMentions(text, linked);
+}
+
+/** Nomes de técnicos desligados que aparecem marcados no texto ("@Nome"). Bloqueiam a publicação. */
+export function inactiveTags(text: string, inactive: string[]): string[] {
+  return inactive.filter((n) => n && text.includes(`@${n}`));
+}
+
+/**
+ * Prévia das marcações de um texto: quem será marcado de verdade, quem fica só como texto
+ * (sem número validado) e quem bloqueia o envio (técnico desligado).
+ */
+export async function mentionReport(ctx: AppContext, leagueId: string, text: string) {
+  const coaches = must(await ctx.db.from('coaches').select('id,name,active,club_tenures(ended_at,clubs(name))').eq('league_id', leagueId), 'técnicos') as unknown as Array<{ id: string; name: string; active: boolean; club_tenures: Array<{ ended_at: string | null; clubs: { name: string } | null }> }>;
+  const contacts = await leagueContacts(ctx, leagueId);
+  const out: Array<{ name: string; club: string; status: 'marca' | 'sem_numero' | 'opt_out' | 'inativo' }> = [];
+  for (const c of [...coaches].sort((a, b) => b.name.length - a.name.length)) {
+    if (!text.includes(`@${c.name}`)) continue;
+    const club = c.club_tenures?.find((t) => !t.ended_at)?.clubs?.name ?? c.club_tenures?.[0]?.clubs?.name ?? '';
+    const ct = contacts.get(c.id);
+    out.push({ name: c.name, club, status: !c.active ? 'inativo' : !ct ? 'sem_numero' : ct.optOut ? 'opt_out' : 'marca' });
+  }
+  return out;
 }
 
 export function registerMentions(app: FastifyInstance, ctx: AppContext) {
@@ -79,13 +101,13 @@ export function registerMentions(app: FastifyInstance, ctx: AppContext) {
       byJid.set(userPart(c.jid), coachId);
       if (c.alt) byJid.set(userPart(c.alt), coachId);
     }
-    const coaches = must(await ctx.db.from('coaches').select('id,name,club_tenures(clubs(name))').eq('league_id', id).order('name'), 'técnicos') as unknown as Array<{ id: string; name: string; club_tenures: Array<{ clubs: { name: string } | null }> }>;
+    const coaches = must(await ctx.db.from('coaches').select('id,name,club_tenures(ended_at,clubs(name))').eq('league_id', id).eq('active', true).order('name'), 'técnicos') as unknown as Array<{ id: string; name: string; club_tenures: Array<{ ended_at: string | null; clubs: { name: string } | null }> }>;
     return {
       group: g.name,
       participants: parts
         .filter((p) => !me || (userPart(p.jid) !== userPart(me) && (!p.phoneJid || userPart(p.phoneJid) !== userPart(me))))
         .map((p) => ({ jid: p.jid, phone: fmtPhone(p.phoneJid ?? (p.jid.endsWith('@s.whatsapp.net') ? p.jid : null)), admin: p.admin, coachId: byJid.get(userPart(p.jid)) ?? (p.phoneJid ? byJid.get(userPart(p.phoneJid)) : undefined) ?? null, phoneJid: p.phoneJid })),
-      coaches: coaches.map((c) => ({ id: c.id, name: c.name, club: c.club_tenures?.[0]?.clubs?.name ?? '' })),
+      coaches: coaches.map((c) => ({ id: c.id, name: c.name, club: c.club_tenures?.find((t) => !t.ended_at)?.clubs?.name ?? '' })),
     };
   });
 

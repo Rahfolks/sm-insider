@@ -437,7 +437,7 @@ function jornal(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   const hot = ds.map(({ div }) => [...div.standings].sort((a, b) => formPoints(b.form) - formPoints(a.form))[0]!).filter(Boolean);
   if (hot.length) parts.push(`📈 *EM ALTA*\n${hot.map((r) => `• ${r.name} (${who(league, r.smClubId, r.name)}): ${formPoints(r.form)} de 15 nos últimos 5`).join('\n')}`);
   const ml = loserOf(main.m);
-  if (ml) parts.push(`❓ *PERGUNTA DO DIA*\n${capitalize(`${who(league, ml.id, ml.name)}, o que deu errado no ${scoreW(main.m)}? O grupo quer ouvir.`)}`);
+  if (ml) parts.push(`❓ *PERGUNTA DO DIA*\n${capitalize(`${who(league, ml.id, ml.name, main.m.date)}, o que deu errado no ${scoreW(main.m)}? O grupo quer ouvir.`)}`);
   return {
     ok: true,
     title: `A Corneta · Edição da rodada ${round}`,
@@ -456,8 +456,8 @@ function manchetes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
     const l = loserOf(x.m);
     const w = l && (l.id === x.m.homeId ? { id: x.m.awayId, name: x.m.away } : { id: x.m.homeId, name: x.m.home });
     const sub = l && w
-      ? Z.line('manchete_sub', { perdedor: who(league, l.id, l.name), vencedor: who(league, w.id, w.name), clube_p: l.name })
-      : Z.line('manchete_empate', { a: who(league, x.m.homeId, x.m.home), b: who(league, x.m.awayId, x.m.away) });
+      ? Z.line('manchete_sub', { perdedor: who(league, l.id, l.name, x.m.date), vencedor: who(league, w.id, w.name, x.m.date), clube_p: l.name })
+      : Z.line('manchete_empate', { a: who(league, x.m.homeId, x.m.home, x.m.date), b: who(league, x.m.awayId, x.m.away, x.m.date) });
     return `🔴 *${headline(Z, x.div, x.m)}*\n${sub}`;
   });
   return {
@@ -476,7 +476,7 @@ function memes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   const out: Array<{ format: string; text: string; club: string }> = [];
   for (const x of losers.slice(0, 3)) {
     const l = loserOf(x.m)!;
-    const vars = { perdedor: who(league, l.id, l.name), placar: scoreW(x.m), clube_p: l.name };
+    const vars = { perdedor: who(league, l.id, l.name, x.m.date), placar: scoreW(x.m), clube_p: l.name };
     const fmt = (['meme_ninguem', 'meme_plantao', 'meme_regra'] as const)[Math.floor(Z.rand() * 3)]!;
     out.push({ format: fmt, text: Z.line(fmt, vars), club: l.id });
   }
@@ -542,7 +542,7 @@ function craquesBagres(league: LeagueView, scope: GenScope, tone: Tone): GenResu
       const oppId = home ? m.awayId : m.homeId;
       const my = home ? m.homeGoals ?? 0 : m.awayGoals ?? 0;
       const their = home ? m.awayGoals ?? 0 : m.homeGoals ?? 0;
-      const vars = { jogador: prettyName(s.player), n: s.goals, tecnico: who(league, s.clubId, club), adversario: opp, perdedor: who(league, oppId, opp), clube: club, pts: my > their ? 'os 3 pontos' : 'o empate' };
+      const vars = { jogador: prettyName(s.player), n: s.goals, tecnico: who(league, s.clubId, club, m.date), adversario: opp, perdedor: who(league, oppId, opp, m.date), clube: club, pts: my > their ? 'os 3 pontos' : 'o empate' };
       const decisivo = s.goals >= 1 && ((my - their === 1 && my > their) || (my === their && my > 0)) && s.goals >= my - their;
       const line = s.goals >= 3 ? Z.line('craque_hat', vars) : s.goals === 2 ? Z.line('craque_doblete', vars) : decisivo ? Z.line('craque_decisivo', vars) : Z.line('craque_gol', vars);
       craques.push({ name: prettyName(s.player), clubId: s.clubId, club, badge: s.goals >= 3 ? `${s.goals} GOLS · HAT-TRICK` : s.goals === 2 ? '2 GOLS' : decisivo ? '1 GOL · DECISIVO' : '1 GOL', line });
@@ -661,9 +661,9 @@ function facada(league: LeagueView, _scope: GenScope, tone: Tone): GenResult {
   const best = ranked[ranked.length - 1]!;
   const parts: string[] = [];
   if (premium(worst)! > 15)
-    parts.push(`🔪 *FACADA DA SEMANA*\n${Z.line('facada', { t: who(league, worst.toId!, worst.toName), valor: money(worst.amount), mercado: money(worst.value), jogador: worst.player, pct: premium(worst)!.toLocaleString('pt-BR'), origem: worst.fromName })}`);
+    parts.push(`🔪 *FACADA DA SEMANA*\n${Z.line('facada', { t: who(league, worst.toId!, worst.toName, worst.date), valor: money(worst.amount), mercado: money(worst.value), jogador: worst.player, pct: premium(worst)!.toLocaleString('pt-BR'), origem: worst.fromName })}`);
   if (best !== worst && premium(best)! < -15)
-    parts.push(`🧧 *NEGÓCIO DA CHINA*\n${Z.line('pechincha', { t: who(league, best.toId!, best.toName), jogador: best.player, pct: Math.abs(premium(best)!), origem: best.fromName })}`);
+    parts.push(`🧧 *NEGÓCIO DA CHINA*\n${Z.line('pechincha', { t: who(league, best.toId!, best.toName, best.date), jogador: best.player, pct: Math.abs(premium(best)!), origem: best.fromName })}`);
   parts.push(
     `📊 *O RANKING*\n` +
       ranked

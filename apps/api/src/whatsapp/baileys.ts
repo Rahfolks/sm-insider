@@ -146,6 +146,16 @@ export class BaileysDriver implements WhatsAppDriver {
     });
   }
 
+  async checkNumbers(digits: string[]) {
+    const out: Array<{ digits: string; exists: boolean; jid: string | null }> = [];
+    for (const d of digits) {
+      const r = (await this.ready().onWhatsApp(`${d}@s.whatsapp.net`)) ?? [];
+      const hit = r.find((x) => x.exists);
+      out.push({ digits: d, exists: !!hit, jid: hit ? String(hit.jid) : null });
+    }
+    return out;
+  }
+
   async sendText(jid: string, text: string, mentions: string[] = []) {
     const r = await this.ready().sendMessage(jid, { text, mentions });
     return { messageId: r?.key.id ?? '' };

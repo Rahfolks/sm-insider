@@ -281,9 +281,16 @@ export function makePicker(seed: number, avoid: readonly string[] = []): Picker 
 }
 
 /** "@Técnico" quando o clube tem técnico vinculado; senão "o técnico do Clube". */
-export function who(league: LeagueView, smClubId: string, club: string): string {
-  const c = league.coaches.find((x) => x.smClubId === smClubId)?.name;
-  return c ? `@${c}` : `técnico do ${club}`;
+/**
+ * "@Técnico" do clube, ou "técnico do Clube" quando não há técnico ativo.
+ * Com `onDate` (data de um jogo), só marca o técnico atual se o jogo for do período dele:
+ * resultado de antes da troca não é atribuído ao técnico novo.
+ */
+export function who(league: LeagueView, smClubId: string, club: string, onDate?: string | null): string {
+  const c = league.coaches.find((x) => x.smClubId === smClubId);
+  if (!c) return `técnico do ${club}`;
+  if (onDate && c.since && onDate.slice(0, 10) < c.since) return `técnico do ${club}`;
+  return `@${c.name}`;
 }
 
 /** Sequência de derrotas mais recente (forma em ordem cronológica). */
@@ -300,15 +307,15 @@ export function resultJab(p: Picker, league: LeagueView, div: DivisionView, m: M
   const ag = m.awayGoals ?? 0;
   const placar = `${hg}×${ag}`;
   if (hg === ag) {
-    return p.line('empate', { a: who(league, m.homeId, m.home), b: who(league, m.awayId, m.away), clube_a: m.home, clube_b: m.away, placar });
+    return p.line('empate', { a: who(league, m.homeId, m.home, m.date), b: who(league, m.awayId, m.away, m.date), clube_a: m.home, clube_b: m.away, placar });
   }
   const homeWon = hg > ag;
   const [wId, wName, lId, lName] = homeWon ? [m.homeId, m.home, m.awayId, m.away] : [m.awayId, m.away, m.homeId, m.home];
   const wRow = rowOf(div, wId);
   const lRow = rowOf(div, lId);
   const vars = {
-    vencedor: who(league, wId, wName),
-    perdedor: who(league, lId, lName),
+    vencedor: who(league, wId, wName, m.date),
+    perdedor: who(league, lId, lName, m.date),
     clube_v: wName,
     clube_p: lName,
     placar: homeWon ? placar : `${ag}×${hg}`,
@@ -354,8 +361,8 @@ export function fixtureJab(p: Picker, league: LeagueView, div: DivisionView, m: 
 
 /** Uma pergunta para cada técnico do confronto (antes ou depois do jogo). */
 export function matchQuestions(p: Picker, league: LeagueView, m: Match): string {
-  const A = who(league, m.homeId, m.home);
-  const B = who(league, m.awayId, m.away);
+  const A = who(league, m.homeId, m.home, m.played ? m.date : null);
+  const B = who(league, m.awayId, m.away, m.played ? m.date : null);
   if (!m.played) {
     return `❓ ${p.line('pergunta_pre', { a: A, clube_b: m.away })}\n❓ ${p.line('pergunta_pre', { a: B, clube_b: m.home })}`;
   }

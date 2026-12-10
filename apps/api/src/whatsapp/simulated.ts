@@ -21,6 +21,9 @@ export class SimulatedDriver implements WhatsAppDriver {
   private id() {
     return `sim-${randomUUID()}`;
   }
+  async checkNumbers(digits: string[]) {
+    return digits.map((d) => ({ digits: d, exists: false, jid: null }));
+  }
   async sendText() {
     return { messageId: this.id() };
   }

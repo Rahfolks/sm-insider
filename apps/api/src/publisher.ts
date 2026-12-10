@@ -1,4 +1,4 @@
-import { applyMentions } from './mentions.js';
+import { applyMentions, inactiveTags } from './mentions.js';
 import { canPublish, zonedParts } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
 
@@ -68,7 +68,12 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
 
   // mensagens de conversa (Resenha do dia) vão sem título, como um papo normal
   const plain = Boolean(pub.content_items.data_snapshot?.plain);
-  const tagged = await applyMentions(ctx, pub.league_id, plain ? pub.content_items.body : `*${pub.content_items.title}*\n\n${pub.content_items.body}`);
+  const raw = plain ? pub.content_items.body : `*${pub.content_items.title}*\n\n${pub.content_items.body}`;
+  // técnico desligado marcado no texto: bloqueia e pede correção (nunca marca quem saiu do clube)
+  const gone = (must(await ctx.db.from('coaches').select('name').eq('league_id', pub.league_id).eq('active', false), 'técnicos inativos') as Array<{ name: string }>).map((c) => c.name);
+  const stale = inactiveTags(raw, gone);
+  if (stale.length) return fail('blocked', `O texto marca ${stale.map((n) => `@${n}`).join(', ')}, que não é mais técnico da liga. Edite o conteúdo (ou gere de novo) e envie outra vez.`);
+  const tagged = await applyMentions(ctx, pub.league_id, raw);
   const text = tagged.text;
   try {
     let messageId: string;

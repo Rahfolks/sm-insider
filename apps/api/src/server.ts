@@ -9,6 +9,7 @@ import { registerCapture } from './capture.js';
 import { registerMentions } from './mentions.js';
 import { registerPapo, runPapo } from './papo.js';
 import { registerMemeFactory } from './memefab.js';
+import { registerCoaches } from './coaches.js';
 import { SimulatedDriver } from './whatsapp/simulated.js';
 import { BaileysDriver } from './whatsapp/baileys.js';
 import { attachResenhaCapture } from './resenha.js';
@@ -34,6 +35,7 @@ export async function buildApp(ctx: AppContext) {
   registerMentions(app, ctx);
   registerPapo(app, ctx);
   registerMemeFactory(app, ctx);
+  registerCoaches(app, ctx);
   return app;
 }
 

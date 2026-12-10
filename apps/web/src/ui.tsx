@@ -27,6 +27,12 @@ const P: Record<string, ReactNode> = {
   ),
   dl: <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" fill="none" stroke="currentColor" strokeWidth="1.8" />,
   warn: <path d="M12 3 2 21h20zM12 10v5m0 3v.5" fill="none" stroke="currentColor" strokeWidth="2" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M4 21c1-4 4-6 8-6s7 2 8 6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </>
+  ),
 };
 export const Icon = ({ k, s = 18 }: { k: keyof typeof P | string; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">

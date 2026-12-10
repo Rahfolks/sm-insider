@@ -8,6 +8,7 @@ import { Editorial } from './pages/Editorial';
 import { Resenha } from './pages/Resenha';
 import { Papo } from './pages/Papo';
 import { Memes } from './pages/Memes';
+import { Treinadores } from './pages/Treinadores';
 import { WhatsApp } from './pages/WhatsApp';
 import { Autopilot } from './pages/Autopilot';
 import { Atividades, Publicacoes } from './pages/Logs';
@@ -23,6 +24,7 @@ const ROUTES: Route[] = [
   { key: 'memes', label: 'Central de Memes', icon: 'bolt', min: 'editor', group: 'Produção', page: Memes },
   { key: 'resenha', label: 'Respostas do grupo', icon: 'chat', min: 'editor', group: 'Produção', page: Resenha },
   { key: 'publicacoes', label: 'Publicações', icon: 'send', min: 'editor', group: 'Produção', page: Publicacoes },
+  { key: 'treinadores', label: 'Treinadores', icon: 'user', min: 'league_admin', group: 'Produção', page: Treinadores },
   { key: 'autopilot', label: 'Autopilot', icon: 'bolt', min: 'league_admin', group: 'Produção', page: Autopilot },
   { key: 'whatsapp', label: 'WhatsApp Connect', icon: 'wa', min: 'superadmin', group: 'Sistema', page: WhatsApp },
   { key: 'atividades', label: 'Histórico de atividades', icon: 'log', min: 'league_admin', group: 'Sistema', page: Atividades },

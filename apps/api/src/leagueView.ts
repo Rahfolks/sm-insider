@@ -16,8 +16,8 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     ctx.db.from('standings').select('competition_id,round_number,club_id,position,played,won,drawn,lost,gf,ga,points,form').eq('league_id', L).limit(5000),
     ctx.db.from('matches').select('id,sm_match_id,round_id,round_number,match_date,home_club_id,away_club_id,home_goals,away_goals,status,rounds!inner(competition_id)').eq('league_id', L).limit(5000),
     ctx.db.from('players').select('sm_player_id,name,club_id,games,goals,rating').eq('league_id', L),
-    ctx.db.from('coaches').select('id,name').eq('league_id', L),
-    ctx.db.from('club_tenures').select('coach_id,club_id').eq('league_id', L).eq('season', league.season),
+    ctx.db.from('coaches').select('id,name').eq('league_id', L).eq('active', true),
+    ctx.db.from('club_tenures').select('coach_id,club_id,started_at').eq('league_id', L).eq('season', league.season).is('ended_at', null),
     ctx.db.from('match_events').select('match_id,player_name,club_id,minute').eq('league_id', L).eq('type', 'goal').limit(5000),
     ctx.db.from('sync_runs').select('finished_at').eq('league_id', L).eq('status', 'success').order('finished_at', { ascending: false }).limit(1),
     ctx.db.from('predictions').select('home_goals,away_goals,matches!inner(sm_match_id)').eq('league_id', L).limit(5000),
@@ -29,7 +29,7 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
   const M = must(matches, 'jogos') as Array<Record<string, unknown>>;
   const P = must(players, 'jogadores') as Array<{ sm_player_id: number; name: string; club_id: string | null; games: number; goals: number; rating: number | null }>;
   const CO = must(coaches, 'treinadores') as Array<{ id: string; name: string }>;
-  const T = must(tenures, 'vínculos') as Array<{ coach_id: string; club_id: string }>;
+  const T = must(tenures, 'vínculos') as Array<{ coach_id: string; club_id: string; started_at: string | null }>;
   const E = must(events, 'gols') as Array<{ match_id: string; player_name: string | null; club_id: string | null; minute: number | null }>;
 
   const club = new Map(CL.map((c) => [c.id, c]));
@@ -84,7 +84,8 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
 
   const coachName = new Map(CO.map((c) => [c.id, c.name]));
-  const coachList = T.map((t) => ({ name: coachName.get(t.coach_id) ?? '?', club: club.get(t.club_id)?.name ?? '', smClubId: sm(t.club_id) }));
+  // só vínculos abertos de técnicos ativos; `since` evita atribuir jogos antigos ao técnico novo
+  const coachList = T.filter((t) => coachName.has(t.coach_id)).map((t) => ({ name: coachName.get(t.coach_id)!, club: club.get(t.club_id)?.name ?? '', smClubId: sm(t.club_id), since: t.started_at }));
 
   const bolao: Bolao = {};
   const tally = new Map<string, [number, number, number]>();

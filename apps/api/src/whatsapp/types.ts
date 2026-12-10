@@ -46,6 +46,8 @@ export interface WhatsAppDriver {
   stop(): Promise<void>;
   listGroups(): Promise<WaGroupInfo[]>;
   groupParticipants(jid: string): Promise<WaParticipant[]>;
+  /** Consulta se os números (só dígitos, com DDI) têm WhatsApp. Devolve o JID que o WhatsApp confirmou. */
+  checkNumbers(digits: string[]): Promise<Array<{ digits: string; exists: boolean; jid: string | null }>>;
   sendText(jid: string, text: string, mentions?: string[]): Promise<{ messageId: string }>;
   sendImage(jid: string, image: Buffer, caption: string, mentions?: string[]): Promise<{ messageId: string }>;
   sendPoll(jid: string, question: string, options: string[]): Promise<{ messageId: string }>;

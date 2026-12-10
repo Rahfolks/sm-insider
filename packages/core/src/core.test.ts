@@ -255,3 +255,13 @@ describe('fábrica de memes', () => {
     expect(i.legenda).toContain('semana que vem a gente amassa');
   });
 });
+
+describe('técnico novo não herda jogos do anterior', () => {
+  it('who() só marca o técnico atual em jogos do período dele', async () => {
+    const { who } = await import('./zoeira.js');
+    const lv = { divisions: [], coaches: [{ name: 'João Marcelo', club: 'AC Milan', smClubId: '1', since: '2026-12-09' }] } as unknown as Parameters<typeof who>[0];
+    expect(who(lv, '1', 'AC Milan')).toBe('@João Marcelo');
+    expect(who(lv, '1', 'AC Milan', '2026-12-10')).toBe('@João Marcelo');
+    expect(who(lv, '1', 'AC Milan', '2026-12-07')).toBe('técnico do AC Milan');
+  });
+});

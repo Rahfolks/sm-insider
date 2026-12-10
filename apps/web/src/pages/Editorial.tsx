@@ -17,6 +17,8 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
   const [when, setWhen] = useState('');
   const [busy, setBusy] = useState(false);
   const health = useAsync(() => api<{ whatsapp: { driver: string; state: string }; officialSend: boolean }>('/health'), []);
+  const tags = useAsync(() => api<{ items: Array<{ name: string; club: string; status: 'marca' | 'sem_numero' | 'opt_out' | 'inativo' }> }>(`/content/${item.id}/mentions`), [item.id]);
+  const stale = (tags.data?.items ?? []).filter((t) => t.status === 'inativo');
   const g = groups.data?.items.find((x) => x.id === groupId);
   useEffect(() => {
     const first = groups.data?.items.find((x) => x.allowed && x.kind === 'test') ?? groups.data?.items.find((x) => x.allowed);
@@ -39,6 +41,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
 
   const submit = async () => {
     if (!g) return toast('Escolha um grupo.', true);
+    if (stale.length) return toast(`Corrija antes: o texto marca ${stale.map((t) => '@' + t.name).join(', ')}, que não é mais técnico da liga.`, true);
     if (mode === 'live' && liveBlock) return toast(liveBlock, true);
     const scheduledAt = when ? new Date(when).toISOString() : undefined;
     if (scheduledAt && new Date(scheduledAt) < new Date()) return toast('O horário precisa estar no futuro.', true);
@@ -70,6 +73,22 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
           </span>
         </label>
       ))}
+      {tags.data && (
+        <div className="mtags">
+          <b className="sm">Marcações</b>
+          {tags.data.items.length ? (
+            tags.data.items.map((t) => (
+              <span key={t.name} className={`tag ${t.status === 'marca' ? 'ok' : t.status === 'inativo' ? 'err' : 'warn'}`} title={t.club}>
+                @{t.name}
+                {t.club ? ` · ${t.club}` : ''} ·{' '}
+                {t.status === 'marca' ? 'marca de verdade' : t.status === 'inativo' ? 'não é mais técnico: corrija o texto' : t.status === 'opt_out' ? 'pediu para não ser marcado' : 'sem número validado, fica só como texto'}
+              </span>
+            ))
+          ) : (
+            <span className="sm faint">Este conteúdo não marca nenhum técnico.</span>
+          )}
+        </div>
+      )}
       <div className="row">
         <label className="f">
           Modo
@@ -84,7 +103,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
         </label>
       </div>
       {mode === 'simulation' && liveBlock && <p className="sm faint" style={{ margin: 0 }}>Envio real indisponível: {liveBlock}</p>}
-      <button className="btn pri" disabled={busy || !g} onClick={submit}>
+      <button className="btn pri" disabled={busy || !g || stale.length > 0} onClick={submit}>
         {busy ? <span className="spin" /> : when ? 'Agendar' : mode === 'live' ? 'Enviar agora' : 'Simular envio'}
       </button>
     </div>

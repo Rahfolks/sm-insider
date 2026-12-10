@@ -127,32 +127,41 @@ async function writeDivision(ctx: AppContext, league: LeagueRow, div: DivisionVi
   return { matches: matchRows.length, players: playerRows.length, goals: goals.length, standings: dedup.size };
 }
 
+/**
+ * Técnicos vindos da lista da extensão. O painel manda: a sincronização só cria vínculo para clube
+ * sem técnico ativo e nunca reativa um técnico desligado nem troca o técnico de um clube
+ * (a troca é feita em Treinadores, que preserva o histórico).
+ */
 async function writeCoaches(ctx: AppContext, league: LeagueRow, view: LeagueView, payload: unknown, clubIds: Map<string, string>) {
   if (!view.coaches.length) return 0;
-  const coaches = await upsert(
-    ctx,
-    'coaches',
-    view.coaches.map((c) => ({ league_id: league.id, name: c.name })),
-    'league_id,name',
-    'id,name',
-  );
-  const coachId = new Map(coaches.map((c) => [c.name as string, c.id as string]));
-  const tenures = view.coaches
-    .filter((c) => c.smClubId && clubIds.has(c.smClubId))
-    .map((c) => ({ league_id: league.id, coach_id: coachId.get(c.name)!, club_id: clubIds.get(c.smClubId!)!, season: league.season }));
-  await upsert(ctx, 'club_tenures', tenures, 'coach_id,season');
+  const existing = must(await ctx.db.from('coaches').select('id,name,active').eq('league_id', league.id), 'técnicos') as Array<{ id: string; name: string; active: boolean }>;
+  const byName = new Map(existing.map((c) => [c.name, c]));
+  const open = must(await ctx.db.from('club_tenures').select('club_id,coach_id').eq('league_id', league.id).eq('season', league.season).is('ended_at', null), 'vínculos') as Array<{ club_id: string; coach_id: string }>;
+  const openClub = new Map(open.map((t) => [t.club_id, t.coach_id]));
+  const openCoach = new Set(open.map((t) => t.coach_id));
+
+  const roster = view.coaches.filter((c) => c.smClubId && clubIds.has(c.smClubId) && byName.get(c.name)?.active !== false);
+  const fresh = roster.filter((c) => !byName.has(c.name) && !openClub.has(clubIds.get(c.smClubId!)!));
+  if (fresh.length) {
+    const ins = must(await ctx.db.from('coaches').insert(fresh.map((c) => ({ league_id: league.id, name: c.name }))).select('id,name,active'), 'novos técnicos') as Array<{ id: string; name: string; active: boolean }>;
+    for (const c of ins) byName.set(c.name, c);
+  }
+  const tenures = roster
+    .map((c) => ({ coach: byName.get(c.name), club: clubIds.get(c.smClubId!)! }))
+    .filter((x): x is { coach: { id: string; name: string; active: boolean }; club: string } => !!x.coach && !openClub.has(x.club) && !openCoach.has(x.coach.id))
+    .map((x) => ({ league_id: league.id, coach_id: x.coach.id, club_id: x.club, season: league.season, started_at: new Date().toISOString().slice(0, 10), source: 'sync' }));
+  if (tenures.length) must(await ctx.db.from('club_tenures').insert(tenures), 'vínculos novos');
 
   const contacts = extractContacts(payload)
-    .map((c) => ({ coach: coachId.get(c.name), jid: phoneToJid(c.contact) }))
-    .filter((c): c is { coach: string; jid: string } => !!c.coach && !!c.jid);
+    .map((c) => ({ coach: byName.get(c.name), jid: phoneToJid(c.contact) }))
+    .filter((c): c is { coach: { id: string; name: string; active: boolean }; jid: string } => !!c.coach && c.coach.active !== false && !!c.jid);
   if (contacts.length) {
     // insere só contatos novos; não sobrescreve consentimento/opt-out já registrados
-    const existing = must(await ctx.db.from('coach_contacts').select('coach_id').in('coach_id', contacts.map((c) => c.coach)), 'contatos');
-    const have = new Set((existing as Array<{ coach_id: string }>).map((r) => r.coach_id));
-    const fresh = contacts.filter((c) => !have.has(c.coach)).map((c) => ({ coach_id: c.coach, league_id: league.id, whatsapp_jid: encrypt(c.jid, ctx.env.APP_ENCRYPTION_KEY) }));
-    if (fresh.length) must(await ctx.db.from('coach_contacts').insert(fresh), 'inserir contatos');
+    const have = new Set((must(await ctx.db.from('coach_contacts').select('coach_id').in('coach_id', contacts.map((c) => c.coach.id)), 'contatos') as Array<{ coach_id: string }>).map((r) => r.coach_id));
+    const rows = contacts.filter((c) => !have.has(c.coach.id)).map((c) => ({ coach_id: c.coach.id, league_id: league.id, whatsapp_jid: encrypt(c.jid, ctx.env.APP_ENCRYPTION_KEY) }));
+    if (rows.length) must(await ctx.db.from('coach_contacts').insert(rows), 'inserir contatos');
   }
-  return coaches.length;
+  return roster.length;
 }
 
 /**
