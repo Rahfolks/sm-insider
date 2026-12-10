@@ -98,7 +98,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const avoid = await recentPhrases(ctx, id);
     const scope: GenScope = { ...b.scope, quotes: await quotesFor(id, b.scope.quoteIds), avoid };
     // Cara a Cara e Pós-jogo usam as falas reais dos técnicos do confronto
-    if (b.scope.matchId && (b.program === 'cara_a_cara' || b.program === 'pos_jogo')) scope.duelQuotes = await coachQuotes(ctx, id, view);
+    if ((b.scope.matchId && (b.program === 'cara_a_cara' || b.program === 'pos_jogo')) || ['deu_zebra', 'var_da_resenha', 'plantao_da_zoeira'].includes(b.program)) scope.duelQuotes = await coachQuotes(ctx, id, view);
     return draftContent(ctx, view, b.program, scope, b.tone as Tone, b.ai ?? false);
   });
 

@@ -11,3 +11,4 @@ export * from './mercado.js';
 export * from './memefab.js';
 export * from './confronto.js';
 export * from './radar.js';
+export * from './zoeiraFormats.js';

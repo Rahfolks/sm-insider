@@ -316,3 +316,23 @@ describe('Radar da Rodada', () => {
     for (const it of next) expect(it.recommended[0]!.mode).toBe('pre');
   });
 });
+
+describe('Central da Zoeira (formatos do mesmo motor)', () => {
+  const keys = ['deu_zebra', 'virou_passeio', 'crise_fc', 'var_da_resenha', 'plantao_da_zoeira', 'estacionou_o_onibus', 'desaparecidos_fc', 'opiniao_impopular'];
+  it('gera sem placeholder ou explica o que falta; nunca inventa', () => {
+    for (const k of keys)
+      for (let seed = 1; seed < 6; seed++) {
+        const r = generate(league, k, { division: '*', seed });
+        if (r.ok) expect(r.title + r.body, k).not.toMatch(/NaN|undefined|null|\{\w+\}/);
+        else expect(r.reason.length, k).toBeGreaterThan(10);
+      }
+  });
+  it('Plantão se declara ficção; VAR só existe com fala real; Professor Pardal não inventa tática', () => {
+    const p = generate(league, 'plantao_da_zoeira', { division: '*' });
+    if (p.ok) expect(p.body).toMatch(/fictícias/);
+    expect(generate(league, 'var_da_resenha', {}).ok).toBe(false);
+    expect(generate(league, 'professor_pardal', { division: '*' }).ok).toBe(false);
+    const op = generate(league, 'opiniao_impopular', { division: '*' });
+    if (op.ok) expect(op.poll?.options).toEqual(['Concordo', 'Discordo', 'Depende']);
+  });
+});

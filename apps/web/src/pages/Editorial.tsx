@@ -114,14 +114,15 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
 type Row = ContentRow & { art_url?: string | null };
 
 /** Grupos de programas e o formato de arte de cada um. */
-const GROUPS: Array<{ name: string; keys: string[] }> = [
-  { name: 'Zoeira', keys: ['jornal_da_rodada', 'craques_bagres', 'manchetes', 'memes'] },
-  { name: 'Rodada', keys: ['pos_jogo', 'resultados', 'previa', 'bolao_insider', 'cara_a_cara'] },
-  { name: 'Análise', keys: ['power_ranking', 'raio_x', 'craque', 'sem_filtro', 'cadeira_quente'] },
-  { name: 'Mercado', keys: ['mercado_da_bola', 'tomou_uma_facada'] },
-  { name: 'Conversa com o grupo', keys: ['coletiva', 'microfone_aberto', 'resenha_da_rodada'] },
+const GROUPS: Array<{ name: string; hint: string; keys: string[] }> = [
+  { name: 'Central da Zoeira', hint: 'Memes, manchetes e provocações da rodada', keys: ['deu_zebra', 'virou_passeio', 'crise_fc', 'var_da_resenha', 'plantao_da_zoeira', 'jornal_da_rodada', 'manchetes', 'memes', 'craques_bagres', 'estacionou_o_onibus', 'desaparecidos_fc'] },
+  { name: 'Resultados e Confrontos', hint: 'Jogo a jogo, antes e depois', keys: ['cara_a_cara', 'pos_jogo', 'resultados', 'previa', 'bolao_insider'] },
+  { name: 'Resenha com os Treinadores', hint: 'Perguntas e debates para o grupo responder', keys: ['coletiva', 'microfone_aberto', 'opiniao_impopular', 'resenha_da_rodada'] },
+  { name: 'Mercado e Análises', hint: 'Transferências, rankings e números', keys: ['mercado_da_bola', 'tomou_uma_facada', 'power_ranking', 'raio_x', 'craque', 'cadeira_quente', 'sem_filtro'] },
 ];
-const SOON = ['selecao_da_rodada', 'giro_europeu', 'central_das_copas'];
+const SOON = ['professor_pardal', 'selecao_da_rodada', 'giro_europeu', 'central_das_copas'];
+const DEFAULT_SHORTCUTS = ['cara_a_cara', 'pos_jogo', 'deu_zebra', 'jornal_da_rodada'];
+const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const FORMAT: Record<string, string> = {
   resultados: 'Placar',
   previa: 'Placar',
@@ -142,6 +143,14 @@ const FORMAT: Record<string, string> = {
   tomou_uma_facada: 'Facada',
   coletiva: 'Coletiva',
   craques_bagres: 'Craques × Bagres',
+  deu_zebra: 'Confronto',
+  virou_passeio: 'Confronto',
+  crise_fc: 'Manchete',
+  var_da_resenha: 'Falas',
+  plantao_da_zoeira: 'Manchete',
+  estacionou_o_onibus: 'Manchete',
+  desaparecidos_fc: 'Manchete',
+  opiniao_impopular: 'Enquete',
 };
 
 /** Miniatura esquemática do formato da arte. */
@@ -303,6 +312,8 @@ export function Editorial() {
   const [matchId, setMatchId] = useState('');
   const [club, setClub] = useState('*');
   const [mode, setMode] = useState<'pre' | 'pos' | 'resposta'>('pre');
+  const [find, setFind] = useState('');
+  const [openGroup, setOpenGroup] = useState<string | null>(GROUPS[0]!.name);
   const [quoteIds, setQuoteIds] = useState<number[]>([]);
   const [tone, setTone] = useState<Tone>('jornalistico');
   const [useAI, setUseAI] = useState(false);
@@ -317,6 +328,13 @@ export function Editorial() {
   const programs = useAsync(() => api<{ ai: boolean }>('/programs'), []);
   const queue = useAsync(() => api<{ items: Row[] }>(`/leagues/${league.id}/content`), [league.id]);
   const admin = atLeast(role, 'league_admin');
+  // atalhos: os quadros mais usados nos últimos conteúdos (ou um padrão)
+  const shortcuts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of queue.data?.items ?? []) if (c.programs?.key && GROUPS.some((g) => g.keys.includes(c.programs.key))) n.set(c.programs.key, (n.get(c.programs.key) ?? 0) + 1);
+    const used = [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 4);
+    return [...used, ...DEFAULT_SHORTCUTS.filter((k) => !used.includes(k))].slice(0, 5);
+  }, [queue.data]);
 
   // atalhos vindos de outras telas: #editorial/cara_a_cara:<matchId> ou #editorial/resenha_da_rodada:1,2,3
   useEffect(() => {
@@ -535,28 +553,55 @@ export function Editorial() {
             </section>
           )}
           {!editing && !program && (
-            <section>
-              {GROUPS.map((g) => (
-                <div key={g.name} className="pgroup">
-                  <h2 className="eyebrow">{g.name}</h2>
-                  <div className="pgrid">
-                    {g.keys.map((k) => {
-                      const p = PROGRAMS.find((x) => x.key === k);
-                      if (!p) return null;
-                      return (
-                        <button key={k} className="pcard" onClick={() => pick(p)}>
-                          <Thumb k={k} />
-                          <span className="pinfo">
-                            <b>{p.name}</b>
-                            <span>{p.description}</span>
-                            <small>{FORMAT[k]}</small>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+            <section className="stack" style={{ gap: 10 }}>
+              <input className="in" placeholder="Buscar quadro (ex.: zebra, coletiva, mercado)" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Buscar quadro" />
+              {find.trim() ? (
+                <div className="pgrid mini">
+                  {PROGRAMS.filter((p) => !SOON.includes(p.key) && norm(`${p.name} ${p.description}`).includes(norm(find.trim()))).map((p) => (
+                    <button key={p.key} className="pcard" onClick={() => pick(p)}>
+                      <span className="pinfo"><b>{p.name}</b><span>{p.description}</span></span>
+                    </button>
+                  ))}
                 </div>
-              ))}
+              ) : (
+                <>
+                  <div className="eyebrow" style={{ margin: 0 }}>Atalhos</div>
+                  <div className="chips">
+                    {shortcuts.map((k) => {
+                      const p = PROGRAMS.find((x) => x.key === k);
+                      return p ? <button key={k} onClick={() => pick(p)}>{p.name}</button> : null;
+                    })}
+                    <button onClick={() => setTab('radar')}>Radar da Rodada</button>
+                    <button onClick={() => { location.hash = 'memes'; }}>Central de Memes</button>
+                  </div>
+                  {GROUPS.map((g) => (
+                    <div key={g.name} className={`pgroup acc${openGroup === g.name ? ' open' : ''}`}>
+                      <button className="acc-head" onClick={() => setOpenGroup(openGroup === g.name ? null : g.name)} aria-expanded={openGroup === g.name}>
+                        <span><b>{g.name}</b><small>{g.hint}</small></span>
+                        <span className="acc-n">{g.keys.length}</span>
+                      </button>
+                      {openGroup === g.name && (
+                        <div className="pgrid mini">
+                          {g.keys.map((k) => {
+                            const p = PROGRAMS.find((x) => x.key === k);
+                            if (!p) return null;
+                            return (
+                              <button key={k} className="pcard" onClick={() => pick(p)}>
+                                <Thumb k={k} />
+                                <span className="pinfo">
+                                  <b>{p.name}</b>
+                                  <span>{p.description}</span>
+                                  <small>{FORMAT[k]}</small>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
               <p className="sm faint">Em breve, quando houver dados: {SOON.map((k) => PROGRAMS.find((p) => p.key === k)?.name).filter(Boolean).join(', ')}.</p>
             </section>
           )}

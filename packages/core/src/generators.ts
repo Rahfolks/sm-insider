@@ -17,6 +17,7 @@ import {
 } from './stats.js';
 import type { DivisionView, LeagueView, Match, MissingField, StandingRow } from './types.js';
 import { clubRow, money, premium, type Transfer } from './mercado.js';
+import { criseFC, desaparecidos, deuZebra, estacionouOnibus, opiniaoImpopular, plantao, varDaResenha, virouPasseio } from './zoeiraFormats.js';
 import { duelQuestions, findMatch, matchContext, type DuelMode, type DuelQuote } from './confronto.js';
 import { capitalize, fixtureJab, headline, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
 
@@ -705,6 +706,7 @@ const UNAVAILABLE: Record<string, { reason: string; missing: MissingField[] }> =
   selecao_da_rodada: { reason: 'A extensão captura a média de nota na temporada, não a nota de cada jogo. Sem isso não há seleção da rodada.', missing: [{ key: 'match_ratings', label: 'Nota individual por partida' }] },
   giro_europeu: { reason: 'Nenhuma fonte de notícias do futebol real configurada. O Insider não publica projeção sem fonte.', missing: [{ key: 'news_source', label: 'Fonte de notícias' }] },
   central_das_copas: { reason: 'Competições de copa ainda não são capturadas.', missing: [{ key: 'cups', label: 'Copas e chaveamento' }] },
+  professor_pardal: { reason: 'O jogo não entrega formações, escalações nem substituições. Sem isso, zoar decisão tática seria inventar.', missing: [{ key: 'tactics', label: 'Formações e escalações por partida' }] },
 };
 
 /** Gera um conteúdo a partir de dados reais. Nunca inventa estatística: sem dado, retorna ok:false. */
@@ -744,6 +746,22 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return facada(league, scope, t);
     case 'coletiva':
       return coletiva(league, scope, t);
+    case 'deu_zebra':
+      return deuZebra(Z, league, scope.division, scope.duelQuotes ?? []);
+    case 'virou_passeio':
+      return virouPasseio(Z, league, scope.division);
+    case 'crise_fc':
+      return criseFC(Z, league, scope.division);
+    case 'var_da_resenha':
+      return varDaResenha(Z, league, scope.duelQuotes ?? []);
+    case 'plantao_da_zoeira':
+      return plantao(Z, league, scope.division, scope.duelQuotes ?? []);
+    case 'estacionou_o_onibus':
+      return estacionouOnibus(Z, league, scope.division);
+    case 'desaparecidos_fc':
+      return desaparecidos(Z, league, scope.division);
+    case 'opiniao_impopular':
+      return opiniaoImpopular(Z, league, scope.division);
   }
   const div = needDivision(league, scope);
   if (isFail(div)) return div;

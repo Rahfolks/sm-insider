@@ -140,6 +140,26 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       };
     }
 
+    case 'deu_zebra':
+    case 'virou_passeio': {
+      const ids = Array.isArray(c.data.matches) ? (c.data.matches as string[]) : [];
+      const f = ids.length ? findMatch(ids[0]) : null;
+      if (!f) break;
+      const { d, m } = f;
+      const h = rowOf(d, m.homeId);
+      const a = rowOf(d, m.awayId);
+      return {
+        kind: 'match',
+        kicker: `${c.programKey === 'deu_zebra' ? 'Deu Zebra' : 'Virou Passeio'} · ${d.name}`,
+        footer,
+        when: `Rodada ${m.round}${ids.length > 1 ? ` · +${ids.length - 1} ${ids.length - 1 === 1 ? 'jogo' : 'jogos'}` : ''}`,
+        score: `${m.homeGoals}–${m.awayGoals}`,
+        home: { ...(await ref(m.home, m.homeId)), pos: h?.position, points: h?.points, form: h?.form },
+        away: { ...(await ref(m.away, m.awayId)), pos: a?.position, points: a?.points, form: a?.form },
+        headline: c.programKey === 'deu_zebra' ? 'Favoritismo não entra em campo' : 'Virou passeio',
+      };
+    }
+
     case 'sem_filtro': {
       if (!div) break;
       const r = lastPlayedRound(div);
@@ -461,7 +481,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   // Manchete genérica: título + primeiras frases do texto
   const firstLines = c.body
     .split(/\n+/)
-    .map((l) => l.trim())
+    .map((l) => l.replace(/[*_]/g, '').trim())
     .filter((l) => l && !l.startsWith('•'))
     .slice(0, 2);
   return { kind: 'headline', kicker: c.programName, title: c.title, footer, lines: firstLines };
