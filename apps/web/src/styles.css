@@ -485,3 +485,17 @@ body { background: var(--bg); color: var(--text); }
   .top h1 { font-size: 32px; }
   .tile b { font-size: 26px; }
 }
+
+/* Arte do jogo */
+.aj { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); max-width: 980px; }
+.aj-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 20px; }
+.aj-m { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: center; gap: 4px 8px; padding: 10px 6px; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; color: var(--ink); text-align: left; }
+.aj-m span { font: 700 16px/1.1 var(--disp); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aj-m span:nth-child(3) { text-align: right; }
+.aj-m b { font: 800 20px/1 var(--disp); text-align: center; }
+.aj-m small { grid-column: 1 / -1; color: var(--faint); font-size: 12px; }
+.aj-m.on { background: var(--ink); color: #fff; }
+.aj-m.on small { color: #bbb; }
+.aj-res { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.aj-img img { width: 100%; display: block; border: 1px solid var(--ink); }
+@media (max-width: 760px) { .aj-res { grid-template-columns: minmax(0, 1fr); } }

@@ -19,7 +19,7 @@ const Logo = () => (
       <path d="M256 40 76 108v118c0 116 76 198 180 244 104-46 180-128 180-244V108z" fill="#FF4D2E" />
     </svg>
     <b>
-      SM <span>INSIDER</span>
+      DONOS <span>DA BOLA</span>
     </b>
   </div>
 );

@@ -117,7 +117,7 @@ export function criseFC(Z: Picker, league: LeagueView, division: string | undefi
 
 /** 📺 VAR da Resenha: falas reais dos técnicos confrontadas com o que aconteceu depois. */
 export function varDaResenha(Z: Picker, league: LeagueView, quotes: DuelQuote[]): Out {
-  if (!quotes.length) return fail('Nenhuma fala de técnico registrada no grupo. O VAR só usa falas reais (respostas às mensagens do Insider).', 'quotes', 'Falas registradas dos técnicos');
+  if (!quotes.length) return fail('Nenhuma fala de técnico registrada no grupo. O VAR só usa falas reais (respostas às mensagens do Donos da Bola).', 'quotes', 'Falas registradas dos técnicos');
   const cases: Array<{ q: DuelQuote; m: Match; club: string; placar: string }> = [];
   for (const q of [...quotes].sort((a, b) => b.at.localeCompare(a.at))) {
     if (cases.some((c) => c.q.smClubId === q.smClubId)) continue;

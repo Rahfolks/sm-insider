@@ -9,7 +9,7 @@ import { who, type Picker } from './zoeira.js';
 
 export type DuelMode = 'pre' | 'pos' | 'resposta';
 
-/** Fala real de um técnico (resposta ao Insider no grupo). */
+/** Fala real de um técnico (resposta ao Donos da Bola no grupo). */
 export interface DuelQuote {
   id: string;
   smClubId: string;

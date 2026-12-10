@@ -31,7 +31,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
     : !g.allowed
       ? 'Grupo ainda não liberado para envio.'
       : !g.jid
-        ? 'O número do Insider ainda não está neste grupo (vincule em WhatsApp Connect).'
+        ? 'O número do Donos da Bola ainda não está neste grupo (vincule em WhatsApp Connect).'
         : g.kind === 'official' && !health.data?.officialSend
           ? 'Grupos oficiais estão bloqueados durante a homologação.'
           : g.kind === 'official' && !atLeast(role, 'league_admin')
@@ -70,7 +70,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
           <input type="radio" name="grp" checked={groupId === x.id} disabled={!x.allowed} onChange={() => setGroupId(x.id)} />
           <span style={{ flex: 1 }}>
             <b>{x.name}</b> <span className={`tag ${x.kind === 'test' ? 'ok' : 'err'}`}>{x.kind === 'test' ? 'Teste' : 'Oficial'}</span>
-            <div className="sm muted">{!x.allowed ? 'Bloqueado' : x.jid ? 'Número do Insider no grupo' : 'Número do Insider ainda não entrou'}</div>
+            <div className="sm muted">{!x.allowed ? 'Bloqueado' : x.jid ? 'Número do Donos da Bola no grupo' : 'Número do Donos da Bola ainda não entrou'}</div>
           </span>
         </label>
       ))}
@@ -252,7 +252,7 @@ function WaPreview({ title, body, art, busy }: { title: string; body: string; ar
   const rich = (t: string) => (re ? t.split(re).map((part, i) => (i % 2 ? <span key={i} className="wa-at">{part}</span> : part.replace(/\*/g, ''))) : t.replace(/\*/g, ''));
   return (
     <div className="wa">
-      <div className="wa-bar"><span className="wa-av">SM</span><div><b>La Liga</b><small>SM Insider, você</small></div></div>
+      <div className="wa-bar"><span className="wa-av">DB</span><div><b>La Liga</b><small>Donos da Bola, você</small></div></div>
       <div className="wa-chat">
         <div className="wa-bubble">
           {art ? <img src={art} alt="Arte do conteúdo" /> : <div className="wa-art">{busy ? <span className="spin" /> : <span>A arte aparece aqui depois de salvar</span>}</div>}
@@ -533,7 +533,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
             {c.status === 'draft' && admin && <button className="btn pri" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve', true)}>{busy === `approve:${c.id}` ? <span className="spin" /> : 'Aprovar e publicar'}</button>}
             {['approved', 'scheduled', 'published'].includes(c.status) && <button className="btn pri" onClick={() => setPublishing(c)}>{c.status === 'published' ? 'Publicar de novo' : 'Publicar'}</button>}
             {c.status !== 'published' && <button className="mini" onClick={() => edit(c)}>Editar</button>}
-            {c.status !== 'published' && c.programs.key !== 'fabrica_memes' && <button className="mini" disabled={busy === `refresh:${c.id}`} onClick={() => refreshText(c)}>{busy === `refresh:${c.id}` ? <span className="spin" /> : 'Atualizar texto'}</button>}
+            {c.status !== 'published' && !['fabrica_memes', 'arte_jogo'].includes(c.programs.key) && <button className="mini" disabled={busy === `refresh:${c.id}`} onClick={() => refreshText(c)}>{busy === `refresh:${c.id}` ? <span className="spin" /> : 'Atualizar texto'}</button>}
             {art(c) && <button className="mini" disabled={busy === `art:${c.id}`} onClick={() => makeArt(c.id)}>Refazer arte</button>}
             {c.status === 'draft' && admin && <button className="mini" onClick={() => act(c, 'reject')}>Rejeitar</button>}
             {c.status === 'draft' && !admin && <span className="sm faint">Aguardando aprovação do admin</span>}
@@ -646,7 +646,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
                           ? 'Uma pergunta diferente para cada técnico, a partir do favoritismo, retrospecto, sequência, artilheiros, reforços e falas no grupo.'
                           : mode === 'pos'
                             ? 'O que aconteceu no jogo: vencedor, derrotado, zebra, goleada, liderança e quem decidiu. Uma pergunta para cada técnico.'
-                            : 'Usa uma fala real de um dos técnicos (resposta ao Insider no grupo) e dá o direito de resposta ao adversário. Nunca inventa declarações.'}
+                            : 'Usa uma fala real de um dos técnicos (resposta ao Donos da Bola no grupo) e dá o direito de resposta ao adversário. Nunca inventa declarações.'}
                       </p>
                     </>
                   )}

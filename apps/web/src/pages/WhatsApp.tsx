@@ -16,7 +16,7 @@ function Mentions({ groups }: { groups: Group[] }) {
   const [gid, setGid] = useState(linked.find((g) => g.kind === 'test')?.id ?? linked[0]?.id ?? '');
   const data = useAsync(() => (gid ? api<{ group: string; participants: Participant[]; coaches: CoachOpt[] }>(`/leagues/${league.id}/groups/${gid}/participants`) : Promise.resolve(null)), [league.id, gid]);
   const [saving, setSaving] = useState<string | null>(null);
-  if (!linked.length) return <Empty title="Vincule um grupo primeiro">O número do Insider precisa estar no grupo.</Empty>;
+  if (!linked.length) return <Empty title="Vincule um grupo primeiro">O número do Donos da Bola precisa estar no grupo.</Empty>;
   const d = data.data;
   const taken = new Map((d?.participants ?? []).filter((p) => p.coachId).map((p) => [p.coachId!, p.jid]));
   const set = async (p: Participant, coachId: string) => {
@@ -151,7 +151,7 @@ export function WhatsApp() {
             {st.state === 'qr' && st.qr && (
               <div style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
                 <img className="qr" src={st.qr} alt="QR code para conectar o WhatsApp" />
-                <span className="sm muted">No celular do número do Insider: WhatsApp → Dispositivos conectados → Conectar um dispositivo.</span>
+                <span className="sm muted">No celular do número do Donos da Bola: WhatsApp → Dispositivos conectados → Conectar um dispositivo.</span>
               </div>
             )}
             {st.driver === 'baileys' && (
@@ -161,7 +161,7 @@ export function WhatsApp() {
               </div>
             )}
             <Notice title="Integração não oficial">
-              O Baileys não é uma API oficial do WhatsApp. Use um número dedicado ao Insider e não deixe a mesma conta conectada em outro serviço ao mesmo tempo.
+              O Baileys não é uma API oficial do WhatsApp. Use um número dedicado ao Donos da Bola e não deixe a mesma conta conectada em outro serviço ao mesmo tempo.
             </Notice>
           </div>
         )}
@@ -175,7 +175,7 @@ export function WhatsApp() {
             <div key={g.id} className="item" style={{ flexWrap: 'wrap' }}>
               <div>
                 <b>{g.name}</b> <span className={`tag ${g.kind === 'test' ? 'ok' : 'err'}`}>{g.kind === 'test' ? 'Teste' : 'Oficial'}</span>
-                <div className="sm muted">{g.jid ? `Vinculado (${g.jid.slice(0, 6)}…)` : 'Ainda sem vínculo: o número do Insider precisa entrar pelo convite e você vincula abaixo.'}</div>
+                <div className="sm muted">{g.jid ? `Vinculado (${g.jid.slice(0, 6)}…)` : 'Ainda sem vínculo: o número do Donos da Bola precisa entrar pelo convite e você vincula abaixo.'}</div>
               </div>
               <label className="check"><input type="checkbox" checked={g.allowed} onChange={(e) => patch(g, { allowed: e.target.checked })} /> Envio liberado</label>
               <label className="check"><input type="checkbox" checked={g.listen} onChange={(e) => patch(g, { listen: e.target.checked })} /> Capturar resenha</label>

@@ -431,7 +431,7 @@ function MemesAvancado() {
           {admin && <span className="sm faint">Para fazer isso sozinho a cada rodada, use Ajustes › Automático.</span>}
           <span className="sm faint">
             {bt?.hour !== null && bt?.hour !== undefined
-              ? `Melhor horário: o grupo mais responde ao Insider por volta das ${bt.hour}h (${bt.sample} respostas analisadas).`
+              ? `Melhor horário: o grupo mais responde ao Donos da Bola por volta das ${bt.hour}h (${bt.sample} respostas analisadas).`
               : `Melhor horário: ainda não há respostas suficientes no grupo para medir (${bt?.sample ?? 0} até agora). Comece pelo horário do almoço ou depois das 20h.`}
           </span>
         </div>
@@ -608,7 +608,7 @@ function MemesAvancado() {
           ) : (
             <div className={`mp mp-${format}${isPost ? ' mp-post' : ''}`}>
               {isPost && (
-                <div className="mp-head"><span className="mp-av">SM!</span><div><b>SM INSIDER <i className="mp-ok" aria-label="verificado">✓</i></b><small>@donosdabola</small></div></div>
+                <div className="mp-head"><span className="mp-av">DDB</span><div><b>DONOS DA BOLA <i className="mp-ok" aria-label="verificado">✓</i></b><small>@donosdabola</small></div></div>
               )}
               {format !== 'classico' && legenda && <div className="mp-cap">{legenda}</div>}
               {format === 'duas' ? (
@@ -632,7 +632,7 @@ function MemesAvancado() {
               )}
             </div>
           )}
-          <p className="sm faint" style={{ margin: '8px 0 0' }}>{done ? 'Meme final, como vai para o grupo.' : 'Prévia. O meme final sai com a marca do Insider.'}</p>
+          <p className="sm faint" style={{ margin: '8px 0 0' }}>{done ? 'Meme final, como vai para o grupo.' : 'Prévia. O meme final sai com a marca do Donos da Bola.'}</p>
         </div>
       </section>
 

@@ -13,7 +13,7 @@ export type MemeFormat = 'post' | 'duas' | 'lado' | 'legenda' | 'comparacao' | '
 
 /** Os três primeiros são o card de post (avatar, nome, selo, @, texto e imagem arredondada). */
 export const MEME_FORMATS: Array<{ key: MemeFormat; label: string; hint: string; images: 1 | 2; post?: boolean }> = [
-  { key: 'post', label: 'Post', hint: 'Card do Insider: texto em cima e uma imagem', images: 1, post: true },
+  { key: 'post', label: 'Post', hint: 'Card do Donos da Bola: texto em cima e uma imagem', images: 1, post: true },
   { key: 'duas', label: 'Post · 2 imagens', hint: 'Texto em cima e duas imagens lado a lado (antes e depois)', images: 2, post: true },
   { key: 'lado', label: 'Post · imagem e texto', hint: 'Duas linhas: imagem à esquerda e texto grande à direita', images: 2, post: true },
   { key: 'legenda', label: 'Legenda', hint: 'Faixa branca com o texto em cima da imagem', images: 1 },

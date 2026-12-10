@@ -287,7 +287,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     try {
       const r = await gptJson<{ memes: typeof memes }>(ctx, id, {
         instructions:
-          'Você cria memes de futebol para o SM Insider, página de resenha de uma liga virtual do Soccer Manager entre amigos (grupo de WhatsApp), no estilo das páginas Que Jogada e Tudo é Futebol. ' +
+          'Você cria memes de futebol para o Donos da Bola, página de resenha de uma liga virtual do Soccer Manager entre amigos (grupo de WhatsApp), no estilo das páginas Que Jogada e Tudo é Futebol. ' +
           `Humor ${level}. Português do Brasil, linguagem de torcedor, curto e com punchline. ` +
           'Use SOMENTE os fatos do pacote. Todo número que escrever precisa estar no pacote. Não invente jogadores, placares nem declarações. ' +
           'legenda: o texto que vai no card do meme (1 a 3 linhas curtas; pode usar o formato fala + linha em branco + resposta). Sem @ e sem nome de técnico na legenda. ' +

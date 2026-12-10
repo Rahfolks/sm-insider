@@ -195,8 +195,8 @@ function frame(f: Frame, body: string, titleLines = 2): { svg: string; top: numb
   <rect x="0" y="${H * 0.3}" width="${W}" height="${H * 0.14}" fill="url(#fade)"/>
   <g>
     <path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>
-    ${text('SM', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
-    ${text('SM INSIDER', PAD + 70, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
+    ${text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
+    ${text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
   </g>
   ${text(up(f.kicker), PAD, f.title ? 182 : 196, { font: F.bold, size: 34, fill: C.red, tracking: 0.12 })}
   ${title}
@@ -613,7 +613,7 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   }
   b += `<rect x="${P}" y="${H - 98}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
   b += text(up(s.footer), P, H - 50, { font: F.bold, size: 24, fill: PAPER.soft, tracking: 0.1, maxWidth: W - P * 2 - 260 });
-  b += text('SM INSIDER', W - P, H - 50, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
+  b += text('DONOS DA BOLA', W - P, H - 50, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
 }
 
@@ -654,7 +654,7 @@ function meme(s: Extract<ArtSpec, { kind: 'meme' }>): string {
   body += `<rect x="${cx}" y="${y0}" width="${cw}" height="${ch}" rx="34" fill="#FFFFFF"/>`;
   // cabeçalho do post
   body += `<circle cx="${cx + 78}" cy="${y0 + 78}" r="34" fill="${C.red}"/>${text('SM', cx + 78, y0 + 90, { font: F.black, size: 30, anchor: 'middle', fill: '#fff' })}`;
-  body += text('SM Insider', cx + 128, y0 + 72, { font: F.bodyBold, size: 32, fill: '#0F1419' });
+  body += text('Donos da Bola', cx + 128, y0 + 72, { font: F.bodyBold, size: 32, fill: '#0F1419' });
   body += text('Donos da Bola · meme da rodada', cx + 128, y0 + 106, { font: F.body, size: 26, fill: '#536471' });
   if (s.index) body += text(s.index, cx + cw - 40, y0 + 86, { font: F.black, size: 34, anchor: 'end', fill: '#C7CDD3' });
   let y = y0 + 190;
@@ -807,7 +807,7 @@ function coletivaArt(s: Extract<ArtSpec, { kind: 'coletiva' }>): string {
     for (let c = 0; c < 5; c++) {
       const x = (c + (r % 2 ? 0.5 : 0)) * 240 - 60;
       const y = 130 + r * 96;
-      wall += text(r % 2 ? 'DONOS DA BOLA' : 'SM INSIDER', x, y, { font: F.black, size: 30, fill: '#FFFFFF', tracking: 0.06 });
+      wall += text('DONOS DA BOLA', x, y, { font: F.black, size: 30, fill: '#FFFFFF', tracking: 0.06 });
     }
   let b = `<g opacity="0.03">${wall}</g>`;
   b += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#fade)" opacity="0.2"/>`;
@@ -862,7 +862,7 @@ const svgDoc = (h: number, body: string, bg = '#FFFFFF') => `<svg xmlns="http://
 
 /** Marca d'água discreta, como nas páginas de meme. */
 function watermark(x: number, y: number, anchor: 'start' | 'end' = 'end'): string {
-  const t = 'SM INSIDER · DONOS DA BOLA';
+  const t = 'DONOS DA BOLA';
   return `${text(t, x + 2, y + 2, { font: F.bold, size: 24, anchor, fill: '#000000', tracking: 0.08, opacity: 0.45 })}${text(t, x, y, { font: F.bold, size: 24, anchor, fill: '#FFFFFF', tracking: 0.08, opacity: 0.85 })}`;
 }
 
@@ -910,13 +910,13 @@ async function postCard(m: MemeComposite, fmt: 'post' | 'duas' | 'lado'): Promis
   const { pad } = POST;
   const iw = W - pad * 2;
   const [img1, img2] = m.images;
-  // cabeçalho: avatar preto "SM!", nome em negrito, selo azul e o @
+  // cabeçalho: avatar preto "DDB", nome em negrito, selo azul e o @
   const r = 54;
   let b = `<circle cx="${pad + r}" cy="${pad + r}" r="${r}" fill="#0A0A0A"/>`;
-  b += text('SM!', pad + r, pad + r + 15, { font: F.popBold, size: 42, anchor: 'middle', fill: '#FFFFFF', tracking: -0.02 });
+  b += text('DDB', pad + r, pad + r + 13, { font: F.popBold, size: 34, anchor: 'middle', fill: '#FFFFFF', tracking: -0.02 });
   const nx = pad + r * 2 + 26;
-  b += text('SM INSIDER', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
-  b += verifiedBadge(nx + width('SM INSIDER', F.popBold, 38) + 28, pad + 33, 17);
+  b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
+  b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
   b += text('@donosdabola', nx, pad + 92, { font: F.pop, size: 29, fill: POST.handle });
   // texto
   let size = 44;
@@ -1044,7 +1044,7 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   band += text(m.handle ? up(m.handle) : 'FÁBRICA DE MEMES', tx, 1080 + 118, { font: F.black, size: 48, fill: C.text, maxWidth: W - tx - PAD - 230 });
   band += text(up(m.footer), tx, 1080 + 166, { font: F.bold, size: 26, fill: C.muted, tracking: 0.08, maxWidth: W - tx - PAD - 230 });
   band += `<path d="M${W - PAD - 52} ${1080 + 92}l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
-  band += text('SM INSIDER', W - PAD - 70, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
+  band += text('DONOS DA BOLA', W - PAD - 70, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
   band += text('FÁBRICA DE MEMES', W - PAD - 70, 1080 + 162, { font: F.bold, size: 22, anchor: 'end', fill: C.red, tracking: 0.1 });
   const svg = svgDoc(H, `${imageEl(uri, 0, 0, 1080, 1080)}${block(m.top, true)}${block(m.bottom, false)}${band}`, C.bg);
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
@@ -1111,13 +1111,13 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   <rect width="${W}" height="${H}" fill="url(#shade)"/>
   <g>
     <path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>
-    ${text('SM', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
-    ${text('SM INSIDER', PAD + 70, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
+    ${text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
+    ${text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
   </g>
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('DONOS DA BOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 

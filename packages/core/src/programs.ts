@@ -35,7 +35,7 @@ export const PROGRAMS: ProgramDef[] = [
   { key: 'sem_filtro', name: 'Sem Filtro', description: 'A zebra ou o resultado que ninguém esperava', scope: 'division', defaultTone: 'provocativo', art: 'noticia' },
   { key: 'cadeira_quente', name: 'Cadeira Quente', description: 'Treinador que mais caiu na tabela', scope: 'division', defaultTone: 'provocativo', art: 'noticia' },
   { key: 'microfone_aberto', name: 'Microfone Aberto', description: 'Pergunta aberta para o grupo responder', scope: 'division_or_all', defaultTone: 'informal', art: 'noticia' },
-  { key: 'bolao_insider', name: 'Bolão Insider', description: 'Enquete de palpites da próxima rodada', scope: 'division', defaultTone: 'informal', art: 'noticia' },
+  { key: 'bolao_insider', name: 'Bolão da Liga', description: 'Enquete de palpites da próxima rodada', scope: 'division', defaultTone: 'informal', art: 'noticia' },
   { key: 'raio_x', name: 'Raio-X', description: 'Números da divisão: ataques, defesas, médias', scope: 'division', defaultTone: 'analitico', art: 'classificacao' },
   { key: 'craque', name: 'Craque da Rodada', description: 'Artilheiro e melhor média de nota', scope: 'division', defaultTone: 'jornalistico', art: 'selecao_rodada' },
   { key: 'resenha_da_rodada', name: 'A Resenha da Rodada', description: 'Falas dos treinadores no grupo', scope: 'quotes', defaultTone: 'informal', art: 'resenha' },

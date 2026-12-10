@@ -41,19 +41,19 @@ export function Resenha() {
   return (
     <div className="wrap grid">
       <section className="card c8">
-        <h2 className="h2">Respostas ao Insider no grupo <span className="tag">{items.length} falas</span></h2>
+        <h2 className="h2">Respostas ao Donos da Bola no grupo <span className="tag">{items.length} falas</span></h2>
         {list.error && <ErrorBox error={list.error} retry={list.reload} />}
         {list.loading && !list.data ? (
           <Loading lines={5} />
         ) : !items.length ? (
           <Empty title="Nenhuma fala capturada ainda">
-            Quando o Insider publicar no grupo de teste e os treinadores responderem à mensagem dele, as falas aparecem aqui. Conversas comuns do grupo não são guardadas.
+            Quando o Donos da Bola publicar no grupo de teste e os treinadores responderem à mensagem dele, as falas aparecem aqui. Conversas comuns do grupo não são guardadas.
           </Empty>
         ) : (
           [...threads.entries()].map(([k, ms]) => (
             <div key={k} style={{ marginBottom: 18 }}>
               <div className="sm muted" style={{ borderLeft: '3px solid var(--faint)', padding: '6px 10px', background: 'var(--bg)', borderRadius: '0 6px 6px 0', marginBottom: 6 }}>
-                <b>{ms[0]?.publications?.content_items.programs.name ?? 'Insider'}</b> · {ms[0]?.publications?.content_items.title ?? 'publicação'}
+                <b>{ms[0]?.publications?.content_items.programs.name ?? 'Donos da Bola'}</b> · {ms[0]?.publications?.content_items.title ?? 'publicação'}
               </div>
               {ms.map((m) => {
                 const club = m.coaches?.club_tenures?.[0]?.clubs?.name;

@@ -96,7 +96,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
 
   async function capaSpec(): Promise<ArtSpec | null> {
     const gptHead = typeof c.data.headline === 'string' ? c.data.headline : null;
-    if (c.programKey === 'cara_a_cara' || c.programKey === 'pos_jogo') {
+    if (c.programKey === 'cara_a_cara' || c.programKey === 'pos_jogo' || c.programKey === 'arte_jogo') {
       const f = findMatch(typeof c.data.match === 'string' ? c.data.match : c.scope.matchId);
       if (!f) return null;
       const { d, m } = f;
@@ -127,7 +127,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         kind: 'capa',
         kicker: `${played ? 'Pós-jogo' : 'Pré-jogo'} · Rodada ${m.round}`,
         headline: gptHead ?? fallback,
-        sub: subOf(played ? [`${m.home} ${m.homeGoals}×`, 'Responde aqui'] : ['Responde aqui']),
+        sub: typeof c.data.sub === 'string' ? c.data.sub : c.programKey === 'arte_jogo' ? undefined : subOf(played ? [`${m.home} ${m.homeGoals}×`, 'Responde aqui'] : ['Responde aqui']),
         footer: `${d.name} · Temporada ${season}`,
         home: await sideOf(m, d, true),
         away: await sideOf(m, d, false),

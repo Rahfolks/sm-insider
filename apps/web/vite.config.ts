@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'SM Insider — Football Intelligence',
-        short_name: 'SM Insider',
+        name: 'Donos da Bola',
+        short_name: 'Donos da Bola',
         description: 'Cobertura, estatísticas e resenha da sua liga do Soccer Manager Worlds.',
         lang: 'pt-BR',
         start_url: '/',

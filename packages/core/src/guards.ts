@@ -27,7 +27,7 @@ export function canPublish(i: GuardInput): GuardResult {
   if (!i.group.allowed) return { ok: false, code: 'group_blocked', reason: `O grupo ${i.group.name} não está liberado para envio.` };
   if (!['approved', 'scheduled', 'published'].includes(i.content.status)) return { ok: false, code: 'not_approved', reason: 'O conteúdo precisa ser aprovado antes do envio.' };
   if (i.group.kind === 'official' && i.mode === 'live' && !i.allowOfficialSend) return { ok: false, code: 'official_locked', reason: 'Envio real a grupo oficial bloqueado durante a homologação.' };
-  if (i.mode === 'live' && !i.group.jid) return { ok: false, code: 'no_jid', reason: `O número do Insider ainda não está no grupo ${i.group.name}.` };
+  if (i.mode === 'live' && !i.group.jid) return { ok: false, code: 'no_jid', reason: `O número do Donos da Bola ainda não está no grupo ${i.group.name}.` };
   if (i.sentToday >= i.maxPerDay) return { ok: false, code: 'rate_limit', reason: `Limite de ${i.maxPerDay} envios por dia para este grupo atingido.` };
   return { ok: true };
 }

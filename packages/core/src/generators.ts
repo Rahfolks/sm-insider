@@ -76,7 +76,7 @@ const OPENERS: Record<Tone, string> = {
   informal: 'Fala, galera! ',
   provocativo: 'Sem rodeios: ',
   analitico: 'Pelos números, ',
-  institucional: 'O SM Insider informa: ',
+  institucional: 'O Donos da Bola informa: ',
   humoristico: 'Segura o café: ',
 };
 const CLOSERS: Partial<Record<Tone, string>> = {
@@ -163,7 +163,7 @@ function futebolRealSemana(league: LeagueView, scope: GenScope): GenResult {
       `🌍 *O QUE O MUNDO REAL DISSE DO SEU ELENCO*\nResumo da semana: jogadores dos times da liga que estiveram no noticiário de verdade.\n` +
       clubs.map(([id, e]) => `\n⚽ *${e.club}* · ${who(league, id, e.club)}\n${[...e.lines.values()].map((l) => `• ${l}`).join('\n')}`).join('\n') +
       `\n\n❓ ${who(league, top[0], top[1].club)}, seu elenco foi o mais citado da semana. No Soccer Manager eles rendem o mesmo?` +
-      `\n\n_Notícias do futebol real, com a fonte de cada uma. Não mudam rating no jogo; o Insider só cruza com os elencos da liga._`,
+      `\n\n_Notícias do futebol real, com a fonte de cada uma. Não mudam rating no jogo; o Donos da Bola só cruza com os elencos da liga._`,
     data: { digest: true, clubs: clubs.map(([id]) => id), news: null },
     missing: [],
   };
@@ -189,7 +189,7 @@ function futebolReal(league: LeagueView, scope: GenScope, tone: Tone): GenResult
     body:
       `🌍 *FUTEBOL REAL × SOCCER MANAGER*\n${OPENERS[tone]}📰 ${n.source}${when ? ` · ${when}` : ''}: "${n.title}"\n🔗 ${n.url}` +
       `\n\n⚽ *No Soccer Manager:* ${m.player} está no elenco do ${m.club}.${outros.length ? ` Também citados: ${outros.join(', ')}.` : ''}\n${q}` +
-      `\n\n_Notícia do futebol real, da fonte acima. Não muda rating no jogo; o Insider só cruza com os elencos da liga._`,
+      `\n\n_Notícia do futebol real, da fonte acima. Não muda rating no jogo; o Donos da Bola só cruza com os elencos da liga._`,
     data: { news: n.url, source: n.source, players: n.matches.map((x) => x.player), club: m.smClubId },
     missing: [],
   };
@@ -209,7 +209,7 @@ function caraACara(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   const c = matchContext(league, div, m, scope.duelQuotes ?? []);
   if (!c.home.row || !c.away.row) return fail('Um dos clubes não está na classificação capturada.', [{ key: 'standings', label: 'Classificação' }]);
   if (mode === 'resposta' && !c.home.quote && !c.away.quote)
-    return fail('Nenhum dos dois técnicos tem fala registrada no grupo. O Direito de Resposta só usa falas reais (respostas às mensagens do Insider).', [{ key: 'quotes', label: 'Fala registrada de um dos técnicos' }]);
+    return fail('Nenhum dos dois técnicos tem fala registrada no grupo. O Direito de Resposta só usa falas reais (respostas às mensagens do Donos da Bola).', [{ key: 'quotes', label: 'Fala registrada de um dos técnicos' }]);
   const q = duelQuestions(Z, c, mode);
   if (!q) return fail('Sem contexto suficiente para as perguntas deste confronto.', [{ key: 'context', label: 'Contexto do confronto' }]);
   const missing: MissingField[] = [];
@@ -347,7 +347,7 @@ function bolao(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
   const games = roundMatches(div, nr);
   return {
     ok: true,
-    title: `Bolão Insider: rodada ${nr} · ${div.name}`,
+    title: `Bolão da Liga: rodada ${nr} · ${div.name}`,
     body: `${OPENERS[tone]}Cravem o placar de cada jogo respondendo a esta mensagem. Placar exato vale 3 pontos; vencedor certo vale 1.\n\n${games.map((m) => `• ${m.home} × ${m.away}`).join('\n')}${games[0] ? `\n\n💬 ${fixtureJab(Z, league, div, [...games].sort((x, y) => (rowOf(div, x.homeId)?.position ?? 99) + (rowOf(div, x.awayId)?.position ?? 99) - ((rowOf(div, y.homeId)?.position ?? 99) + (rowOf(div, y.awayId)?.position ?? 99)))[0]!)}` : ''}${CLOSERS[tone] ?? ''}`,
     poll: { question: `Jogo mais difícil de cravar na rodada ${nr}?`, options: games.slice(0, 12).map((m) => `${m.home} × ${m.away}`) },
     data: { round: nr, matches: games.map((m) => m.smId) },
@@ -431,7 +431,7 @@ function resenha(scope: GenScope, tone: Tone): GenResult {
   return {
     ok: true,
     title: `A Resenha da semana: ${q[0]!.coach.split(' ')[0]} abre a conversa`,
-    body: `${OPENERS[tone]}O grupo esquentou e o Insider separou o que rolou.\n\n${q.map((x) => `${x.coach} (${x.club}): “${x.text}”`).join('\n\n')}\n\nQuer entrar na próxima Resenha? Responda às mensagens do Insider no grupo.`,
+    body: `${OPENERS[tone]}O grupo esquentou e o Donos da Bola separou o que rolou.\n\n${q.map((x) => `${x.coach} (${x.club}): “${x.text}”`).join('\n\n')}\n\nQuer entrar na próxima Resenha? Responda às mensagens do Donos da Bola no grupo.`,
     data: { quotes: q.length },
     missing: [],
   };

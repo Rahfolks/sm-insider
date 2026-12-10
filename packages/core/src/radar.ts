@@ -140,7 +140,7 @@ function recommend(c: MatchContext, reasons: RadarReason[]): RadarRecommendation
   if (!c.match.played) {
     out.push({ program: 'cara_a_cara', mode: 'pre', label: 'Cara a Cara pré-jogo', why: 'Uma pergunta para cada técnico antes do jogo' });
     if (c.home.quote || c.away.quote) out.push({ program: 'cara_a_cara', mode: 'resposta', label: 'Direito de resposta', why: 'Tem fala registrada de um dos técnicos' });
-    if (has('direto') || has('lider')) out.push({ program: 'bolao_insider', label: 'Bolão Insider', why: 'Jogo que todo mundo quer palpitar' });
+    if (has('direto') || has('lider')) out.push({ program: 'bolao_insider', label: 'Bolão da Liga', why: 'Jogo que todo mundo quer palpitar' });
     return out;
   }
   out.push({ program: 'cara_a_cara', mode: 'pos', label: 'Cara a Cara pós-jogo', why: 'Vencedor e derrotado respondem no grupo' });
