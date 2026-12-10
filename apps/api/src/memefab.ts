@@ -8,6 +8,7 @@ import { authenticate, HttpError, requireRole } from './auth.js';
 import { recentPhrases, saveContent } from './content.js';
 import { activity, must, type AppContext } from './context.js';
 import { loadLeagueView } from './leagueView.js';
+import { coachQuotes } from './quotes.js';
 import type { LeagueRow } from './sync.js';
 
 /*
@@ -38,20 +39,6 @@ async function realNames(ctx: AppContext, leagueId: string): Promise<string[]> {
 
 type League = LeagueRow & { meme_level: MemeLevel; auto_memes: boolean };
 const leagueRow = async (ctx: AppContext, id: string) => must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone,meme_level,auto_memes').eq('id', id).single(), 'liga') as League;
-
-/** Falas dos técnicos capturadas no grupo (respostas ao Insider), dos últimos 45 dias. */
-async function coachQuotes(ctx: AppContext, leagueId: string, view: LeagueView): Promise<CoachQuote[]> {
-  const since = new Date(Date.now() - 45 * 86400_000).toISOString();
-  const rows = must(await ctx.db.from('wa_messages').select('id,text,received_at,coaches(name)').eq('league_id', leagueId).eq('hidden', false).not('coach_id', 'is', null).gte('received_at', since).order('received_at', { ascending: false }).limit(200), 'falas') as unknown as Array<{ id: number; text: string; received_at: string; coaches: { name: string } | null }>;
-  const out: CoachQuote[] = [];
-  for (const r of rows) {
-    const name = r.coaches?.name;
-    const club = name ? view.coaches.find((c) => c.name === name)?.smClubId : null;
-    if (!name || !club || !r.text) continue;
-    out.push({ id: String(r.id), coach: name, smClubId: club, text: r.text, at: r.received_at });
-  }
-  return out;
-}
 
 /** Memes recentes: quantos por clube (equilíbrio entre técnicos) e quais ideias já viraram meme. */
 async function memeHistory(ctx: AppContext, leagueId: string) {

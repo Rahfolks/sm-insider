@@ -301,6 +301,7 @@ export function Editorial() {
   const [division, setDivision] = useState(view?.divisions[0]?.name ?? '');
   const [matchId, setMatchId] = useState('');
   const [club, setClub] = useState('*');
+  const [mode, setMode] = useState<'pre' | 'pos' | 'resposta'>('pre');
   const [quoteIds, setQuoteIds] = useState<number[]>([]);
   const [tone, setTone] = useState<Tone>('jornalistico');
   const [useAI, setUseAI] = useState(false);
@@ -323,7 +324,11 @@ export function Editorial() {
     const p = PROGRAMS.find((x) => x.key === key);
     if (!p) return;
     pick(p);
-    if (p.key === 'cara_a_cara' && rest) setMatchId(rest);
+    if (p.key === 'cara_a_cara' && rest) {
+      setMatchId(rest);
+      const m = (view?.divisions ?? []).flatMap((d) => d.matches).find((x) => x.smId === rest);
+      if (m) setMode(m.played ? 'pos' : 'pre');
+    }
     if (p.key === 'resenha_da_rodada' && rest) setQuoteIds(rest.split(',').map(Number).filter(Boolean));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arg]);
@@ -344,7 +349,7 @@ export function Editorial() {
       }),
     [view],
   );
-  const matchList = program?.key === 'pos_jogo' ? finished : upcoming;
+  const matchList = program?.key === 'pos_jogo' ? finished : program?.key === 'cara_a_cara' ? (mode === 'pos' ? finished : mode === 'resposta' ? [...upcoming, ...finished] : upcoming) : upcoming;
 
   function pick(p: ProgramDef) {
     setTab('criar');
@@ -359,7 +364,7 @@ export function Editorial() {
   }
 
   const scope = () =>
-    program?.scope === 'match' ? { matchId } : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
+    program?.scope === 'match' ? (program.key === 'cara_a_cara' ? { matchId, mode } : { matchId }) : program?.scope === 'quotes' ? { quoteIds } : program?.scope === 'league' ? {} : program?.scope === 'club' || program?.scope === 'club_or_all' ? { club } : { division };
 
   const runPreview = async () => {
     if (!program) return;
@@ -546,6 +551,23 @@ export function Editorial() {
               <h2 className="h2"><span className="stepn">2</span>Configurar</h2>
               {program.scope === 'match' && (
                 <>
+                  {program.key === 'cara_a_cara' && (
+                    <>
+                      <div className="eyebrow">Modalidade</div>
+                      <div className="chips" style={{ marginBottom: 6 }}>
+                        {([['pre', 'Pré-jogo'], ['pos', 'Pós-jogo'], ['resposta', 'Direito de resposta']] as const).map(([k, l]) => (
+                          <button key={k} className={mode === k ? 'on' : ''} onClick={() => { setMode(k); setMatchId(''); setPreview(null); }}>{l}</button>
+                        ))}
+                      </div>
+                      <p className="sm faint" style={{ margin: '0 0 8px' }}>
+                        {mode === 'pre'
+                          ? 'Uma pergunta diferente para cada técnico, a partir do favoritismo, retrospecto, sequência, artilheiros, reforços e falas no grupo.'
+                          : mode === 'pos'
+                            ? 'O que aconteceu no jogo: vencedor, derrotado, zebra, goleada, liderança e quem decidiu. Uma pergunta para cada técnico.'
+                            : 'Usa uma fala real de um dos técnicos (resposta ao Insider no grupo) e dá o direito de resposta ao adversário. Nunca inventa declarações.'}
+                      </p>
+                    </>
+                  )}
                   <div className="eyebrow">Confronto</div>
                   {matchList.length ? (
                     <div className="pickmatch">
@@ -556,7 +578,7 @@ export function Editorial() {
                       ))}
                     </div>
                   ) : (
-                    <Empty title="Nenhum jogo futuro capturado" />
+                    <Empty title={program.key === 'pos_jogo' || mode === 'pos' ? 'Nenhum jogo encerrado na última rodada' : 'Nenhum jogo futuro capturado'} />
                   )}
                 </>
               )}

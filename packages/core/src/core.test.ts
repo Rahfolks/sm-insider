@@ -63,9 +63,41 @@ describe('geradores', () => {
     const r = generate(league, 'cara_a_cara', { matchId: '379319077' });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(Object.keys(r.questions ?? {})).toEqual(['Rafa', 'Treinador do Internazionale']);
+    expect(Object.keys(r.questions ?? {})).toEqual(['@Rafa', 'técnico do Internazionale']);
     expect(r.missing.map((m) => m.key)).toContain('coach');
-    expect(r.body).not.toMatch(/NaN|undefined/);
+    expect(r.body).not.toMatch(/NaN|undefined|\{\w+\}/);
+    const [qa, qb] = Object.values(r.questions ?? {}).map((x) => x[0]!);
+    expect(qa).toMatch(/^@Rafa, /);
+    expect(qb).toMatch(/^Técnico do Internazionale, /);
+    expect(qa).not.toBe(qb);
+  });
+
+  it('Cara a Cara pós-jogo e direito de resposta (só com fala real)', () => {
+    const div = league.divisions[0]!;
+    const played = div.matches.filter((m) => m.played);
+    for (const m of played) {
+      const r = generate(league, 'cara_a_cara', { matchId: m.smId, mode: 'pos' });
+      expect(r.ok, m.smId).toBe(true);
+      if (!r.ok) continue;
+      expect(r.body).toContain('PÓS-JOGO');
+      expect(r.body).not.toMatch(/NaN|undefined|\{\w+\}/);
+      const qs = Object.values(r.questions ?? {}).map((x) => x[0]!);
+      expect(qs[0]).not.toBe(qs[1]);
+      // só os dois técnicos do confronto podem ser marcados
+      const tags = (r.body.match(/@[\p{L} ]+?(?=,|:|\.|\s{2}|$)/gu) ?? []).map((t) => t.trim());
+      const allowed = league.coaches.filter((c) => c.smClubId === m.homeId || c.smClubId === m.awayId).map((c) => `@${c.name}`);
+      for (const t of tags) expect(allowed).toContain(t);
+    }
+    const m = played[0]!;
+    const none = generate(league, 'cara_a_cara', { matchId: m.smId, mode: 'resposta' });
+    expect(none.ok).toBe(false);
+    const said = generate(league, 'cara_a_cara', { matchId: m.smId, mode: 'resposta', duelQuotes: [{ id: '9', smClubId: m.awayId, text: 'Esse jogo tá no bolso', at: '2026-11-01T12:00:00Z' }] });
+    expect(said.ok).toBe(true);
+    if (said.ok) {
+      expect(said.body).toContain('Esse jogo tá no bolso');
+      expect(said.body).toContain('DIREITO DE RESPOSTA');
+    }
+    expect(generate(league, 'cara_a_cara', { matchId: m.smId, mode: 'pre' }).ok).toBe(false);
   });
   it('todos os programas com dados geram texto sem NaN/undefined', () => {
     for (const k of ['craques_bagres', 'jornal_da_rodada', 'manchetes', 'memes', 'resultados', 'previa', 'power_ranking', 'sem_filtro', 'cadeira_quente', 'bolao_insider', 'raio_x', 'craque']) {

@@ -113,13 +113,25 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const { d, m } = f;
       const h = rowOf(d, m.homeId);
       const a = rowOf(d, m.awayId);
-      const gen = generate(view, 'cara_a_cara', { matchId: m.smId });
-      const qs = gen.ok ? Object.entries(gen.questions ?? {}) : [];
-      // primeira pergunta de cada treinador, sem repetir o nome no texto
-      const quotes = qs.map(([to, list]) => ({ to, text: (list[0] ?? '').replace(new RegExp(`^${to.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')},\\s*`), '').replace(/^./, (ch) => ch.toUpperCase()) }));
+      // as mesmas perguntas do texto aprovado (linhas "❓ @Técnico, pergunta"); sem texto, gera na hora
+      const fromBody = (c.body ?? '')
+        .split('\n')
+        .filter((l) => l.startsWith('❓ '))
+        .map((l) => l.slice(2).trim())
+        .map((l) => {
+          const i = l.indexOf(', ');
+          return i > 0 ? { to: l.slice(0, i), text: l.slice(i + 2) } : { to: '', text: l };
+        });
+      const gen = fromBody.length >= 2 ? null : generate(view, 'cara_a_cara', { matchId: m.smId, mode: (c.data?.mode as 'pre' | 'pos' | 'resposta' | undefined) ?? c.scope.mode });
+      const qs = fromBody.length >= 2 ? fromBody : gen?.ok ? Object.entries(gen.questions ?? {}).map(([to, list]) => {
+        const t = list[0] ?? '';
+        return { to, text: t.toLocaleLowerCase('pt-BR').startsWith(`${to.toLocaleLowerCase('pt-BR')}, `) ? t.slice(to.length + 2) : t };
+      }) : [];
+      const quotes = qs.slice(0, 2).map((x) => ({ to: x.to.replace(/^técnico/, 'Técnico'), text: x.text.replace(/^./, (ch) => ch.toUpperCase()) }));
       return {
         kind: 'match',
-        kicker: `Cara a Cara · ${d.name}`,
+        kicker: `Cara a Cara${{ pre: ' pré-jogo', pos: ' pós-jogo', resposta: ' · direito de resposta' }[((c.data?.mode as string) ?? c.scope.mode ?? (m.played ? 'pos' : 'pre')) as 'pre' | 'pos' | 'resposta'] ?? ''} · ${d.name}`,
+        score: m.played ? `${m.homeGoals}×${m.awayGoals}` : null,
         footer: `${d.name} · Temporada ${season}`,
         when: [weekday(m.date), `Rodada ${m.round}`].filter(Boolean).join(' · '),
         home: { ...(await ref(m.home, m.homeId)), pos: h?.position, points: h?.points, form: h?.form, coach: coach(m.homeId) },

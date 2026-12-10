@@ -5,6 +5,7 @@ import { authenticate, HttpError, requireRole, requireSuperadmin, type AuthedUse
 import { activity, must, type AppContext } from './context.js';
 import { createArtwork, draftContent, recentPhrases, saveContent } from './content.js';
 import { loadLeagueView } from './leagueView.js';
+import { coachQuotes } from './quotes.js';
 import { processPublication } from './publisher.js';
 import { syncLeague, type LeagueRow } from './sync.js';
 import { aiEnabled } from './env.js';
@@ -15,7 +16,7 @@ const parse = <T,>(schema: z.ZodType<T>, v: unknown): T => {
   return r.data;
 };
 
-const Scope = z.object({ division: z.string().optional(), matchId: z.string().optional(), quoteIds: z.array(z.number()).optional() });
+const Scope = z.object({ division: z.string().optional(), matchId: z.string().optional(), quoteIds: z.array(z.number()).optional(), club: z.string().max(20).optional(), mode: z.enum(['pre', 'pos', 'resposta']).optional() });
 const Tone = z.enum(TONES);
 
 export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -38,12 +39,12 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   const quotesFor = async (leagueId: string, ids: number[] = []) => {
     if (!ids.length) return [];
     const rows = must(
-      await ctx.db.from('wa_messages').select('id,text,hidden,coaches(name,club_tenures(clubs(name)))').eq('league_id', leagueId).in('id', ids),
+      await ctx.db.from('wa_messages').select('id,text,hidden,coaches(name,club_tenures(ended_at,clubs(name)))').eq('league_id', leagueId).in('id', ids),
       'falas',
-    ) as unknown as Array<{ id: number; text: string; hidden: boolean; coaches: { name: string; club_tenures: Array<{ clubs: { name: string } }> } | null }>;
+    ) as unknown as Array<{ id: number; text: string; hidden: boolean; coaches: { name: string; club_tenures: Array<{ ended_at: string | null; clubs: { name: string } }> } | null }>;
     return rows
       .filter((r) => !r.hidden)
-      .map((r) => ({ coach: r.coaches?.name ?? 'Treinador', club: r.coaches?.club_tenures?.[0]?.clubs?.name ?? '', text: r.text }));
+      .map((r) => ({ coach: r.coaches?.name ?? 'Treinador', club: (r.coaches?.club_tenures?.find((t) => !t.ended_at) ?? r.coaches?.club_tenures?.[0])?.clubs?.name ?? '', text: r.text }));
   };
 
   /* ---------------- público ---------------- */
@@ -96,6 +97,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const view = await loadLeagueView(ctx, await getLeague(id));
     const avoid = await recentPhrases(ctx, id);
     const scope: GenScope = { ...b.scope, quotes: await quotesFor(id, b.scope.quoteIds), avoid };
+    // Cara a Cara e Pós-jogo usam as falas reais dos técnicos do confronto
+    if (b.scope.matchId && (b.program === 'cara_a_cara' || b.program === 'pos_jogo')) scope.duelQuotes = await coachQuotes(ctx, id, view);
     return draftContent(ctx, view, b.program, scope, b.tone as Tone, b.ai ?? false);
   });
 

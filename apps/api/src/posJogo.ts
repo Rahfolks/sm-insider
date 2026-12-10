@@ -2,6 +2,7 @@ import { lastPlayedRound, roundMatches } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
 import { createArtwork, draftContent, recentPhrases, saveContent } from './content.js';
 import { loadLeagueView } from './leagueView.js';
+import { coachQuotes } from './quotes.js';
 import type { LeagueRow } from './sync.js';
 
 /**
@@ -13,6 +14,7 @@ export async function autoPosJogo(ctx: AppContext, league: LeagueRow): Promise<n
   const flag = must(await ctx.db.from('leagues').select('auto_pos_jogo').eq('id', league.id).single(), 'liga') as { auto_pos_jogo: boolean };
   if (!flag.auto_pos_jogo) return 0;
   const view = await loadLeagueView(ctx, league);
+  const quotes = await coachQuotes(ctx, league.id, view);
   let created = 0;
   for (const div of view.divisions) {
     const r = lastPlayedRound(div);
@@ -23,7 +25,7 @@ export async function autoPosJogo(ctx: AppContext, league: LeagueRow): Promise<n
       const externalKey = `posjogo:${league.game_world_id}:${m.smId}`;
       const exists = must(await ctx.db.from('content_items').select('id').eq('external_key', externalKey).limit(1), 'pós-jogo existente') as unknown[];
       if (exists.length) continue;
-      const draft = await draftContent(ctx, view, 'pos_jogo', { matchId: m.smId, avoid: await recentPhrases(ctx, league.id) }, 'provocativo', false);
+      const draft = await draftContent(ctx, view, 'pos_jogo', { matchId: m.smId, avoid: await recentPhrases(ctx, league.id), duelQuotes: quotes }, 'provocativo', false);
       if (!draft.result.ok) continue;
       const saved = await saveContent(ctx, league, {
         program: 'pos_jogo',

@@ -17,7 +17,8 @@ import {
 } from './stats.js';
 import type { DivisionView, LeagueView, Match, MissingField, StandingRow } from './types.js';
 import { clubRow, money, premium, type Transfer } from './mercado.js';
-import { capitalize, fixtureJab, headline, matchQuestions, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
+import { duelQuestions, findMatch, matchContext, type DuelMode, type DuelQuote } from './confronto.js';
+import { capitalize, fixtureJab, headline, losingStreak, makePicker, resultJab, who, type Picker } from './zoeira.js';
 
 /** Sorteador de provocações do conteúdo em geração (definido em generate()). */
 let Z: Picker = makePicker(1);
@@ -30,6 +31,10 @@ export interface QuoteInput {
 
 export interface GenScope {
   division?: string;
+  /** Cara a Cara: pré-jogo, pós-jogo ou direito de resposta. */
+  mode?: DuelMode;
+  /** Falas reais dos técnicos (para o Cara a Cara e o Pós-jogo). */
+  duelQuotes?: DuelQuote[];
   /** smId da partida (Cara a Cara). */
   matchId?: string;
   /** smClubId (Mercado, Coletiva). '*' ou vazio = todos. */
@@ -110,7 +115,7 @@ function previa(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
     const h = rowOf(div, m.homeId);
     const a = rowOf(div, m.awayId);
     const pos = h && a ? ` (${h.position}º × ${a.position}º)` : '';
-    return `• ${m.home} × ${m.away}${pos}\n  💬 ${fixtureJab(Z, league, div, m)}\n  ${matchQuestions(Z, league, m).replace(/\n/g, '\n  ')}`;
+    return `• ${m.home} × ${m.away}${pos}\n  💬 ${fixtureJab(Z, league, div, m)}\n  ${duelLines(league, div, m).replace(/\n/g, '\n  ')}`;
   });
   const top = games
     .map((m) => ({ m, h: rowOf(div, m.homeId), a: rowOf(div, m.awayId) }))
@@ -130,71 +135,49 @@ function previa(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
   };
 }
 
+const MODE_LABEL: Record<DuelMode, string> = { pre: 'PRÉ-JOGO', pos: 'PÓS-JOGO', resposta: 'DIREITO DE RESPOSTA' };
+
+/** Cara a Cara: uma pergunta diferente para cada técnico do confronto, a partir do contexto da partida. */
 function caraACara(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   if (!scope.matchId) return fail('Escolha o confronto.', [{ key: 'match', label: 'Confronto' }]);
-  let div: DivisionView | undefined;
-  let m: Match | undefined;
-  for (const d of league.divisions) {
-    const found = d.matches.find((x) => x.smId === scope.matchId);
-    if (found) {
-      div = d;
-      m = found;
-      break;
-    }
-  }
-  if (!div || !m) return fail('Confronto não encontrado nos dados sincronizados.', [{ key: 'match', label: 'Confronto' }]);
-  const h = rowOf(div, m.homeId);
-  const a = rowOf(div, m.awayId);
-  if (!h || !a) return fail('Um dos clubes não está na classificação capturada.', [{ key: 'standings', label: 'Classificação' }]);
-
+  const found = findMatch(league, scope.matchId);
+  if (!found) return fail('Confronto não encontrado nos dados sincronizados.', [{ key: 'match', label: 'Confronto' }]);
+  const { div, m } = found;
+  const mode: DuelMode = scope.mode ?? (m.played ? 'pos' : 'pre');
+  if (mode === 'pre' && m.played) return fail('Este jogo já terminou. Use o Cara a Cara pós-jogo.', [{ key: 'match', label: 'Jogo ainda não disputado' }]);
+  if (mode === 'pos' && !m.played) return fail('Este jogo ainda não terminou. Use o Cara a Cara pré-jogo.', [{ key: 'results', label: 'Resultado' }]);
+  const c = matchContext(league, div, m, scope.duelQuotes ?? []);
+  if (!c.home.row || !c.away.row) return fail('Um dos clubes não está na classificação capturada.', [{ key: 'standings', label: 'Classificação' }]);
+  if (mode === 'resposta' && !c.home.quote && !c.away.quote)
+    return fail('Nenhum dos dois técnicos tem fala registrada no grupo. O Direito de Resposta só usa falas reais (respostas às mensagens do Insider).', [{ key: 'quotes', label: 'Fala registrada de um dos técnicos' }]);
+  const q = duelQuestions(Z, c, mode);
+  if (!q) return fail('Sem contexto suficiente para as perguntas deste confronto.', [{ key: 'context', label: 'Contexto do confronto' }]);
   const missing: MissingField[] = [];
-  const hCoach = coachOf(league, m.homeId);
-  const aCoach = coachOf(league, m.awayId);
-  if (!hCoach || !aCoach) missing.push({ key: 'coach', label: 'Treinador vinculado ao clube' });
-  missing.push({ key: 'rivalry', label: 'Histórico de temporadas anteriores' });
-
-  const h2h = headToHead(div, m.homeId, m.awayId);
-  const ask = (me: StandingRow, them: StandingRow, coach: string | null, themName: string): string[] => {
-    const who = coach ? `${coach}, ` : '';
-    const q: string[] = [];
-    q.push(
-      me.position < them.position
-        ? `${who}o ${me.name} chega ${them.position - me.position} posição(ões) à frente. Jogar como favorito muda a sua estratégia contra o ${themName}?`
-        : me.points === them.points
-          ? `${who}pontos iguais com o ${themName}. O que decide esse jogo?`
-          : `${who}são ${them.points - me.points} pontos de distância para o ${themName}. O que precisa acontecer para virar essa tabela?`,
-    );
-    const last = me.form.at(-1);
-    if (last) q.push(last === 'V' ? 'Vem de vitória. O que não pode se perder dessa sequência?' : last === 'E' ? 'Vem de empate. Faltou o quê para os três pontos?' : 'A última rodada não terminou como você queria. O que já foi corrigido?');
-    q.push(
-      me.played && me.ga / me.played > 1.4
-        ? `A defesa sofreu ${me.ga} gols em ${me.played} jogos. Vai mexer na linha de trás?`
-        : `São ${me.gf} gols marcados em ${me.played} jogos. Quem é a peça que o ${themName} precisa parar?`,
-    );
-    const scorer = topScorers(div!.players.filter((p) => p.smClubId === me.smClubId), 1)[0];
-    if (scorer && scorer.goals > 0) q.push(`${scorer.name} tem ${plural(scorer.goals, 'gol', 'gols')}. Ele é intocável no time?`);
-    return q;
-  };
-
-  const questions: Record<string, string[]> = {
-    [hCoach ?? `Treinador do ${m.home}`]: ask(h, a, hCoach, m.away),
-    [aCoach ?? `Treinador do ${m.away}`]: ask(a, h, aCoach, m.home),
-  };
+  if (!coachOf(league, m.homeId) || !coachOf(league, m.awayId)) missing.push({ key: 'coach', label: 'Técnico vinculado aos dois clubes' });
   const when = fmtDate(m.date);
+  const header =
+    mode === 'pos'
+      ? `*${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}* · rodada ${m.round} da ${div.name}`
+      : `*${m.home}* (${c.home.row.position}º) × *${m.away}* (${c.away.row.position}º) · rodada ${m.round} da ${div.name}${when ? ` · ${when}` : ''}`;
+  const facts = c.facts.filter((f) => !f.startsWith(`${m.home} `)).slice(0, 3);
   return {
     ok: true,
-    title: `Cara a Cara: ${m.home} × ${m.away}`,
+    title: `Cara a Cara ${mode === 'pre' ? 'pré-jogo' : mode === 'pos' ? 'pós-jogo' : '· direito de resposta'}: ${m.home} × ${m.away}`,
     body:
-      `${OPENERS[tone]}${m.home} (${h.position}º, ${h.points} pts) recebe o ${m.away} (${a.position}º, ${a.points} pts)` +
-      `${when ? ` ${when}` : ''}, pela rodada ${m.round} da ${div.name}. ` +
-      (h2h.length ? `Já se enfrentaram nesta temporada: ${h2h.map((x) => `${x.home} ${x.homeGoals}–${x.awayGoals} ${x.away}`).join('; ')}.` : 'É o primeiro encontro dos dois nesta temporada.') +
-      ' O Insider levou perguntas diferentes para cada treinador.' +
-      `\n\n💬 ${fixtureJab(Z, league, div, m)}` +
-      (CLOSERS[tone] ?? ''),
-    questions,
-    data: { match: m.smId, home: h, away: a, h2h: h2h.map((x) => x.smId) },
+      `⚔️ *CARA A CARA · ${MODE_LABEL[mode]}*\n${OPENERS[tone]}${header}` +
+      (facts.length ? `\n${facts.map((f) => `📊 ${f}`).join('\n')}` : '') +
+      `\n\n❓ ${q.home}\n\n❓ ${q.away}` +
+      `\n\nResponde aqui no grupo 👇`,
+    questions: { [c.home.tag]: [q.home], [c.away.tag]: [q.away] },
+    data: { match: m.smId, mode, kinds: q.kinds, home: c.home.row, away: c.away.row, h2h: c.h2h.map((x) => x.smId), facts: c.facts, quotes: [c.home.quote?.id, c.away.quote?.id].filter(Boolean) },
     missing,
   };
+}
+
+/** Perguntas do confronto para outros quadros (Prévia, Resultados, Pós-jogo), com o mesmo motor. */
+function duelLines(league: LeagueView, div: DivisionView, m: Match, quotes: DuelQuote[] = []): string {
+  const q = duelQuestions(Z, matchContext(league, div, m, quotes), m.played ? 'pos' : 'pre');
+  return q ? `❓ ${q.home}\n❓ ${q.away}` : '';
 }
 
 function powerRankingGen(league: LeagueView, div: DivisionView, tone: Tone): GenResult {
@@ -327,7 +310,7 @@ function resultados(league: LeagueView, div: DivisionView, tone: Tone): GenResul
     const sh = scorer(m, m.homeId);
     const sa = scorer(m, m.awayId);
     const gl = [sh && `${m.home}: ${sh}`, sa && `${m.away}: ${sa}`].filter(Boolean).join(' · ');
-    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}\n  💬 ${resultJab(Z, league, div, m)}\n  ${matchQuestions(Z, league, m).replace(/\n/g, '\n  ')}`;
+    return `• ${m.home} ${m.homeGoals} × ${m.awayGoals} ${m.away}${gl ? `\n  ⚽ ${gl}` : ''}\n  💬 ${resultJab(Z, league, div, m)}\n  ${duelLines(league, div, m).replace(/\n/g, '\n  ')}`;
   });
   const goals = games.reduce((t, m) => t + (m.homeGoals ?? 0) + (m.awayGoals ?? 0), 0);
   const big = [...games].sort((a, b) => Math.abs((b.homeGoals ?? 0) - (b.awayGoals ?? 0)) - Math.abs((a.homeGoals ?? 0) - (a.awayGoals ?? 0)))[0];
@@ -602,7 +585,7 @@ function posJogo(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
       `${OPENERS[tone]}Fim de jogo pela rodada ${m.round} da ${div.name}: *${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}*.` +
       (gh || ga ? `\n⚽ ${[gh && `${m.home}: ${gh}`, ga && `${m.away}: ${ga}`].filter(Boolean).join(' · ')}` : '') +
       `\n\n💬 ${resultJab(Z, league, div, m)}` +
-      `\n\n${matchQuestions(Z, league, m)}` +
+      `\n\n${duelLines(league, div, m, scope.duelQuotes)}` +
       `\n\nResponde aqui no grupo 👇`,
     data: { match: m.smId, round: m.round, division: div.name },
     missing: league.coaches.some((c) => c.smClubId === m.homeId) && league.coaches.some((c) => c.smClubId === m.awayId) ? [] : [{ key: 'coach', label: 'Técnico vinculado aos dois clubes' }],
