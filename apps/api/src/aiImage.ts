@@ -50,10 +50,15 @@ export function gptConfig() {
   return { enabled: !!key, key, model, quality, cap: Number.isFinite(cap) && cap > 0 ? cap : 5 };
 }
 
-let cached: { model: string | null; at: number; ids: string[] } | null = null;
+/** Nomes atuais, do mais rápido/barato ao mais caro. Usados quando a chave não pode listar modelos (chave restrita). */
+export const FALLBACK_MODELS = ['gpt-image-2.6-flare', 'gpt-image-2.5-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-sunburst', 'gpt-image-2'];
+let workingModel: string | null = null;
+const missing = new Set<string>();
+
+let cached: { model: string | null; at: number; ids: string[]; restricted?: boolean } | null = null;
 
 /** Lista os modelos de imagem que a chave enxerga (cache de 6h). */
-export async function discoverModel(ctx: AppContext, force = false): Promise<{ model: string | null; ids: string[] }> {
+export async function discoverModel(ctx: AppContext, force = false): Promise<{ model: string | null; ids: string[]; restricted?: boolean }> {
   const c = gptConfig();
   if (!c.key) return { model: null, ids: [] };
   if (!force && cached && Date.now() - cached.at < 6 * 3600_000) return cached;
@@ -65,6 +70,11 @@ export async function discoverModel(ctx: AppContext, force = false): Promise<{ m
   }
   if (r.status === 401) throw new HttpError(502, 'A chave da OpenAI foi recusada. Confira OPENAI_API_KEY no Render.');
   const j = (await r.json().catch(() => ({}))) as { data?: Array<{ id: string }>; error?: { message?: string } };
+  // chave restrita sem permissão de listar modelos: segue tentando os nomes conhecidos na geração
+  if (r.status === 403) {
+    cached = { model: workingModel ?? c.model, at: Date.now(), ids: [], restricted: true };
+    return cached;
+  }
   if (!r.ok) throw new HttpError(502, `A OpenAI respondeu ${r.status} ao listar modelos: ${j.error?.message?.slice(0, 160) ?? 'erro'}`);
   const ids = (j.data ?? []).map((m) => m.id);
   const imgIds = ids.filter((id) => /^(gpt-image|dall-e)/.test(id)).sort();
@@ -92,12 +102,12 @@ export async function aiStatus(ctx: AppContext) {
       const d = await discoverModel(ctx);
       model = d.model;
       available = d.ids;
-      if (!model) problem = 'A chave não tem nenhum modelo de imagem liberado (veja os limites do projeto na OpenAI).';
+      if (!model && !d.restricted) problem = 'A chave não tem nenhum modelo de imagem liberado (veja os limites do projeto na OpenAI).';
     } catch (e) {
       problem = (e as Error).message;
     }
   }
-  return { gpt: c.enabled && !problem, model, available, problem, quality: c.quality, cap: c.cap, spent: c.enabled ? await monthSpend(ctx) : 0, price: priceOf(model ?? '', c.quality) };
+  return { gpt: c.enabled && !problem, model: model ?? (c.enabled ? 'automático' : null), available, problem, quality: c.quality, cap: c.cap, spent: c.enabled ? await monthSpend(ctx) : 0, price: priceOf(model ?? '', c.quality) };
 }
 
 /** Gera uma imagem quadrada com a OpenAI. Lança HttpError com motivo claro (chave, limite, recusa). */
@@ -108,11 +118,14 @@ export async function gptImage(ctx: AppContext, leagueId: string, prompt: string
   const spent = await monthSpend(ctx);
   if (spent + EST[q] > c.cap) throw new HttpError(429, `Teto mensal de IA atingido (US$ ${spent.toFixed(2)} de US$ ${c.cap.toFixed(2)}). Use o gerador gratuito ou aumente OPENAI_MONTHLY_CAP_USD.`);
 
-  let { model } = await discoverModel(ctx);
-  if (!model) throw new HttpError(502, 'A chave da OpenAI não tem nenhum modelo de imagem liberado. Na OpenAI, confira os modelos permitidos do projeto.');
-
+  const d = await discoverModel(ctx);
+  const candidates = d.restricted
+    ? [...new Set([workingModel, c.model, ...FALLBACK_MODELS].filter((m): m is string => !!m && !missing.has(m)))]
+    : d.model ? [d.model] : [];
+  if (!candidates.length) throw new HttpError(502, 'A chave da OpenAI não tem nenhum modelo de imagem liberado. Na OpenAI, confira os modelos permitidos do projeto.');
+  let model = candidates.shift()!;
   const body: Record<string, unknown> = { model, prompt, size: '1024x1024', quality: q, n: 1 };
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     let r: Response;
     try {
       r = await fetch('https://api.openai.com/v1/images/generations', {
@@ -133,6 +146,8 @@ export async function gptImage(ctx: AppContext, leagueId: string, prompt: string
       const b64 = j.data?.[0]?.b64_json;
       if (!b64) throw new HttpError(502, 'A OpenAI não devolveu a imagem.');
       const cost = costFromUsage(model, j.usage) ?? EST[q];
+      workingModel = model;
+      if (cached) cached.model = model;
       must(await ctx.db.from('ai_image_usage').insert({ league_id: leagueId, engine: 'openai', model, quality: q, cost_usd: cost, purpose }), 'registro de gasto');
       return Buffer.from(b64, 'base64');
     }
@@ -145,17 +160,25 @@ export async function gptImage(ctx: AppContext, leagueId: string, prompt: string
       delete body[bad];
       continue;
     }
-    // modelo sumiu da conta: redescobre uma vez
-    if (/does not exist|model_not_found/i.test(msg + code) && attempt === 0) {
+    // modelo inexistente para esta chave: passa para o próximo nome conhecido
+    if (/does not exist|model_not_found|not have access/i.test(msg + code) && candidates.length) {
+      missing.add(model);
+      if (workingModel === model) workingModel = null;
+      model = candidates.shift()!;
+      body.model = model;
+      continue;
+    }
+    if (/does not exist|model_not_found/i.test(msg + code) && !d.restricted && attempt === 0) {
       cached = null;
-      const d = await discoverModel(ctx, true);
-      if (d.model && d.model !== model) {
-        model = d.model;
+      const d2 = await discoverModel(ctx, true);
+      if (d2.model && d2.model !== model) {
+        model = d2.model;
         body.model = model;
         continue;
       }
-      throw new HttpError(502, `A OpenAI diz que o modelo ${model} não existe para esta chave. Modelos de imagem visíveis: ${d.ids.join(', ') || 'nenhum'}.`);
+      throw new HttpError(502, `A OpenAI diz que o modelo ${model} não existe para esta chave. Modelos de imagem visíveis: ${d2.ids.join(', ') || 'nenhum'}.`);
     }
+    if (/does not exist|model_not_found/i.test(msg + code)) throw new HttpError(502, `Nenhum dos modelos de imagem conhecidos está liberado nesta chave (${[...missing].join(', ')}). Defina OPENAI_IMAGE_MODEL no Render com o nome certo.`);
     if (r.status === 401) throw new HttpError(502, 'A chave da OpenAI foi recusada. Confira OPENAI_API_KEY no Render.');
     if (/verif/i.test(msg)) throw new HttpError(403, 'A OpenAI exige verificar a organização para gerar imagens (Settings → Organization → General → Verify).');
     if (/insufficient_quota|billing/i.test(code) || /quota|billing/i.test(msg)) throw new HttpError(429, 'A conta da OpenAI está sem saldo ou chegou ao limite de gasto.');
