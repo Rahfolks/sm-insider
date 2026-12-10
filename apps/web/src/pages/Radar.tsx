@@ -3,7 +3,7 @@ import type { RadarItem } from '@sm/core';
 import { api, useAsync } from '../lib';
 import { Crest, Empty, ErrorBox, Loading, UTabs, useApp } from '../ui';
 
-type Tag = { coach: string | null; status: 'ok' | 'sem_numero' | 'opt_out' | 'sem_tecnico' };
+type Tag = { coach: string | null; status: 'ok' | 'sem_numero' | 'opt_out' | 'sem_tecnico' | 'anterior' };
 type Made = { id: string; program: string; name: string; mode: string | null; status: string; sent: boolean; scheduled: boolean };
 type Item = RadarItem & { tags: { home: Tag; away: Tag }; content: Made[]; status: 'pendente' | 'gerado' | 'agendado' | 'publicado' };
 type Res = { which: 'last' | 'next'; divisions: Array<{ name: string; round: number | null; items: Item[] }> };
@@ -14,7 +14,7 @@ const STATUS: Record<Item['status'], { cls: string; label: string }> = {
   agendado: { cls: 'warn', label: 'Agendado' },
   publicado: { cls: 'ok', label: 'Publicado' },
 };
-const TAG: Record<Tag['status'], string> = { ok: 'marca', sem_numero: 'sem número', opt_out: 'não quer ser marcado', sem_tecnico: 'sem técnico' };
+const TAG: Record<Tag['status'], string> = { ok: 'marca', sem_numero: 'sem número', opt_out: 'não quer ser marcado', sem_tecnico: 'sem técnico', anterior: 'jogo do técnico anterior, sem marcação' };
 const heat = (p: number) => (p >= 60 ? 'hot' : p >= 30 ? 'warm' : 'cold');
 
 /** Radar da Rodada: os confrontos processados, do maior potencial de resenha para o menor. */
@@ -82,7 +82,7 @@ export function Radar({ onCreate }: { onCreate: (program: string, opts: { matchI
                         {(['home', 'away'] as const).map((s) => {
                           const t = it.tags[s];
                           return (
-                            <span key={s} className={`tag ${t.status === 'ok' ? 'ok' : 'warn'}`}>
+                            <span key={s} className={`tag ${t.status === 'ok' ? 'ok' : t.status === 'anterior' ? '' : 'warn'}`}>
                               {t.coach ? `@${t.coach}` : it[s].name} · {TAG[t.status]}
                             </span>
                           );

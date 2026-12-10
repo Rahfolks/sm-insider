@@ -684,7 +684,7 @@ export function Editorial() {
         </div>
       )}
 
-      {tab !== 'criar' && (
+      {(tab === 'fila' || tab === 'publicados') && (
         <section>
           {queue.error && <ErrorBox error={queue.error} retry={queue.reload} />}
           {queue.loading && !queue.data ? (

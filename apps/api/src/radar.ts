@@ -61,9 +61,12 @@ export function registerRadar(app: FastifyInstance, ctx: AppContext) {
     // marcações: técnico ativo do clube com número validado
     const coaches = must(await ctx.db.from('coaches').select('id,name').eq('league_id', id).eq('active', true), 'técnicos') as Array<{ id: string; name: string }>;
     const contacts = await leagueContacts(ctx, id);
-    const tagOf = (clubId: string) => {
-      const name = view.coaches.find((c) => c.smClubId === clubId)?.name;
+    const tagOf = (clubId: string, played: boolean, date: string | null) => {
+      const cur = view.coaches.find((c) => c.smClubId === clubId);
+      const name = cur?.name;
       if (!name) return { coach: null, status: 'sem_tecnico' as const };
+      // jogo de antes da troca: o técnico atual não é marcado (o conteúdo diz "técnico do Clube")
+      if (played && date && cur?.since && date.slice(0, 10) < cur.since) return { coach: null, status: 'anterior' as const };
       const co = coaches.find((c) => c.name === name);
       const ct = co ? contacts.get(co.id) : undefined;
       return { coach: name, status: !ct ? ('sem_numero' as const) : ct.optOut ? ('opt_out' as const) : ('ok' as const) };
@@ -96,7 +99,7 @@ export function registerRadar(app: FastifyInstance, ctx: AppContext) {
           const made = linked(i.matchId);
           return {
             ...i,
-            tags: { home: tagOf(i.home.id), away: tagOf(i.away.id) },
+            tags: { home: tagOf(i.home.id, i.played, i.date), away: tagOf(i.away.id, i.played, i.date) },
             content: made,
             status: made.some((c) => c.sent) ? 'publicado' : made.some((c) => c.scheduled) ? 'agendado' : made.length ? 'gerado' : 'pendente',
           };
