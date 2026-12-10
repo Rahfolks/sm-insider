@@ -26,7 +26,7 @@ export function Radar({ onCreate }: { onCreate: (program: string, opts: { matchI
 
   const go = (it: Item, r: Item['recommended'][number]) => {
     if (r.program === 'memes') {
-      location.hash = 'memes';
+      location.hash = 'criar/memes';
       return;
     }
     onCreate(r.program, r.program === 'cara_a_cara' || r.program === 'pos_jogo' ? { matchId: it.matchId, mode: r.mode } : { division: it.division });

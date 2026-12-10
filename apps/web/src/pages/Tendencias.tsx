@@ -28,12 +28,12 @@ const FORMATS = [
 const when = (d: string | null) => (d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
 /** Radar de Tendências: futebol real cruzado com os elencos, referências editoriais e fontes. */
-export function Tendencias() {
+export function Tendencias({ only = 'real' }: { only?: 'real' | 'fontes' }) {
   const { league, role } = useApp();
   const toast = useToast();
   const admin = atLeast(role, 'league_admin');
   const data = useAsync(() => api<Res>(`/leagues/${league.id}/trends`), [league.id]);
-  const [tab, setTab] = useState<'real' | 'refs' | 'fontes'>('real');
+  const [tab, setTab] = useState<'real' | 'refs' | 'fontes'>(only === 'real' ? 'real' : 'fontes');
   const [onlyLeague, setOnlyLeague] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [ref, setRef] = useState({ url: '', title: '', note: '', format: 'meme' });
@@ -84,14 +84,22 @@ export function Tendencias() {
     <div className="wrap stack">
       <section className="card radar-head">
         <div>
-          <h2 className="h2" style={{ margin: 0 }}>Radar de Tendências</h2>
+          <h2 className="h2" style={{ margin: 0 }}>{only === 'real' ? 'Futebol real' : 'Fontes de notícias'}</h2>
           <p className="sm muted" style={{ margin: '6px 0 0' }}>
-            Manchetes do futebol real cruzadas com os jogadores dos elencos da liga, e referências de formato para inspirar o Insider. O app guarda só título, link e data de cada fonte e respeita o que cada site permite.
+            {only === 'real'
+              ? 'Manchetes do futebol real que citam jogadores dos elencos da liga. Escolha uma para virar post, ou monte o resumo da semana.'
+              : 'Sites lidos a cada 3 horas e referências de formato. O app guarda só título, link e data, e respeita o que cada site permite.'}
           </p>
         </div>
         <button className="btn" disabled={busy === 'refresh'} onClick={refresh}>{busy === 'refresh' ? <span className="spin" /> : 'Ler fontes agora'}</button>
       </section>
-      <UTabs value={tab} onChange={setTab} items={[['real', `Futebol real (${d.news.filter((n) => n.matches.length).length})`], ['refs', `Referências (${d.refs.length})`], ['fontes', `Fontes (${okSources}/${d.sources.length} ok)`]]} />
+      {only === 'real' ? (
+        <div className="row" style={{ alignItems: 'center' }}>
+          <a className="btn auto" href="#criar/giro_europeu">Montar resumo da semana por clube</a>
+        </div>
+      ) : (
+        <UTabs value={tab} onChange={setTab} items={[['fontes', `Fontes (${okSources}/${d.sources.length} ok)`], ['refs', `Referências (${d.refs.length})`]]} />
+      )}
 
       {tab === 'real' && (
         <section className="stack">
@@ -115,7 +123,7 @@ export function Tendencias() {
                     </div>
                   )}
                   {n.matches.length > 0 && (
-                    <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => { location.hash = `editorial/giro_europeu:${n.id}`; }}>
+                    <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => { location.hash = `criar/giro_europeu:${n.id}`; }}>
                       Gerar Futebol Real × Liga
                     </button>
                   )}

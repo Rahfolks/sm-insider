@@ -87,14 +87,14 @@ export function Memes() {
   );
 
   return (
-    <div className="stack">
+    <div className="wrap stack">
       <section className="card mq-hero">
-        <h1 className="h1" style={{ margin: 0 }}>Fábrica de Memes</h1>
+        <h2 className="h2" style={{ margin: 0 }}>Meme</h2>
         <p className="muted" style={{ margin: '4px 0 14px' }}>Escolha o alvo e toque em criar. O GPT escreve e desenha 3 memes com o que aconteceu na liga. Você aprova o que gostar; nada vai para o grupo sem você.</p>
 
         <div className="eyebrow">Sobre o quê?</div>
         <div className="chips" style={{ marginBottom: 10 }}>
-          {([['surpresa', '🎲 Surpreenda-me'], ['jogo', '⚽ Um jogo'], ['tecnico', '🎯 Um técnico']] as const).map(([k, l]) => (
+          {([['surpresa', 'Surpreenda-me'], ['jogo', 'Um jogo'], ['tecnico', 'Um técnico']] as const).map(([k, l]) => (
             <button key={k} className={alvo === k ? 'on' : ''} onClick={() => setAlvo(k)}>{l}</button>
           ))}
         </div>
@@ -116,7 +116,7 @@ export function Memes() {
         )}
         <input className="in" value={ideia} onChange={(e) => setIdeia(e.target.value)} maxLength={240} placeholder="Tem uma ideia? (opcional) ex.: zoar a defesa que levou 4" style={{ marginBottom: 12 }} />
         <button className="btn pri big" disabled={busy || !pronto || aiInfo?.gpt === false} onClick={criar} style={{ width: '100%' }}>
-          {busy ? <><span className="spin" /> Criando 3 memes… (até 1 min)</> : '✨ Criar 3 memes'}
+          {busy ? <><span className="spin" /> Criando 3 memes… (até 1 min)</> : 'Criar 3 memes'}
         </button>
         <p className="sm faint" style={{ margin: '8px 0 0' }}>
           {aiInfo?.gpt === false
@@ -134,7 +134,7 @@ export function Memes() {
             {items.map((q) => (
               <div key={q.id} className={`mq-item${q.state ? ` ${q.state}` : ''}`}>
                 {q.url ? <img src={q.url} alt={q.legenda} /> : <div className="meme-ph">Sem prévia</div>}
-                <p className="sm" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>💬 {q.caption}</p>
+                <p className="sm" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{q.caption}</p>
                 {q.state === 'descartado' ? (
                   <span className="sm faint">Descartado</span>
                 ) : q.state === 'aprovado' ? (
@@ -148,7 +148,7 @@ export function Memes() {
               </div>
             ))}
           </div>
-          <button className="btn" disabled={busy} onClick={criar} style={{ marginTop: 12 }}>{busy ? 'Criando…' : '🔄 Criar outros 3'}</button>
+          <button className="btn" disabled={busy} onClick={criar} style={{ marginTop: 12 }}>{busy ? 'Criando…' : 'Criar outros 3'}</button>
         </section>
       )}
 

@@ -109,7 +109,7 @@ export function Papo() {
                     <p style={{ marginTop: 6 }}><Rich text={it.body} names={names} /></p>
                     {it.data_snapshot.poll && (
                       <div className="papo-poll">
-                        <b>📊 {it.data_snapshot.poll.question}</b>
+                        <b>Enquete: {it.data_snapshot.poll.question}</b>
                         {it.data_snapshot.poll.options.map((o) => <span key={o}>○ {o}</span>)}
                       </div>
                     )}

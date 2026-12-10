@@ -1,36 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, configured, supabase, useAsync, useHash, useSession } from './lib';
 import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, setCrests, useToast, type Me, type Role, type ViewData } from './ui';
-import { Dashboard } from './pages/Dashboard';
-import { Competicoes } from './pages/Competicoes';
-import { Insider } from './pages/Insider';
-import { Editorial } from './pages/Editorial';
-import { Resenha } from './pages/Resenha';
-import { Papo } from './pages/Papo';
-import { Memes } from './pages/Memes';
-import { Treinadores } from './pages/Treinadores';
-import { Tendencias } from './pages/Tendencias';
-import { WhatsApp } from './pages/WhatsApp';
-import { Autopilot } from './pages/Autopilot';
-import { Atividades, Publicacoes } from './pages/Logs';
-import { Config } from './pages/Config';
+import { Ajustes, Criar, Fila, Grupo, Inicio, LEGACY, Liga } from './pages/Sections';
 
-type Route = { key: string; label: string; icon: string; min: Role; group?: string; page: () => JSX.Element | null };
+type Route = { key: string; label: string; icon: string; min: Role; page: () => JSX.Element | null };
 const ROUTES: Route[] = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'dash', min: 'coach', page: Dashboard },
-  { key: 'insider', label: 'Central Insider', icon: 'news', min: 'coach', page: Insider },
-  { key: 'competicoes', label: 'Competições', icon: 'trophy', min: 'coach', page: Competicoes },
-  { key: 'editorial', label: 'Central Editorial', icon: 'pen', min: 'editor', group: 'Produção', page: Editorial },
-  { key: 'papo', label: 'Resenha do dia', icon: 'chat', min: 'editor', group: 'Produção', page: Papo },
-  { key: 'tendencias', label: 'Radar de Tendências', icon: 'news', min: 'editor', group: 'Produção', page: Tendencias },
-  { key: 'memes', label: 'Central de Memes', icon: 'bolt', min: 'editor', group: 'Produção', page: Memes },
-  { key: 'resenha', label: 'Respostas do grupo', icon: 'chat', min: 'editor', group: 'Produção', page: Resenha },
-  { key: 'publicacoes', label: 'Publicações', icon: 'send', min: 'editor', group: 'Produção', page: Publicacoes },
-  { key: 'treinadores', label: 'Treinadores', icon: 'user', min: 'league_admin', group: 'Produção', page: Treinadores },
-  { key: 'autopilot', label: 'Autopilot', icon: 'bolt', min: 'league_admin', group: 'Produção', page: Autopilot },
-  { key: 'whatsapp', label: 'WhatsApp Connect', icon: 'wa', min: 'superadmin', group: 'Sistema', page: WhatsApp },
-  { key: 'atividades', label: 'Histórico de atividades', icon: 'log', min: 'league_admin', group: 'Sistema', page: Atividades },
-  { key: 'config', label: 'Configurações', icon: 'cog', min: 'league_admin', group: 'Sistema', page: Config },
+  { key: 'inicio', label: 'Início', icon: 'home', min: 'coach', page: Inicio },
+  { key: 'criar', label: 'Criar', icon: 'plus', min: 'editor', page: Criar },
+  { key: 'fila', label: 'Fila', icon: 'inbox', min: 'editor', page: Fila },
+  { key: 'liga', label: 'Liga', icon: 'trophy', min: 'coach', page: Liga },
+  { key: 'grupo', label: 'Grupo', icon: 'chat', min: 'editor', page: Grupo },
+  { key: 'ajustes', label: 'Ajustes', icon: 'cog', min: 'league_admin', page: Ajustes },
 ];
 
 const Logo = () => (
@@ -142,8 +122,12 @@ function Shell({ me }: { me: Me }) {
   const league = me.leagues.find((l) => l.id === leagueId);
   const role: Role = me.isSuperadmin ? 'superadmin' : (me.memberships.find((m) => m.league_id === leagueId)?.role ?? 'coach');
   const view = useAsync(() => (league ? api<ViewData>(`/leagues/${league.id}/view`) : Promise.resolve(null)), [leagueId]);
-  const [route] = useHash();
-  const [more, setMore] = useState(false);
+  const [route, arg] = useHash();
+  // endereços antigos (#editorial/..., #memes, #competicoes...) viram os novos
+  useEffect(() => {
+    const to = LEGACY[route];
+    if (to) location.replace(`#${to}${arg && !to.includes('/') ? `/${arg}` : ''}`);
+  }, [route, arg]);
   setCrests(view.data?.crests);
 
   if (!league)
@@ -160,31 +144,32 @@ function Shell({ me }: { me: Me }) {
     );
 
   const allowed = ROUTES.filter((r) => atLeast(role, r.min));
-  const current = allowed.find((r) => r.key === route) ?? (route === 'jogo' ? allowed.find((r) => r.key === 'competicoes') : undefined) ?? allowed[0]!;
+  const current = allowed.find((r) => r.key === route) ?? allowed[0]!;
   const Page = current.page;
-  const navLinks = (onClick?: () => void) => {
-    let lastGroup: string | undefined;
-    return allowed.map((r) => {
-      const head = r.group && r.group !== lastGroup ? <div className="navgrp">{r.group}</div> : null;
-      lastGroup = r.group;
-      return (
-        <div key={r.key}>
-          {head}
-          <a href={`#${r.key}`} className={r.key === current.key ? 'on' : ''} onClick={onClick}>
-            <Icon k={r.icon} />
-            <span>{r.label}</span>
-          </a>
-        </div>
-      );
-    });
-  };
+  const nav = allowed.filter((r) => r.key !== 'ajustes');
+  const settings = allowed.find((r) => r.key === 'ajustes');
 
   return (
     <AppCtx.Provider value={{ me, league, role, view: view.data, viewError: view.error, viewLoading: view.loading, reloadView: view.reload }}>
       <div className="app">
         <aside className="side" aria-label="Navegação principal">
           <Logo />
-          <nav className="nav">{navLinks()}</nav>
+          <nav className="nav">
+            {nav.map((r) => (
+              <a key={r.key} href={`#${r.key}`} className={r.key === current.key ? 'on' : ''}>
+                <Icon k={r.icon} />
+                <span>{r.label}</span>
+              </a>
+            ))}
+          </nav>
+          {settings && (
+            <nav className="nav nav-foot">
+              <a href="#ajustes" className={current.key === 'ajustes' ? 'on' : ''}>
+                <Icon k="cog" />
+                <span>Ajustes</span>
+              </a>
+            </nav>
+          )}
         </aside>
         <main>
           <header className="top">
@@ -216,6 +201,11 @@ function Shell({ me }: { me: Me }) {
                 {league.name} · T{league.season}
               </span>
             )}
+            {settings && (
+              <a className="btn ghost show-m" href="#ajustes" aria-label="Ajustes">
+                <Icon k="cog" />
+              </a>
+            )}
             <button className="btn ghost" onClick={() => supabase.auth.signOut()} title={me.email ?? ''}>
               Sair
             </button>
@@ -234,28 +224,14 @@ function Shell({ me }: { me: Me }) {
           )}
         </main>
       </div>
-      <nav className="bnav" aria-label="Navegação inferior">
-        {allowed.slice(0, 4).map((r) => (
+      <nav className="bnav" aria-label="Navegação inferior" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
+        {nav.map((r) => (
           <a key={r.key} href={`#${r.key}`} className={r.key === current.key ? 'on' : ''}>
             <Icon k={r.icon} />
-            {r.label.replace('Central ', '')}
+            {r.label}
           </a>
         ))}
-        <button onClick={() => setMore(true)}>
-          <Icon k="more" />
-          Mais
-        </button>
       </nav>
-      {more && (
-        <div className="modal" onClick={(e) => e.target === e.currentTarget && setMore(false)}>
-          <div className="sheet">
-            <div className="tabs">
-              <button onClick={() => setMore(false)}>Fechar</button>
-            </div>
-            <nav className="nav">{navLinks(() => setMore(false))}</nav>
-          </div>
-        </div>
-      )}
     </AppCtx.Provider>
   );
 }

@@ -76,7 +76,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
 /** Rota atual a partir do #hash (ex.: #competicoes, #jogo-123). */
 export function useHash(): [string, string | null] {
   const read = () => {
-    const h = location.hash.slice(1) || 'dashboard';
+    const h = location.hash.slice(1) || 'inicio';
     const i = h.indexOf('/');
     return i < 0 ? ([h, null] as [string, null]) : ([h.slice(0, i), decodeURIComponent(h.slice(i + 1))] as [string, string]);
   };

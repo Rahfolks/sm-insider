@@ -81,7 +81,7 @@ export function Resenha() {
         <h2 className="h2">A Resenha da semana</h2>
         <p className="sm muted" style={{ marginTop: 0 }}>Destaque ao menos 2 falas. A matéria passa por aprovação antes de qualquer envio.</p>
         <div className="stat" style={{ marginBottom: 12 }}><b>{sel.length}</b><span>falas destacadas</span></div>
-        <button className="btn pri" style={{ width: '100%' }} disabled={sel.length < 2} onClick={() => go(`editorial/resenha_da_rodada:${sel.join(',')}`)}>Montar matéria</button>
+        <button className="btn pri" style={{ width: '100%' }} disabled={sel.length < 2} onClick={() => go(`criar/resenha_da_rodada:${sel.join(',')}`)}>Montar matéria</button>
         <h2 className="h2" style={{ marginTop: 22 }}>Quem mais participa</h2>
         {ranking.length ? ranking.map(([name, n]) => (
           <div key={name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 28px', gap: 10, alignItems: 'center', marginBottom: 10 }}>

@@ -97,7 +97,7 @@ export function Dashboard() {
       </section>
 
       <section className="card c5">
-        <h2 className="h2">Classificação<a className="more" href="#competicoes">Completa →</a></h2>
+        <h2 className="h2">Classificação<a className="more" href="#liga">Completa →</a></h2>
         <div className="tabs">{view.divisions.map((d, i) => <button key={d.name} className={i === div ? 'on' : ''} onClick={() => setDiv(i)}>{d.name}</button>)}</div>
         <StandingsTable rows={view.divisions[div]?.standings ?? []} compact />
       </section>
@@ -115,7 +115,7 @@ export function Dashboard() {
       </section>
 
       <section className="card c7">
-        <h2 className="h2">Últimos conteúdos<a className="more" href="#insider">Central Insider →</a></h2>
+        <h2 className="h2">Últimos conteúdos<a className="more" href="#inicio/materias">Todas →</a></h2>
         {content.loading && !content.data ? <Loading /> : content.data?.items.length ? content.data.items.slice(0, 5).map((c) => (
           <div key={c.id} className="item"><span className="tag br">{c.programs.name}</span><div><b>{c.title}</b><div className="sm muted">{ago(c.created_at)}</div></div>{atLeast(role, 'editor') && <span className="tag">{c.status}</span>}</div>
         )) : <Empty title="Nenhum conteúdo ainda">{atLeast(role, 'editor') ? 'Gere o primeiro na Central Editorial.' : 'As matérias da liga aparecem aqui.'}</Empty>}

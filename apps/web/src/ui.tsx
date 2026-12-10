@@ -3,6 +3,9 @@ import type { FormResult, LeagueView, Match, StandingRow } from '@sm/core';
 
 /* ---------- ícones ---------- */
 const P: Record<string, ReactNode> = {
+  home: <path d="M3 11 12 4l9 7M6 9.5V20h12V9.5" fill="none" stroke="currentColor" strokeWidth="1.8" />,
+  plus: <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" />,
+  inbox: <path d="M4 4h16v16H4zM4 14h5l1 2h4l1-2h5" fill="none" stroke="currentColor" strokeWidth="1.8" />,
   dash: <path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z" fill="currentColor" />,
   news: <path d="M4 4h13v16H6a2 2 0 0 1-2-2zm13 4h3v10a2 2 0 0 1-2 2M7 8h7M7 12h7M7 16h4" fill="none" stroke="currentColor" strokeWidth="1.8" />,
   chat: <path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" fill="none" stroke="currentColor" strokeWidth="1.8" />,

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { lastPlayedRound, nextRound, PROGRAMS, TONE_LABEL, TONES, type GenResult, type ProgramDef, type Tone } from '@sm/core';
-import { ago, api, ApiError, useAsync, useHash } from '../lib';
+import { ago, api, ApiError, go, useAsync, useHash } from '../lib';
 import { atLeast, Empty, ErrorBox, Icon, Loading, MatchCard, Notice, Sheet, UTabs, useApp, useToast } from '../ui';
 import { STATUS_LABEL, type ContentRow } from './Insider';
-import { Radar } from './Radar';
 
 type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; listen: boolean; jid: string | null };
 type Preview = { result: GenResult; ai?: { used: boolean; note?: string } };
@@ -303,11 +302,14 @@ function PosJogoBatch({ items, onDone }: { items: Row[]; onDone: () => void }) {
   );
 }
 
-export function Editorial() {
+export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: 'criar' | 'fila'; filaTab?: 'fila' | 'publicados' }) {
   const { view, league, role } = useApp();
   const toast = useToast();
   const [, arg] = useHash();
-  const [tab, setTab] = useState<'radar' | 'criar' | 'fila' | 'publicados'>('criar');
+  const [tab, setTab] = useState<'criar' | 'fila' | 'publicados'>(section === 'fila' ? filaTab : 'criar');
+  useEffect(() => {
+    if (section === 'fila') setTab(filaTab);
+  }, [section, filaTab]);
   const [program, setProgram] = useState<ProgramDef | null>(null);
   const [division, setDivision] = useState(view?.divisions[0]?.name ?? '');
   const [matchId, setMatchId] = useState('');
@@ -523,28 +525,8 @@ export function Editorial() {
 
   return (
     <div className="wrap">
-      <UTabs
-        value={tab}
-        onChange={setTab}
-        items={[
-          ['radar', 'Radar da Rodada'],
-          ['criar', 'Criar'],
-          ['fila', `Fila${pending.length ? ` (${pending.length})` : ''}`],
-          ['publicados', 'Publicados'],
-        ]}
-      />
-
-      {tab === 'radar' && (
-        <Radar
-          onCreate={(key, o) => {
-            const p = PROGRAMS.find((x) => x.key === key);
-            if (!p) return;
-            pick(p);
-            if (o.matchId) setMatchId(o.matchId);
-            if (o.mode) setMode(o.mode);
-            if (o.division) setDivision(o.division);
-          }}
-        />
+      {section === 'fila' && tab === 'criar' && (
+        <button className="btn auto" style={{ marginBottom: 12 }} onClick={() => { setEditing(null); setTab(filaTab); }}>← Voltar para a Fila</button>
       )}
 
       {tab === 'criar' && (
@@ -581,8 +563,6 @@ export function Editorial() {
                       const p = PROGRAMS.find((x) => x.key === k);
                       return p ? <button key={k} onClick={() => pick(p)}>{p.name}</button> : null;
                     })}
-                    <button onClick={() => setTab('radar')}>Radar da Rodada</button>
-                    <button onClick={() => { location.hash = 'memes'; }}>Central de Memes</button>
                   </div>
                   {GROUPS.map((g) => (
                     <div key={g.name} className={`pgroup acc${openGroup === g.name ? ' open' : ''}`}>
@@ -692,7 +672,7 @@ export function Editorial() {
                 </>
               )}
               {program.scope === 'quotes' && (
-                <p className="sm">{quoteIds.length ? `${quoteIds.length} fala(s) escolhidas.` : <a href="#resenha">Escolha as falas na Resenha →</a>}</p>
+                <p className="sm">{quoteIds.length ? `${quoteIds.length} fala(s) escolhidas.` : <a href="#grupo">Escolha as falas em Grupo →</a>}</p>
               )}
               <div className="eyebrow">Tom</div>
               <div className="chips">
@@ -772,7 +752,7 @@ export function Editorial() {
           <>
             <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Publicar</h2>
             <p className="muted" style={{ marginTop: 0 }}>{publishing.title}</p>
-            <PublishPanel item={publishing} onDone={() => { setPublishing(null); queue.reload(); if (saved) setSaved(null); setTab('publicados'); }} />
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); queue.reload(); if (saved) setSaved(null); if (section === 'fila') setTab('publicados'); else go('fila/publicados'); }} />
           </>
         )}
       </Sheet>

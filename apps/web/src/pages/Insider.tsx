@@ -68,7 +68,7 @@ export function Insider() {
           ))}
         </div>
       ) : (
-        <Empty title="Nenhuma matéria aqui ainda">{editor ? <>Gere conteúdo na <a href="#editorial">Central Editorial</a>.</> : 'As matérias aparecem aqui quando forem publicadas.'}</Empty>
+        <Empty title="Nenhuma matéria aqui ainda">{editor ? <>Gere conteúdo na <a href="#criar">Criar</a>.</> : 'As matérias aparecem aqui quando forem publicadas.'}</Empty>
       )}
       <Sheet open={!!open} onClose={() => setOpen(null)}>
         {open && (

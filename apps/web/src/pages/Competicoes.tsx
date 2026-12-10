@@ -84,7 +84,7 @@ export function MatchSheet({ m, onClose }: { m: Match | null; onClose: () => voi
             </div>
           ))}
           {atLeast(role, 'editor') && (
-            <button className="btn pri" style={{ marginTop: 8 }} onClick={() => { onClose(); go(`editorial/cara_a_cara:${m.smId}`); }}>
+            <button className="btn pri" style={{ marginTop: 8 }} onClick={() => { onClose(); go(`criar/cara_a_cara:${m.smId}`); }}>
               Levar para a Central Editorial
             </button>
           )}
