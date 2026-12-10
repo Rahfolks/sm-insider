@@ -556,7 +556,7 @@ export function Editorial() {
             <section className="stack" style={{ gap: 10 }}>
               <input className="in" placeholder="Buscar quadro (ex.: zebra, coletiva, mercado)" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Buscar quadro" />
               {find.trim() ? (
-                <div className="pgrid mini">
+                <div className="pgrid compact">
                   {PROGRAMS.filter((p) => !SOON.includes(p.key) && norm(`${p.name} ${p.description}`).includes(norm(find.trim()))).map((p) => (
                     <button key={p.key} className="pcard" onClick={() => pick(p)}>
                       <span className="pinfo"><b>{p.name}</b><span>{p.description}</span></span>
@@ -581,7 +581,7 @@ export function Editorial() {
                         <span className="acc-n">{g.keys.length}</span>
                       </button>
                       {openGroup === g.name && (
-                        <div className="pgrid mini">
+                        <div className="pgrid compact">
                           {g.keys.map((k) => {
                             const p = PROGRAMS.find((x) => x.key === k);
                             if (!p) return null;

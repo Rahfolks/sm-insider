@@ -374,8 +374,8 @@ details.meme-data[open] > summary { margin-bottom: 6px; }
 .acc-n { flex: none; min-width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; background: var(--raised); font-weight: 700; font-size: 13px; }
 .pgroup.acc.open .acc-n { background: var(--brand); color: #fff; }
 .pgroup.acc .pgrid { padding: 0 12px 12px; }
-.pgrid.mini { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-.pgrid.mini .pcard { padding: 8px; gap: 10px; }
-.pgrid.mini .thumb { width: 40px; height: 50px; flex: none; }
-.pgrid.mini .pinfo b { font-size: 16px; }
-.pgrid.mini .pinfo span { font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pgrid.compact { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.pgrid.compact .pcard { padding: 8px; gap: 10px; }
+.pgrid.compact .thumb { width: 40px; height: 50px; flex: none; }
+.pgrid.compact .pinfo b { font-size: 16px; }
+.pgrid.compact .pinfo span { font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
