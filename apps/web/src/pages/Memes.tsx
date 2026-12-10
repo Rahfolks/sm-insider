@@ -5,8 +5,9 @@ import { atLeast, Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Img = { image: string; url: string | null; source: 'ia' | 'upload' | 'dados' | 'biblioteca' };
-type IdeasRes = { ideas: MemeIdea[]; phrases: string[]; level: MemeLevel; auto: boolean; bestTime: { hour: number | null; sample: number }; library: Record<string, number> };
+type Img = { image: string; url: string | null; source: 'ia' | 'upload' | 'dados' | 'biblioteca'; engine?: 'gpt' | 'gratuito'; note?: string | null };
+type AiInfo = { gpt: boolean; model: string; quality: string; cap: number; spent: number; price: number };
+type IdeasRes = { ideas: MemeIdea[]; phrases: string[]; level: MemeLevel; auto: boolean; bestTime: { hour: number | null; sample: number }; library: Record<string, number>; ai?: AiInfo };
 type LibItem = { id: string; tag: string; label: string | null; image: string; url: string | null };
 type Hist = { id: string; title: string; body: string; status: string; created_at: string; quadro: string | null; url: string | null; sent: Array<{ at: string | null; group: string | null }> };
 
@@ -26,6 +27,7 @@ export function Memes() {
 
   const [format, setFormat] = useState<MemeFormat>('post');
   const [style, setStyle] = useState<MemeStyle>('foto');
+  const [engine, setEngine] = useState<'auto' | 'gratuito'>('auto');
   const [scenes, setScenes] = useState<[string, string]>(['', '']);
   const [legenda, setLegenda] = useState('');
   const [top, setTop] = useState('');
@@ -138,8 +140,10 @@ export function Memes() {
   };
   const gen = () =>
     run(async () => {
-      const r = await api<Img>(`/leagues/${league.id}/memes/image`, { method: 'POST', body: { scene: scenes[slot], style, clubId: club || null } });
-      setCool(45);
+      const r = await api<Img>(`/leagues/${league.id}/memes/image`, { method: 'POST', body: { scene: scenes[slot], style, clubId: club || null, engine: gptOn ? engine : 'gratuito' } });
+      if (r.engine !== 'gpt') setCool(45);
+      if (r.note) toast(r.note, true);
+      if (r.engine === 'gpt') ideas.reload();
       return r;
     });
   const fromData = (card: MemeCard) => run(() => api<Img>(`/leagues/${league.id}/memes/card`, { method: 'POST', body: card }));
@@ -230,6 +234,9 @@ export function Memes() {
   const suggestedTag = reactions[slot] ?? null;
   const pic = (i: 0 | 1) => (imgs[i]?.url ? <img src={imgs[i]!.url!} alt="" /> : <div className="meme-ph">{busy === 'img' && slot === i ? <span className="spin" /> : two ? (i === 0 ? 'Imagem 1' : 'Imagem 2') : 'A imagem aparece aqui'}</div>);
   const bt = ideas.data?.bestTime;
+  const ai = ideas.data?.ai;
+  const gptOn = !!ai?.gpt && engine === 'auto';
+  const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
 
   return (
     <div className="wrap">
@@ -365,8 +372,21 @@ export function Memes() {
             {!libItems.length && <span className="sm faint">A Biblioteca está vazia. Adicione reações lá embaixo para usar aqui e nos memes automáticos.</span>}
           </div>
 
-          <details className="meme-data">
+          <details className="meme-data" open={!!ai?.gpt}>
             <summary><b>Gerar com IA</b> <span className="sm faint">· cenas de futebol com pessoas genéricas</span></summary>
+            {ai?.gpt ? (
+              <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className="chips">
+                  <button className={engine === 'auto' ? 'on' : ''} onClick={() => setEngine('auto')}>GPT (melhor)</button>
+                  <button className={engine === 'gratuito' ? 'on' : ''} onClick={() => setEngine('gratuito')}>Gratuito</button>
+                </div>
+                <span className="sm faint">
+                  {engine === 'auto' ? `≈ ${usd(ai.price)} por imagem · ` : ''}gasto estimado no mês: {usd(ai.spent)} de {usd(ai.cap)}
+                </span>
+              </div>
+            ) : (
+              <span className="sm faint">Usando o gerador gratuito. Com a chave da OpenAI no servidor, aparece a opção GPT, com imagens melhores e sem espera.</span>
+            )}
             <label className="f">
               Cena {two ? `(imagem ${slot + 1})` : ''} · pode escrever em português
               <textarea className="in" style={{ minHeight: 70 }} value={scenes[slot]} onChange={(e) => setScene(e.target.value)} maxLength={400} placeholder="ex.: goleiro caído no gol, chovendo" />
@@ -381,11 +401,11 @@ export function Memes() {
                 <button className={style === 'foto' ? 'on' : ''} onClick={() => setStyle('foto')}>Foto</button>
                 <button className={style === 'cartum' ? 'on' : ''} onClick={() => setStyle('cartum')}>Cartum</button>
               </div>
-              <button className="btn pri" disabled={busy === 'img' || cool > 0 || scenes[slot].trim().length < 5} onClick={gen}>
-                {busy === 'img' ? <><span className="spin" /> Gerando… (até 1 min)</> : cool > 0 ? `Próxima em ${cool}s` : 'Gerar imagem'}
+              <button className="btn pri" disabled={busy === 'img' || (!gptOn && cool > 0) || scenes[slot].trim().length < 5} onClick={gen}>
+                {busy === 'img' ? <><span className="spin" /> Gerando… (até 1 min)</> : !gptOn && cool > 0 ? `Próxima em ${cool}s` : gptOn ? 'Gerar com GPT' : 'Gerar imagem'}
               </button>
             </div>
-            <span className="sm faint">Uma imagem a cada 45 segundos, com a marca do gerador. Com um técnico marcado, o uniforme sai nas cores do escudo.</span>
+            <span className="sm faint">{gptOn ? 'GPT: sem espera e sem marca d\'água; se falhar, o app usa o gratuito.' : 'Gratuito: uma imagem a cada 45 segundos, com a marca do gerador.'} Com um técnico marcado, o uniforme sai nas cores do escudo.</span>
           </details>
 
           <h2 className="h2" style={{ margin: '8px 0 0' }}>2. Texto</h2>

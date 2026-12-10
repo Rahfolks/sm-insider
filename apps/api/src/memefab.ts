@@ -9,6 +9,7 @@ import { recentPhrases, saveContent } from './content.js';
 import { activity, must, type AppContext } from './context.js';
 import { loadLeagueView } from './leagueView.js';
 import { coachQuotes } from './quotes.js';
+import { aiStatus, gptConfig, gptImage } from './aiImage.js';
 import type { LeagueRow } from './sync.js';
 
 /*
@@ -228,7 +229,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     ]);
     const tags: Record<string, number> = {};
     for (const x of (lib.data ?? []) as Array<{ tag: string }>) tags[x.tag] = (tags[x.tag] ?? 0) + 1;
-    return { ...r, level: q.level ?? l.meme_level, auto: l.auto_memes, bestTime: best, library: tags };
+    return { ...r, level: q.level ?? l.meme_level, auto: l.auto_memes, bestTime: best, library: tags, ai: await aiStatus(ctx) };
   });
 
   /** Gera a imagem da cena com IA e guarda como rascunho. */
@@ -236,15 +237,27 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ scene: z.string().trim().min(5).max(400), style: z.enum(['foto', 'cartum']).default('foto'), seed: z.number().int().optional(), clubId: z.string().regex(/^\d+$/).nullable().optional() }).parse(req.body);
+    const b = z.object({ scene: z.string().trim().min(5).max(400), style: z.enum(['foto', 'cartum']).default('foto'), seed: z.number().int().optional(), clubId: z.string().regex(/^\d+$/).nullable().optional(), engine: z.enum(['auto', 'gpt', 'gratuito']).default('auto'), quality: z.enum(['low', 'medium', 'high']).optional() }).parse(req.body);
     if (BLOCK.test(b.scene)) throw new HttpError(400, 'Essa cena não dá. A Central faz zoeira de futebol, nada de conteúdo adulto, violento ou ofensivo.');
     const words = norm(b.scene).split(/[^a-z]+/);
     const hit = (await realNames(ctx, id)).find((n) => words.includes(n)) ?? words.find((w) => FAMOUS.has(w));
     if (hit) throw new HttpError(400, 'A IA não desenha pessoas reais (técnicos ou jogadores). Descreva a cena com personagens genéricos, ou use uma imagem da Biblioteca de reações.');
-    const wait = 46_000 - (Date.now() - lastAi);
-    if (wait > 0) throw new HttpError(429, `O gerador gratuito libera uma imagem a cada 45 segundos. Tente de novo em ${Math.ceil(wait / 1000)} s.`);
-    lastAi = Date.now();
     const prompt = `${b.scene}, ${memeStyle(b.style, await crestColors(b.clubId))}`;
+    // GPT (pago, melhor) quando configurado; o gratuito fica como reserva
+    let note: string | null = null;
+    if (b.engine !== 'gratuito' && gptConfig().enabled) {
+      try {
+        const buf = await gptImage(ctx, id, `${prompt}. Square social media image, no captions, no watermark.`, 'meme', b.quality);
+        return { ...(await storeDraft(ctx, id, buf, 'ia')), engine: 'gpt' as const, note: null };
+      } catch (e) {
+        if (b.engine === 'gpt' || (e instanceof HttpError && e.status === 400)) throw e;
+        note = `GPT indisponível (${(e as Error).message}). Usei o gerador gratuito.`;
+        ctx.log.warn({ err: (e as Error).message }, 'GPT falhou, usando gratuito');
+      }
+    } else if (b.engine === 'gpt') throw new HttpError(409, 'Geração com GPT não configurada (falta a chave da OpenAI no servidor).');
+    const wait = 46_000 - (Date.now() - lastAi);
+    if (wait > 0) throw new HttpError(429, `${note ? `${note} ` : ''}O gerador gratuito libera uma imagem a cada 45 segundos. Tente de novo em ${Math.ceil(wait / 1000)} s.`);
+    lastAi = Date.now();
     const url = `${POLL}${encodeURIComponent(prompt)}?width=768&height=768&safe=true&seed=${b.seed ?? Math.floor(Math.random() * 1e6)}`;
     let buf: Buffer;
     try {
@@ -259,7 +272,7 @@ export function registerMemeFactory(app: FastifyInstance, ctx: AppContext) {
       ctx.log.warn({ err: (e as Error).message }, 'gerador de imagens falhou');
       throw new HttpError(502, 'O gerador de imagens não respondeu. Tente de novo em instantes ou use uma imagem.');
     }
-    return storeDraft(ctx, id, buf, 'ia');
+    return { ...(await storeDraft(ctx, id, buf, 'ia')), engine: 'gratuito' as const, note };
   });
 
   /** Imagem com dados reais da liga: placar, tabela (atual ou de uma rodada) ou print da fala. */

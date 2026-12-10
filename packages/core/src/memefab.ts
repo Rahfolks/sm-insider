@@ -61,9 +61,10 @@ export const MEME_LEVELS: Array<{ key: MemeLevel; label: string; hint: string }>
   { key: 'pesada', label: 'Resenha pesada', hint: 'Sem dó do resultado, mas sem ataque pessoal' },
 ];
 
-export type Quadro = 'resenha_fc' | 'falou_nao_bancou' | 'envelheceu_mal' | 'print_eterno' | 'crise_no_ct' | 'cavalo_paraguaio' | 'bagre_de_luxo' | 'alo_professor' | 'expectativa';
+export type Quadro = 'mercado' | 'resenha_fc' | 'falou_nao_bancou' | 'envelheceu_mal' | 'print_eterno' | 'crise_no_ct' | 'cavalo_paraguaio' | 'bagre_de_luxo' | 'alo_professor' | 'expectativa';
 export const QUADROS: Record<Quadro, { emoji: string; label: string; hint: string }> = {
   resenha_fc: { emoji: '😂', label: 'Resenha FC', hint: 'O que aconteceu na rodada' },
+  mercado: { emoji: '💼', label: 'Reforço', hint: 'Contratação recente de um clube da liga' },
   falou_nao_bancou: { emoji: '🎙️', label: 'Falou e Não Bancou', hint: 'Falou no grupo e perdeu o jogo seguinte' },
   envelheceu_mal: { emoji: '👀', label: 'Envelheceu Mal', hint: 'Previsão do técnico que deu errado' },
   print_eterno: { emoji: '🤡', label: 'Print Eterno', hint: 'O print da fala contra a tabela de hoje' },
@@ -128,6 +129,8 @@ export const MEME_SCENES: Array<{ label: string; scene: string }> = [
   { label: 'Coletiva', scene: 'a tired football manager at a post-match press conference table with many microphones in front of him' },
   { label: 'Dirigente gastando', scene: 'a football club director in a suit happily holding stacks of cash on the pitch, stadium behind' },
   { label: 'Torcedor dormindo', scene: 'a football fan in a club shirt asleep in the stadium stands with his mouth open during a boring match' },
+  { label: 'Apresentação de reforço', scene: 'a new football signing being presented at the stadium, seen from behind, holding up a club shirt with both hands toward the cheering fans in the stands, camera flashes, celebratory atmosphere' },
+  { label: 'Assinatura do contrato', scene: 'close-up of hands signing a football contract on a desk next to a folded club shirt and a pen, club office background, dramatic lighting' },
   { label: 'Troféu', scene: 'a football captain lifting a golden trophy on the pitch, confetti falling, teammates celebrating' },
 ];
 
@@ -189,6 +192,11 @@ const B: Record<string, Bank> = {
     leve: ['O {clube} pagou {pago} no {jogador}.\n\n{jogos} jogos depois, nota {nota}:', 'Torcida do {clube} esperando o {jogador} render os {pago}:'],
     provocativo: ['Técnico do {clube}: "esse {jogador} vale cada centavo"\n\nO {jogador} com nota {nota} em {jogos} jogos:', '{pago} no {jogador}. Banco de reservas premium do {clube}:'],
     pesada: ['O {clube} pagou {pago} e comprou um enfeite de vestiário. {jogador}, nota {nota}:', 'Pagou {pago} no {jogador}. Já pode pedir reembolso?'],
+  },
+  reforco: {
+    leve: ['OFICIAL: {jogador} é o novo reforço do {clube}', 'Chegou! {jogador} desembarca no {clube} por {pago}'],
+    provocativo: ['OFICIAL: {jogador} é do {clube}.\n\nPagou {pago}. Vai render ou vai virar bagre?', 'O {clube} foi às compras: {jogador} por {pago}. Agora não tem mais desculpa'],
+    pesada: ['{clube} anuncia {jogador} por {pago}.\n\nA torcida: "agora vai". A tabela: "será?"', 'Reforço de {pago} no {clube}. Se não render, a conta vai pro técnico'],
   },
   facada: {
     leve: ['Técnico do {clube}: "esse {jogador} vale mesmo {pago}?"\n\nO vendedor:', 'O {clube} pagando {pago} num jogador que vale {valor}:'],
@@ -520,6 +528,28 @@ export function memeIdeas(league: LeagueView, opts: MemeIdeasOpts): { ideas: Mem
         clubId: f.toId,
       },
       6,
+    );
+
+  // Reforços recentes (contratação concluída por dinheiro nos últimos 14 dias)
+  const cutoff = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
+  const recentDeals = deals.filter((t) => !t.date || t.date.slice(0, 10) >= cutoff).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)).slice(0, 2);
+  for (const t of recentDeals)
+    add(
+      {
+        id: `reforco:${t.id}`,
+        quadro: 'mercado',
+        label: `Reforço · ${t.toName}`,
+        format: 'post',
+        legenda: say('reforco', { jogador: t.player, clube: t.toName, pago: money(t.amount) }),
+        top: `REFORÇO DO ${U(t.toName)}`,
+        bottom: `${U(t.player)} · ${U(money(t.amount))}`,
+        caption: cap(who(league, t.toId!, t.toName, t.date), `${t.player} chegou por ${money(t.amount)} 💼`),
+        scene: sc('Apresentação de reforço'),
+        reactions: ['dinheiro'],
+        cards: [null],
+        clubId: t.toId,
+      },
+      7,
     );
 
   // Falas dos técnicos no grupo: Falou e Não Bancou, Envelheceu Mal e Print Eterno
