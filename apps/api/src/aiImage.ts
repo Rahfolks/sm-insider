@@ -17,7 +17,9 @@ const PRICES: Record<string, Record<Quality, number>> = {
 export type Quality = 'low' | 'medium' | 'high';
 
 export function gptConfig() {
-  const key = process.env.OPENAI_API_KEY?.trim() || null;
+  // OPENAI_API_KEY; ou a mesma chave já usada para os textos (AI_API_KEY), quando ela é da OpenAI
+  const textKeyIsOpenAI = /api\.openai\.com/i.test(process.env.AI_BASE_URL ?? '') && !!process.env.AI_API_KEY?.trim();
+  const key = process.env.OPENAI_API_KEY?.trim() || (textKeyIsOpenAI ? process.env.AI_API_KEY!.trim() : null);
   const model = process.env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-1-mini';
   const q = (process.env.OPENAI_IMAGE_QUALITY?.trim() || 'medium') as Quality;
   const quality: Quality = ['low', 'medium', 'high'].includes(q) ? q : 'medium';
