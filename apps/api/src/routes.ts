@@ -223,6 +223,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     requireRole(u, c.league_id, g.kind === 'official' && b.mode === 'live' ? 'league_admin' : 'editor');
     if (b.scheduledAt && new Date(b.scheduledAt) < new Date(Date.now() - 60_000)) throw new HttpError(400, 'O horário de agendamento precisa estar no futuro.');
     const last = must(await ctx.db.from('content_versions').select('version').eq('content_id', cid).order('version', { ascending: false }).limit(1), 'versões') as Array<{ version: number }>;
+    // um envio que foi bloqueado ou falhou (ex.: limite do dia) não impede tentar de novo
+    await ctx.db.from('publications').delete().eq('dedupe_key', dedupeKey(cid, b.groupId, last[0]?.version ?? 1) + (b.mode === 'simulation' ? ':sim' : '')).in('status', ['blocked', 'failed']);
     const ins = await ctx.db
       .from('publications')
       .insert({
@@ -271,6 +273,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         const at = new Date(Date.now() + 15_000 + i * (b.spacingMin ?? 3) * 60_000).toISOString();
         const last = must(await ctx.db.from('content_versions').select('version').eq('content_id', cid).order('version', { ascending: false }).limit(1), 'versões') as Array<{ version: number }>;
+        await ctx.db.from('publications').delete().eq('dedupe_key', dedupeKey(cid, g.id, last[0]?.version ?? 1) + (b.mode === 'simulation' ? ':sim' : '')).in('status', ['blocked', 'failed']);
         const ins = await ctx.db.from('publications').insert({
           league_id: id,
           content_id: cid,
