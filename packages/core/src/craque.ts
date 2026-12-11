@@ -47,7 +47,7 @@ function analyse(view: LeagueView, divName: string, m: Match): CraqueCandidate[]
       reasons.push(`hat-trick (${goals} gols)`);
       pts += 4;
     } else if (goals === 2) reasons.push('2 gols no jogo');
-    else reasons.push('marcou');
+
     if (won && mine - theirs === 1) {
       // gol que fez a diferença: o último gol do vencedor que deixou o placar com 1 de vantagem
       const teamGoals = m.goals.filter((g) => g.smClubId === e.smClubId).sort((a, b) => (a.minute ?? 0) - (b.minute ?? 0));
@@ -76,6 +76,7 @@ function analyse(view: LeagueView, divName: string, m: Match): CraqueCandidate[]
       pts += 1;
     }
     if (!won && mine < theirs) pts -= 2; // gol em derrota vale menos
+    if (!reasons.length) reasons.push(mine < theirs ? 'gol na derrota' : 'marcou');
     const club = home ? m.home : m.away;
     out.push({
       player,
