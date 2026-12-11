@@ -1,5 +1,6 @@
 import { registerArteJogo } from './arteJogo.js';
 import { registerPosJogo } from './posJogo.js';
+import { registerCraque } from './craque.js';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import cors from '@fastify/cors';
 import pino from 'pino';
@@ -17,6 +18,7 @@ import { collectAllTrends, registerTrends } from './trends.js';
 import { SimulatedDriver } from './whatsapp/simulated.js';
 import { BaileysDriver } from './whatsapp/baileys.js';
 import { attachResenhaCapture } from './resenha.js';
+import { registerPollVotes } from './polls.js';
 import { syncAll } from './sync.js';
 import { runPublisher } from './publisher.js';
 import { runAutopilot } from './autopilot.js';
@@ -44,6 +46,7 @@ export async function buildApp(ctx: AppContext) {
   registerTrends(app, ctx);
   registerArteJogo(app, ctx);
   registerPosJogo(app, ctx);
+  registerCraque(app, ctx);
   return app;
 }
 
@@ -81,6 +84,8 @@ export async function main() {
   const ctx: AppContext = { env, db, wa, log };
 
   attachResenhaCapture(ctx);
+
+  registerPollVotes(ctx);
   const app = await buildApp(ctx);
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
 

@@ -499,3 +499,20 @@ body { background: var(--bg); color: var(--text); }
 .aj-res { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .aj-img img { width: 100%; display: block; border: 1px solid var(--ink); }
 @media (max-width: 760px) { .aj-res { grid-template-columns: minmax(0, 1fr); } }
+
+/* Craque da Rodada */
+.cq { max-width: 980px; }
+.cq-slots { display: grid; gap: 10px; }
+.cq-slot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cq-n { font: 800 40px/1 var(--disp); color: var(--brand); }
+.cq-made { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.cq-made img { width: 100%; display: block; border: 1px solid var(--ink); }
+.cq-body { white-space: pre-wrap; font: 400 15px/1.45 var(--body); margin: 0; background: var(--surface); border: 1px solid var(--line); padding: 12px; }
+.cq-vote { padding: 12px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.cq-bars { display: grid; gap: 6px; }
+.cq-bar { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px auto; gap: 8px; align-items: center; }
+.cq-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cq-bar i { display: block; height: 10px; background: var(--brand); min-width: 2px; }
+.cq-rank { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; }
+.cq-rank li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+@media (max-width: 760px) { .cq-made { grid-template-columns: minmax(0, 1fr); } .cq-bar { grid-template-columns: minmax(0, 1fr) 60px 28px auto; } }

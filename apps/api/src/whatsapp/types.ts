@@ -35,6 +35,18 @@ export interface IncomingMessage {
   at: Date;
 }
 
+export interface RawPollVote {
+  groupJid: string;
+  pollMsgId: string;
+  /** Possíveis JIDs de quem criou a enquete (número e LID do app). */
+  creatorJids: string[];
+  /** Possíveis JIDs de quem votou (LID e número). */
+  voterJids: string[];
+  encPayload: Uint8Array;
+  encIv: Uint8Array;
+  at: Date;
+}
+
 /**
  * Contrato do serviço de WhatsApp. O serviço anterior (sm-insider-whatsapp) pode
  * implementar esta mesma interface via HTTP no lugar do driver Baileys embutido.
@@ -50,6 +62,9 @@ export interface WhatsAppDriver {
   checkNumbers(digits: string[]): Promise<Array<{ digits: string; exists: boolean; jid: string | null }>>;
   sendText(jid: string, text: string, mentions?: string[]): Promise<{ messageId: string }>;
   sendImage(jid: string, image: Buffer, caption: string, mentions?: string[]): Promise<{ messageId: string }>;
-  sendPoll(jid: string, question: string, options: string[]): Promise<{ messageId: string }>;
+  /** Envia enquete. `secret` (base64) é a chave que permite ler os votos depois. */
+  sendPoll(jid: string, question: string, options: string[]): Promise<{ messageId: string; secret?: string }>;
   onMessage(handler: (m: IncomingMessage) => void | Promise<void>): void;
+  /** Voto (criptografado) numa enquete; quem recebe decifra com a chave guardada no envio. */
+  onPollVote?(handler: (v: RawPollVote) => void | Promise<void>): void;
 }

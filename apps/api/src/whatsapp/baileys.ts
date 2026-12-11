@@ -1,9 +1,10 @@
-import makeWASocket, { Browsers, DisconnectReason, type WASocket } from '@whiskeysockets/baileys';
+import makeWASocket, { Browsers, DisconnectReason, jidNormalizedUser, type WASocket } from '@whiskeysockets/baileys';
+import { randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import QRCode from 'qrcode';
 import { migrateLegacyToKeys, useSupabaseAuthState } from './authState.js';
-import type { IncomingMessage, WaGroupInfo, WaParticipant, WhatsAppDriver, WaStatus } from './types.js';
+import type { IncomingMessage, RawPollVote, WaGroupInfo, WaParticipant, WhatsAppDriver, WaStatus } from './types.js';
 
 const MAX_RETRIES = 6;
 
@@ -19,6 +20,7 @@ export class BaileysDriver implements WhatsAppDriver {
   private sock: WASocket | null = null;
   private st: WaStatus = { driver: 'baileys', state: 'disabled', since: new Date().toISOString() };
   private handlers: Array<(m: IncomingMessage) => void | Promise<void>> = [];
+  private pollHandlers: Array<(v: RawPollVote) => void | Promise<void>> = [];
   private retries = 0;
   private stopping = false;
 
@@ -103,8 +105,32 @@ export class BaileysDriver implements WhatsAppDriver {
       if (type !== 'notify') return;
       for (const msg of messages) {
         const jid = msg.key.remoteJid ?? '';
-        if (!jid.endsWith('@g.us') || msg.key.fromMe) continue;
+        if (!jid.endsWith('@g.us')) continue;
         const m = msg.message;
+        // voto em enquete: vai criptografado; repassa para quem guardou a chave da enquete
+        const pu = m?.pollUpdateMessage;
+        if (pu?.vote?.encPayload && pu.vote.encIv && pu.pollCreationMessageKey?.id) {
+          const k = msg.key as { participant?: string; participantAlt?: string };
+          const me = sock.user as { id?: string; lid?: string } | undefined;
+          const vote: RawPollVote = {
+            groupJid: jid,
+            pollMsgId: pu.pollCreationMessageKey.id,
+            creatorJids: [me?.id, me?.lid].filter((x): x is string => !!x).map((x) => jidNormalizedUser(x)),
+            voterJids: (msg.key.fromMe ? [me?.id, me?.lid] : [k.participant, k.participantAlt]).filter((x): x is string => !!x).map((x) => jidNormalizedUser(x)),
+            encPayload: pu.vote.encPayload as Uint8Array,
+            encIv: pu.vote.encIv as Uint8Array,
+            at: new Date(Number(msg.messageTimestamp ?? Date.now() / 1000) * 1000),
+          };
+          for (const h of this.pollHandlers) {
+            try {
+              await h(vote);
+            } catch (e) {
+              this.log.error({ err: (e as Error).message }, 'falha ao processar voto de enquete');
+            }
+          }
+          continue;
+        }
+        if (msg.key.fromMe) continue;
         const text = m?.conversation ?? m?.extendedTextMessage?.text ?? m?.imageMessage?.caption ?? '';
         if (!text.trim()) continue;
         const incoming: IncomingMessage = {
@@ -176,8 +202,13 @@ export class BaileysDriver implements WhatsAppDriver {
   }
 
   async sendPoll(jid: string, question: string, options: string[]) {
-    const r = await this.ready().sendMessage(jid, { poll: { name: question, values: options.slice(0, 12), selectableCount: 1 } });
-    return { messageId: r?.key.id ?? '' };
+    const secret = randomBytes(32);
+    const r = await this.ready().sendMessage(jid, { poll: { name: question, values: options.slice(0, 12), selectableCount: 1, messageSecret: secret } });
+    return { messageId: r?.key.id ?? '', secret: secret.toString('base64') };
+  }
+
+  onPollVote(handler: (v: RawPollVote) => void | Promise<void>) {
+    this.pollHandlers.push(handler);
   }
 
   onMessage(handler: (m: IncomingMessage) => void | Promise<void>) {

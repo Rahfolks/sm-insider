@@ -174,6 +174,14 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   const capa = await capaSpec();
   if (capa) return capa;
 
+  // Craque da Rodada (votação ou vencedor)
+  if ((c.programKey === 'craque_rodada' || c.programKey === 'craque_resultado') && c.data.craque) {
+    const k = c.data.craque as { round: number; items: Array<{ player: string; smClubId: string; club: string; reason: string; goals: number }>; winner?: { player: string; votes: number; total: number } };
+    const items = await Promise.all(k.items.map(async (it) => ({ player: it.player, club: it.club, crest: await crestDataUri(it.smClubId), reason: it.reason, goals: it.goals })));
+    const w = k.winner ? items.find((x) => x.player === k.winner!.player) : undefined;
+    return { kind: 'craque', round: k.round, items, winner: w ? { item: w, votes: k.winner!.votes, total: k.winner!.total } : undefined, footer: `Temporada ${season}` };
+  }
+
   switch (c.programKey) {
     case 'power_ranking': {
       if (!div) break;

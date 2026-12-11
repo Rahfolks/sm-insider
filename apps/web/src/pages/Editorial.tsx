@@ -533,7 +533,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
             {c.status === 'draft' && admin && <button className="btn pri" disabled={busy === `approve:${c.id}`} onClick={() => act(c, 'approve', true)}>{busy === `approve:${c.id}` ? <span className="spin" /> : 'Aprovar e publicar'}</button>}
             {['approved', 'scheduled', 'published'].includes(c.status) && <button className="btn pri" onClick={() => setPublishing(c)}>{c.status === 'published' ? 'Publicar de novo' : 'Publicar'}</button>}
             {c.status !== 'published' && <button className="mini" onClick={() => edit(c)}>Editar</button>}
-            {c.status !== 'published' && !['fabrica_memes', 'arte_jogo'].includes(c.programs.key) && <button className="mini" disabled={busy === `refresh:${c.id}`} onClick={() => refreshText(c)}>{busy === `refresh:${c.id}` ? <span className="spin" /> : 'Atualizar texto'}</button>}
+            {c.status !== 'published' && !['fabrica_memes', 'arte_jogo', 'craque_rodada', 'craque_resultado'].includes(c.programs.key) && <button className="mini" disabled={busy === `refresh:${c.id}`} onClick={() => refreshText(c)}>{busy === `refresh:${c.id}` ? <span className="spin" /> : 'Atualizar texto'}</button>}
             {art(c) && <button className="mini" disabled={busy === `art:${c.id}`} onClick={() => makeArt(c.id)}>Refazer arte</button>}
             {c.status === 'draft' && admin && <button className="mini" onClick={() => act(c, 'reject')}>Rejeitar</button>}
             {c.status === 'draft' && !admin && <span className="sm faint">Aguardando aprovação do admin</span>}

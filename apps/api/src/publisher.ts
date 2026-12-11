@@ -85,7 +85,13 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
       const img = pub.with_art === false ? null : await artworkBuffer(ctx, pub.content_id);
       messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text, tagged.mentions)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text, tagged.mentions)).messageId;
       const poll = pub.content_items.data_snapshot?.poll as { question?: string; options?: string[] } | undefined;
-      if (poll?.question && poll.options && poll.options.length >= 2) await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);
+      if (poll?.question && poll.options && poll.options.length >= 2) {
+        const sent = await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);
+        // guarda a chave da enquete para o app conseguir ler os votos
+        if (sent.secret && sent.messageId) {
+          await ctx.db.from('wa_polls').insert({ league_id: pub.league_id, content_id: pub.content_id, publication_id: pubId, group_jid: pub.wa_groups.jid!, msg_id: sent.messageId, secret: sent.secret, question: poll.question, options: poll.options.slice(0, 12) });
+        }
+      }
     }
     await ctx.db.from('publications').update({ status: 'sent', sent_at: new Date().toISOString(), wa_message_id: messageId, error: null }).eq('id', pubId);
     await ctx.db.from('content_items').update({ status: 'published', updated_at: new Date().toISOString() }).eq('id', pub.content_id);

@@ -257,6 +257,7 @@ export type ArtSpec =
   | { kind: 'coletiva'; footer: string; club?: ClubRef; coach: string; subtitle: string; questions: string[] }
   | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
+  | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]] }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
@@ -1050,6 +1051,66 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 }
 
+/* ---------- Craque da Rodada: votação (4 candidatos) e vencedor ---------- */
+export interface CraqueArtItem {
+  player: string;
+  club: string;
+  crest: string | null;
+  reason: string;
+  goals: number;
+}
+const GOLD = '#F2C230';
+
+function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
+  let b = '';
+  const head = (sub: string) => {
+    b += `<path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
+    b += text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' });
+    b += text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 });
+    b += text(`RODADA ${s.round}`, W - PAD, 102, { font: F.bold, size: 30, anchor: 'end', fill: C.muted, tracking: 0.1 });
+    b += text('CRAQUE', PAD, 260, { font: F.black, size: 150, fill: GOLD });
+    b += text('DA RODADA', PAD, 380, { font: F.black, size: 120, fill: C.text });
+    b += text(up(sub), PAD, 440, { font: F.bold, size: 30, fill: C.muted, tracking: 0.08 });
+  };
+  if (s.winner) {
+    const w = s.winner;
+    head(w.total ? `${w.votes} de ${w.total} votos · ${Math.round((w.votes / w.total) * 100)}%` : 'Escolhido pelo grupo');
+    b += `<rect x="${PAD}" y="490" width="${W - PAD * 2}" height="430" rx="28" fill="${C.panel}" stroke="${GOLD}" stroke-width="4"/>`;
+    b += crest(w.item.crest, w.item.club, W / 2, 610, 170);
+    const lines = wrap(up(w.item.player), F.black, 92, W - PAD * 2 - 80, 2);
+    lines.forEach((l, i) => (b += text(l, W / 2, 790 + i * 86, { font: F.black, size: 92, anchor: 'middle', fill: C.text })));
+    b += text(up(w.item.club), W / 2, 790 + lines.length * 86 - 20 + 26, { font: F.bold, size: 34, anchor: 'middle', fill: GOLD, tracking: 0.08 });
+    const rest = s.items.filter((x) => x.player !== w.item.player).slice(0, 3);
+    rest.forEach((it, i) => {
+      const y = 990 + i * 70;
+      b += text(`${i + 2}º`, PAD + 10, y, { font: F.black, size: 40, fill: C.muted });
+      b += text(up(it.player), PAD + 90, y, { font: F.black, size: 40, fill: C.text, maxWidth: 620 });
+      b += text(up(it.club), W - PAD, y, { font: F.bold, size: 28, anchor: 'end', fill: C.muted, maxWidth: 280 });
+    });
+  } else {
+    head('Vote na enquete do grupo');
+    s.items.slice(0, 4).forEach((it, i) => {
+      const y = 490 + i * 168;
+      b += `<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="148" rx="22" fill="${C.panel}" stroke="${C.line}" stroke-width="2"/>`;
+      b += text(String(i + 1), PAD + 44, y + 98, { font: F.black, size: 72, anchor: 'middle', fill: GOLD });
+      b += crest(it.crest, it.club, PAD + 150, y + 74, 96);
+      b += text(up(it.player), PAD + 220, y + 66, { font: F.black, size: 48, fill: C.text, maxWidth: W - PAD * 2 - 380 });
+      b += text(`${up(it.club)} · ${it.reason}`, PAD + 220, y + 112, { font: F.bold, size: 26, fill: C.muted, maxWidth: W - PAD * 2 - 380 });
+      b += `<rect x="${W - PAD - 130}" y="${y + 38}" width="104" height="72" rx="14" fill="${C.panel2}"/>`;
+      b += text(String(it.goals), W - PAD - 78, y + 86, { font: F.black, size: 46, anchor: 'middle', fill: C.text });
+      b += text(it.goals === 1 ? 'GOL' : 'GOLS', W - PAD - 78, y + 106, { font: F.bold, size: 16, anchor: 'middle', fill: C.muted, tracking: 0.1 });
+    });
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs><radialGradient id="cg" cx="0.85" cy="0.1" r="0.9"><stop offset="0" stop-color="${GOLD}" stop-opacity="0.22"/><stop offset="1" stop-color="${C.bg}" stop-opacity="0"/></radialGradient></defs>
+  <rect width="${W}" height="${H}" fill="${C.bg}"/><rect width="${W}" height="${H}" fill="url(#cg)"/>
+  ${b}
+  <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
+  ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
 /* ---------- Capa: foto (GPT) ou cores dos clubes + manchete, estilo página de resenha ---------- */
 export type CapaScene = 'pre' | 'win' | 'draw' | 'news' | 'generic';
 
@@ -1159,6 +1220,8 @@ export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'capa':
       return capaArt(spec);
+    case 'craque':
+      return craqueArt(spec);
     case 'ranking':
       return ranking(spec);
     case 'match':
