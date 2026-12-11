@@ -179,7 +179,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     const k = c.data.craque as { round: number; items: Array<{ player: string; smClubId: string; club: string; reason: string; goals: number }>; winner?: { player: string; votes: number; total: number } };
     const items = await Promise.all(k.items.map(async (it) => ({ player: it.player, club: it.club, crest: await crestDataUri(it.smClubId), reason: it.reason, goals: it.goals })));
     const w = k.winner ? items.find((x) => x.player === k.winner!.player) : undefined;
-    return { kind: 'craque', round: k.round, items, winner: w ? { item: w, votes: k.winner!.votes, total: k.winner!.total } : undefined, footer: `Temporada ${season}` };
+    const wc = k.winner ? k.items.find((x) => x.player === k.winner!.player)?.smClubId : undefined;
+    return { kind: 'craque', round: k.round, items, winner: w ? { item: w, votes: k.winner!.votes, total: k.winner!.total } : undefined, footer: `Temporada ${season}`, colors: wc ? await crestColors(wc) : [] };
   }
 
   switch (c.programKey) {

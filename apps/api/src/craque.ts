@@ -114,10 +114,10 @@ export function registerCraque(app: FastifyInstance, ctx: AppContext) {
       missing: [],
       actorId: u.id,
     });
-    const art = await createArtwork(ctx, league, saved.id, view);
+    const art = await createArtwork(ctx, league, saved.id, view, { ai: true });
     if (res) await ctx.db.from('wa_polls').update({ closed_at: new Date().toISOString() }).eq('id', res.pollId);
     must(await ctx.db.from('craque_winners').upsert({ league_id: id, season: league.season, round: k.round, player: winnerItem.player, sm_club_id: winnerItem.smClubId, club: winnerItem.club, votes: wv, total_votes: total, content_id: saved.id }, { onConflict: 'league_id,season,round' }), 'ranking');
     await ctx.db.from('content_items').update({ data_snapshot: { ...c.data_snapshot, resultId: saved.id } }).eq('id', cid);
-    return { id: saved.id, url: art.signedUrl, body };
+    return { id: saved.id, url: art.signedUrl, body, note: art.ai ?? null };
   });
 }

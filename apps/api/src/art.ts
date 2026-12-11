@@ -257,7 +257,7 @@ export type ArtSpec =
   | { kind: 'coletiva'; footer: string; club?: ClubRef; coach: string; subtitle: string; questions: string[] }
   | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
-  | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string }
+  | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]] }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
@@ -1072,7 +1072,24 @@ function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
     b += text('DA RODADA', PAD, 380, { font: F.black, size: 120, fill: C.text });
     b += text(up(sub), PAD, 440, { font: F.bold, size: 30, fill: C.muted, tracking: 0.08 });
   };
-  if (s.winner) {
+  if (s.winner && s.bg) {
+    // imagem do craque: foto gerada (pessoa genérica com as cores do clube) + nome e votos embaixo
+    const w = s.winner;
+    b += `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`;
+    b += `<rect width="${W}" height="${H}" fill="url(#shadeC)"/>`;
+    b += `<path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
+    b += text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' });
+    b += text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+    b += text(`RODADA ${s.round}`, W - PAD, 102, { font: F.bold, size: 30, anchor: 'end', fill: '#E6E9EE', tracking: 0.1 });
+    const lines = wrap(up(w.item.player), F.black, 110, W - PAD * 2 - 160, 2);
+    const base = H - 150 - (lines.length - 1) * 100;
+    b += `<rect x="${PAD}" y="${base - 230}" width="${width('CRAQUE DA RODADA', F.black, 44, 0.06) + 40}" height="64" rx="6" fill="${GOLD}"/>`;
+    b += text('CRAQUE DA RODADA', PAD + 20, base - 184, { font: F.black, size: 44, fill: '#0A0D12', tracking: 0.06 });
+    lines.forEach((l, i) => (b += text(l, PAD, base - 70 + i * 100, { font: F.black, size: 110, fill: '#FFFFFF' })));
+    b += crest(w.item.crest, w.item.club, W - PAD - 60, base - 150, 110);
+    const meta = `${up(w.item.club)}${w.total ? ` · ${w.votes} DE ${w.total} VOTOS (${Math.round((w.votes / w.total) * 100)}%)` : ''}`;
+    b += text(meta, PAD, base - 70 + lines.length * 100 - 40, { font: F.bold, size: 32, fill: GOLD, tracking: 0.06, maxWidth: W - PAD * 2 });
+  } else if (s.winner) {
     const w = s.winner;
     head(w.total ? `${w.votes} de ${w.total} votos · ${Math.round((w.votes / w.total) * 100)}%` : 'Escolhido pelo grupo');
     b += `<rect x="${PAD}" y="490" width="${W - PAD * 2}" height="430" rx="28" fill="${C.panel}" stroke="${GOLD}" stroke-width="4"/>`;
@@ -1102,7 +1119,8 @@ function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
     });
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <defs><radialGradient id="cg" cx="0.85" cy="0.1" r="0.9"><stop offset="0" stop-color="${GOLD}" stop-opacity="0.22"/><stop offset="1" stop-color="${C.bg}" stop-opacity="0"/></radialGradient></defs>
+  <defs><radialGradient id="cg" cx="0.85" cy="0.1" r="0.9"><stop offset="0" stop-color="${GOLD}" stop-opacity="0.22"/><stop offset="1" stop-color="${C.bg}" stop-opacity="0"/></radialGradient>
+  <linearGradient id="shadeC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.6"/><stop offset="0.2" stop-color="#05070A" stop-opacity="0"/><stop offset="0.55" stop-color="#05070A" stop-opacity="0.15"/><stop offset="0.8" stop-color="#05070A" stop-opacity="0.9"/><stop offset="1" stop-color="#05070A" stop-opacity="0.98"/></linearGradient></defs>
   <rect width="${W}" height="${H}" fill="${C.bg}"/><rect width="${W}" height="${H}" fill="url(#cg)"/>
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
@@ -1180,6 +1198,17 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
   ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
+}
+
+/** Foto do craque: jogador genérico com as cores do clube erguendo o troféu (nunca a pessoa real). */
+export function craquePrompt(colors: string[]): string {
+  const kit = colors.length ? `${colors.join(' and ')} kit` : 'team kit';
+  const scenes = [
+    `A professional football player in a ${kit} lifting a shiny golden "player of the round" trophy above his head, confetti falling, stadium floodlights, crowd cheering behind`,
+    `A professional football player in a ${kit} kissing a golden trophy, golden confetti, dramatic stadium lights at night`,
+    `A professional football player in a ${kit} posing proudly with arms crossed next to a golden trophy on a pedestal, smoke and spotlights, packed stadium`,
+  ];
+  return `${scenes[Math.floor(Math.random() * scenes.length)]}. Photorealistic sports photography, vertical 4:5, subject in the upper two thirds, lower part darker. Generic anonymous player, face partially turned or in shadow, not resembling any real person. No text, no letters, no numbers, no logos, no club crests, no sponsors.`;
 }
 
 /** Cena para o GPT desenhar o fundo da capa (sem texto, sem escudo, sem pessoa real). */

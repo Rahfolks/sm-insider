@@ -54,9 +54,23 @@ export function Craque() {
   const encerrar = async (cid: string, winner?: string) => {
     setBusy(cid);
     try {
-      const r = await api<{ id: string; url: string | null; body: string }>(`/leagues/${league.id}/craque/${cid}/encerrar`, { method: 'POST', body: winner ? { winner } : {} });
+      const r = await api<{ id: string; url: string | null; body: string; note: string | null }>(`/leagues/${league.id}/craque/${cid}/encerrar`, { method: 'POST', body: winner ? { winner } : {} });
       setMade({ ...r, kind: 'resultado' });
+      if (r.note && !r.note.startsWith('Imagem do craque gerada')) toast(r.note, true);
+      setTimeout(() => document.querySelector('.cq-made')?.scrollIntoView({ behavior: 'smooth' }), 80);
       d.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const outraImagem = async () => {
+    if (!made) return;
+    setBusy('img');
+    try {
+      const r = await api<{ signedUrl: string | null }>(`/content/${made.id}/art`, { method: 'POST', body: { ai: true } });
+      setMade({ ...made, url: r.signedUrl });
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -133,6 +147,9 @@ export function Craque() {
           <div className="stack">
             <pre className="cq-body">{made.body}</pre>
             <button className="btn pri" onClick={enviar}>{made.kind === 'voto' ? 'Aprovar e enviar com a enquete' : 'Aprovar e anunciar no grupo'}</button>
+            {made.kind === 'resultado' && (
+              <button className="btn" disabled={busy === 'img'} onClick={outraImagem}>{busy === 'img' ? <><span className="spin" /> Gerando imagem… (uns 20 s)</> : 'Gerar outra imagem do craque'}</button>
+            )}
             <p className="sm faint" style={{ margin: 0 }}>{made.kind === 'voto' ? 'A arte vai com o texto e, logo depois, a enquete do WhatsApp.' : 'O vencedor entrou no ranking da temporada.'}</p>
           </div>
         </section>

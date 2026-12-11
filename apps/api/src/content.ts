@@ -4,7 +4,7 @@ import { rewriteWithAI } from './ai.js';
 import { gptDuel, gptNews } from './gptWriter.js';
 import { newsForContent } from './trends.js';
 import sharp from 'sharp';
-import { capaPrompt, renderArtwork } from './art.js';
+import { capaPrompt, craquePrompt, renderArtwork } from './art.js';
 import { gptConfig, gptImage } from './aiImage.js';
 import { buildArtSpec } from './artSpec.js';
 import { activity, must, type AppContext } from './context.js';
@@ -110,6 +110,17 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
     } catch (e) {
       aiNote = `Foto do GPT indisponível (${(e as Error).message}); usadas as cores dos clubes.`;
       ctx.log.warn({ err: (e as Error).message }, 'fundo da capa pelo GPT falhou');
+    }
+  }
+  // Craque da Rodada (vencedor): imagem do craque gerada pelo GPT
+  if (spec.kind === 'craque' && spec.winner && opts.ai && gptConfig().enabled) {
+    try {
+      const img = await gptImage(ctx, league.id, craquePrompt(spec.colors ?? []), 'arte', undefined, '1024x1536');
+      const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).jpeg({ quality: 86 }).toBuffer();
+      spec.bg = `data:image/jpeg;base64,${jpg.toString('base64')}`;
+      aiNote = 'Imagem do craque gerada pelo GPT.';
+    } catch (e) {
+      aiNote = `Imagem do GPT indisponível (${(e as Error).message}); usada a arte sem foto.`;
     }
   }
   const png = await renderArtwork(spec);
