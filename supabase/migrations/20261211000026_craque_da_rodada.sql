@@ -45,3 +45,4 @@ create table if not exists public.craque_winners (
 alter table public.wa_polls enable row level security;
 alter table public.wa_poll_votes enable row level security;
 alter table public.craque_winners enable row level security;
+grant select, insert, update, delete on public.wa_polls, public.wa_poll_votes, public.craque_winners to service_role;
