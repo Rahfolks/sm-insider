@@ -116,8 +116,8 @@ export function applyParsed(world: Record<string, Any>, divs: Record<string, Par
 
 const sha = (s: string) => createHash('sha256').update(s).digest();
 
-export function bookmarklet(apiUrl: string, token: string) {
-  const code = `(async()=>{const B=document.createElement('div');B.textContent='Donos da Bola: lendo a tabela…';B.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:12px;background:#FF4D2E;color:#fff;font:600 16px/1.3 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);const alert=m=>{B.textContent=m;setTimeout(()=>B.remove(),8000)};try{const T='${token}',A='${apiUrl}/capture';const ok=u=>{try{const x=new URL(u);return x.origin===location.origin&&x.pathname.endsWith('/competition-ajax.php')&&x.searchParams.get('action')==='league'}catch(e){return false}};const all=[...new Set(performance.getEntriesByType('resource').map(e=>e.name))];const urls=all.filter(ok);const other=all.filter(u=>{try{const x=new URL(u);return x.origin===location.origin&&/-ajax\\.php$/.test(x.pathname)&&!ok(u)}catch(e){return false}}).slice(0,25);const raw=[];for(const u of other){try{const r=await fetch(u,{credentials:'include'});if(!r.ok)continue;const d=await r.json().catch(()=>null);if(d&&typeof d==='object')raw.push({url:u,data:d})}catch(e){}}if(!urls.length&&!raw.length){alert('SM Insider: abra a tabela da liga ou o elenco de um clube no Soccer Manager e toque no favorito de novo.');return}const got=[],seen=new Set();const get=async u=>{if(seen.has(u)||!ok(u))return null;seen.add(u);const r=await fetch(u,{credentials:'include'});if(!r.ok)return null;const d=await r.json().catch(()=>null);if(d&&d.gwData&&d.gwData.setupID&&d.tables){got.push({gwData:{setupID:d.gwData.setupID},tables:d.tables,fixtures:d.fixtures,results:d.results,playerTables:d.playerTables,compInfo:d.compInfo});return d}return null};for(const u of urls){const d=await get(u);if(!d)continue;const ids=(d.tables._leagueID||[]).map(String);const x=new URL(u);for(const [k,v] of [...x.searchParams]){if(!ids.includes(v))continue;for(const id of ids){if(id===v)continue;const y=new URL(x);y.searchParams.set(k,id);await get(y.href)}}}if(!got.length&&!raw.length){alert('SM Insider: não achei dados nesta página. Abra a tabela da liga ou o elenco de um clube e tente de novo.');return}const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,responses:got,raw})});const j=await r.json().catch(()=>({}));alert('SM Insider: '+(j.message||j.error||('falha HTTP '+r.status)))}catch(e){alert('SM Insider: '+e.message)}})();`;
+export function bookmarklet(apiUrl: string, token: string, clubs: string[] = []) {
+  const code = `(async()=>{const B=document.createElement('div');B.textContent='Donos da Bola: lendo a tabela…';B.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:12px;background:#FF4D2E;color:#fff;font:600 16px/1.3 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);const alert=m=>{B.textContent=m;setTimeout(()=>B.remove(),8000)};try{const T='${token}',A='${apiUrl}/capture';const ok=u=>{try{const x=new URL(u);return x.origin===location.origin&&x.pathname.endsWith('/competition-ajax.php')&&x.searchParams.get('action')==='league'}catch(e){return false}};const all=[...new Set(performance.getEntriesByType('resource').map(e=>e.name))];const urls=all.filter(ok);const other=all.filter(u=>{try{const x=new URL(u);return x.origin===location.origin&&/-ajax\\.php$/.test(x.pathname)&&!ok(u)}catch(e){return false}}).slice(0,25);const raw=[];for(const u of other){try{const r=await fetch(u,{credentials:'include'});if(!r.ok)continue;const d=await r.json().catch(()=>null);if(d&&typeof d==='object')raw.push({url:u,data:d})}catch(e){}}const C=${JSON.stringify(clubs)};const squads=[];const grab=(h,n)=>{let i=h.indexOf(n+' = ');if(i<0)return null;i=h.indexOf('{',i);let d=0,q=false,e=false;for(let j=i;j<h.length;j++){const c=h[j];if(q){if(e)e=false;else if(c==='\\\\')e=true;else if(c==='"')q=false;continue}if(c==='"')q=true;else if(c==='{')d++;else if(c==='}'){d--;if(!d){try{return JSON.parse(h.slice(i,j+1))}catch(x){return null}}}}return null};if(/soccermanager\\.com$/.test(location.hostname)){for(let k=0;k<C.length;k++){B.textContent='Donos da Bola: lendo elencos '+(k+1)+'/'+C.length+'…';try{const r=await fetch('/multiplayer.php?action=oppclub&clubid='+C[k]+'&xgw=0',{credentials:'include'});if(!r.ok)continue;const o=grab(await r.text(),'g_oppclubinitdata');const L=o&&o.SquadList&&o.SquadList.Players&&o.SquadList.Players.Full;if(!Array.isArray(L))continue;squads.push({club:String(o.clubID||C[k]),players:L.filter(p=>!p.youth).map(p=>({id:String(p.playerdataid),name:String(p.playername||''),surname:String(p.playersurname||''),rating:Number(p.rating)||null,value:Number(p.valueraw)||null,age:Number(p.age)||null,pos:String(p.playerpositionmainpos||'').replace(/<[^>]+>/g,''),apps:Number(p.app)||0,goals:Number(p.gs)||0,loaned:!!p.loaned}))})}catch(x){}}}if(!urls.length&&!raw.length&&!squads.length){alert('SM Insider: abra o Soccer Manager logado e toque no favorito de novo.');return}const got=[],seen=new Set();const get=async u=>{if(seen.has(u)||!ok(u))return null;seen.add(u);const r=await fetch(u,{credentials:'include'});if(!r.ok)return null;const d=await r.json().catch(()=>null);if(d&&d.gwData&&d.gwData.setupID&&d.tables){got.push({gwData:{setupID:d.gwData.setupID},tables:d.tables,fixtures:d.fixtures,results:d.results,playerTables:d.playerTables,compInfo:d.compInfo});return d}return null};for(const u of urls){const d=await get(u);if(!d)continue;const ids=(d.tables._leagueID||[]).map(String);const x=new URL(u);for(const [k,v] of [...x.searchParams]){if(!ids.includes(v))continue;for(const id of ids){if(id===v)continue;const y=new URL(x);y.searchParams.set(k,id);await get(y.href)}}}if(!got.length&&!raw.length&&!squads.length){alert('SM Insider: não achei dados nesta página. Abra a tabela da liga e tente de novo.');return}B.textContent='Donos da Bola: enviando…';const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,responses:got,raw,squads})});const j=await r.json().catch(()=>({}));alert('SM Insider: '+(j.message||j.error||('falha HTTP '+r.status)))}catch(e){alert('SM Insider: '+e.message)}})();`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 
@@ -223,6 +223,48 @@ async function ingestRaw(ctx: AppContext, leagueId: string, raw: Array<{ url?: u
   return { players, clubs: touched.size };
 }
 
+/** Elencos lidos das páginas de clube (g_oppclubinitdata.SquadList): id = playerdataid, o mesmo da artilharia. */
+export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Array<{ club?: unknown; players?: unknown }>) {
+  const clubs = must(await ctx.db.from('clubs').select('id,sm_club_id').eq('league_id', leagueId), 'clubes') as Array<{ id: string; sm_club_id: number }>;
+  const clubId = new Map(clubs.map((c) => [String(c.sm_club_id), c.id]));
+  const now = new Date().toISOString();
+  const rows: Array<Record<string, unknown>> = [];
+  let nClubs = 0;
+  for (const sq of squads) {
+    const cid = clubId.get(str(sq.club));
+    const ps = arr(sq.players);
+    if (!cid || !ps.length) continue;
+    nClubs++;
+    for (const p of ps as Array<Record<string, unknown>>) {
+      const id = str(p.id);
+      if (!/^\d+$/.test(id)) continue;
+      const surname = str(p.surname).trim();
+      const short = str(p.name).trim();
+      rows.push({ league_id: leagueId, sm_player_id: Number(id), club_id: cid, name: short || surname, sm_rating: num(p.rating), value: num(p.value), age: num(p.age), position: str(p.pos).slice(0, 40) || null, squad_synced_at: now });
+    }
+  }
+  if (!rows.length) return { clubs: 0, players: 0 };
+  // quem já existe (artilheiros) mantém o nome completo; só os novos entram com o nome curto do elenco
+  const ids = rows.map((r) => r.sm_player_id as number);
+  const existing = new Set<number>();
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await ctx.db.from('players').select('sm_player_id').eq('league_id', leagueId).in('sm_player_id', ids.slice(i, i + 300));
+    for (const d of data ?? []) existing.add(Number(d.sm_player_id));
+  }
+  const fresh = rows.filter((r) => !existing.has(r.sm_player_id as number));
+  const old = rows.filter((r) => existing.has(r.sm_player_id as number)).map(({ name: _n, ...r }) => r);
+  for (let i = 0; i < fresh.length; i += 300) must(await ctx.db.from('players').insert(fresh.slice(i, i + 300)), 'elenco novo');
+  for (let i = 0; i < old.length; i += 300) must(await ctx.db.from('players').upsert(old.slice(i, i + 300), { onConflict: 'league_id,sm_player_id' }), 'elenco');
+  // quem saiu do clube: o vínculo passa para o novo elenco na próxima leitura; os que não aparecem em nenhum elenco ficam sem clube
+  const seenIds = new Set(ids);
+  const capturedClubs = [...new Set(rows.map((r) => r.club_id as string))];
+  const { data: stale } = await ctx.db.from('players').select('sm_player_id').eq('league_id', leagueId).in('club_id', capturedClubs).not('squad_synced_at', 'is', null);
+  const gone = (stale ?? []).map((x) => Number(x.sm_player_id)).filter((x) => !seenIds.has(x));
+  if (gone.length && nClubs === clubs.length) await ctx.db.from('players').update({ club_id: null }).eq('league_id', leagueId).in('sm_player_id', gone);
+  await activity(ctx, { leagueId, action: 'capture.squads', entity: 'players', metadata: { clubs: nClubs, players: rows.length } });
+  return { clubs: nClubs, players: rows.length };
+}
+
 export function registerCapture(app: FastifyInstance, ctx: AppContext) {
   /** Gera (ou troca) o atalho de captura da liga. O token só aparece aqui; no banco fica o hash. */
   app.post('/leagues/:id/capture-token', async (req) => {
@@ -233,7 +275,8 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     must(await ctx.db.from('leagues').update({ capture_token_hash: sha(token).toString('hex') }).eq('id', id), 'token');
     await activity(ctx, { leagueId: id, actorId: u.id, action: 'capture.token', entity: 'leagues', entityId: id });
     const apiUrl = `${req.protocol}://${req.hostname}`;
-    return { bookmarklet: bookmarklet(apiUrl, token) };
+    const cl = must(await ctx.db.from('clubs').select('sm_club_id').eq('league_id', id), 'clubes') as Array<{ sm_club_id: number }>;
+    return { bookmarklet: bookmarklet(apiUrl, token, cl.map((c) => String(c.sm_club_id))) };
   });
 
   app.post('/capture', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
@@ -249,7 +292,8 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     const token = typeof body?.token === 'string' ? body.token : '';
     const responses = arr(body?.responses).slice(0, 10);
     const raw = arr(body?.raw).slice(0, 30) as Array<{ url?: unknown; data?: unknown }>;
-    if (!token || (!responses.length && !raw.length)) throw new HttpError(400, 'Nada para gravar.');
+    const squads = arr(body?.squads).slice(0, 40) as Array<{ club?: unknown; players?: unknown }>;
+    if (!token || (!responses.length && !raw.length && !squads.length)) throw new HttpError(400, 'Nada para gravar.');
 
     const hash = sha(token);
     const leagues = must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone,capture_token_hash').not('capture_token_hash', 'is', null), 'ligas') as Array<
@@ -264,11 +308,15 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
 
     // Outras páginas do SM (elenco de clube etc.): guarda o bruto e tenta extrair jogadores
     let squadNote = '';
+    if (squads.length) {
+      const r = await ingestSquads(ctx, league.id, squads);
+      squadNote = ` Elencos: ${r.clubs} clubes, ${r.players} jogadores.`;
+    }
     if (raw.length) {
       const r = await ingestRaw(ctx, league.id, raw);
-      squadNote = r.players ? ` Elencos: ${r.players} jogadores de ${r.clubs} clube(s).` : ' Página do SM guardada (sem elenco reconhecido).';
-      if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
+      if (r.players) squadNote += ` Outras páginas: ${r.players} jogadores.`;
     }
+    if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
 
     // Snapshot que a liga já usa (o mais recente que tem este game world)
     const heads = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at').order('updated_at', { ascending: false }), 'snapshots') as Array<{ user_id: string }>;

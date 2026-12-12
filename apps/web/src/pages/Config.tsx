@@ -83,10 +83,10 @@ export function Config() {
       <section className="card c12">
         <h2 className="h2">Atualizar a tabela pelo celular</h2>
         <ol className="stack sm" style={{ paddingLeft: 20, margin: '0 0 12px' }}>
-          <li>Toque em <b>Gerar atalho</b> e depois em <b>Copiar</b>.</li>
+          <li>Toque em <b>Gerar atalho</b> e depois em <b>Copiar</b>. Se você já tinha o favorito, troque o endereço dele pelo novo: o antigo para de funcionar.</li>
           <li>No Chrome ou Brave do celular, salve qualquer página nos favoritos. Edite esse favorito: nome <b>Donos da Bola</b> e, no endereço, apague tudo e cole o que você copiou.</li>
           <li>Abra o Soccer Manager logado e vá até a <b>tabela da Liga</b>.</li>
-          <li>Na barra de endereço, digite <b>Donos da Bola</b> e toque no favorito que aparece. Em alguns segundos surge “Tabela atualizada”.</li>
+          <li>Na barra de endereço, digite <b>Donos da Bola</b> e toque no favorito que aparece. O atalho lê a tabela e também os <b>elencos dos 20 clubes</b> (leva uns 30 segundos) e mostra “Tabela atualizada… Elencos: 20 clubes”.</li>
         </ol>
         <p className="sm faint">O atalho só lê a tabela, os resultados e os jogadores que a página da liga já carregou. Não faz nenhuma ação no jogo. Gerar um atalho novo invalida o anterior.</p>
         <div className="row" style={{ margin: '12px 0' }}>
