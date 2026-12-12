@@ -910,3 +910,4 @@ body { background: var(--bg); font-family: var(--body); }
 .wp-link-t b { font: 700 13px/1.25 var(--body); }
 .wp-link-t small { color: #667781; font-size: 12px; }
 .wp-url { color: #027eb5; word-break: break-all; }
+.hb-yt { background: #ff0033; color: #fff; font-size: 12px; }

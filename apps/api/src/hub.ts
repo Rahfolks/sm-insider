@@ -97,10 +97,18 @@ export async function buildHub(ctx: AppContext, league: LeagueRow, view: LeagueV
   };
   const seen = new Set<string>();
   const news = new Map<string, HubNews[]>();
+  const channels = new Map<string, HubNews[]>();
   for (const it of items) {
     const key = it.title.toLowerCase().slice(0, 80);
     if (seen.has(key)) continue;
     seen.add(key);
+    const channel = it.source_name?.match(/^(.+?)\s*·\s*YouTube$/)?.[1];
+    if (channel) {
+      const cl = channels.get(channel) ?? [];
+      if (cl.length < 8) cl.push({ id: it.id, title: it.title, url: it.url, source: channel, at: it.published_at ?? it.created_at, image: it.image_url, links: liga.mentioned(it.title), market: MARKET.test(it.title) });
+      channels.set(channel, cl);
+      continue;
+    }
     const code = compOf(it.title, it.comp) ?? 'OUTROS';
     const list = news.get(code) ?? [];
     if (list.length >= 12) continue;
@@ -122,7 +130,7 @@ export async function buildHub(ctx: AppContext, league: LeagueRow, view: LeagueV
     .flatMap((c) => [...c.live, ...c.results.filter((m) => now - Date.parse(m.utcDate) < 36 * 3600_000), ...c.upcoming.filter((m) => Date.parse(m.utcDate) - now < 36 * 3600_000)].map((m) => ({ ...m, compName: c.short, emblem: c.emblem })))
     .sort((a, b) => Math.abs(Date.parse(a.utcDate) - now) - Math.abs(Date.parse(b.utcDate) - now))
     .slice(0, 24);
-  return { configured: realConfigured(), fetchedAt: real?.fetchedAt ?? null, error: real?.error ?? null, strip, comps, others: news.get('OUTROS') ?? [] };
+  return { configured: realConfigured(), fetchedAt: real?.fetchedAt ?? null, error: real?.error ?? null, strip, comps, others: news.get('OUTROS') ?? [], channels: [...channels].map(([name, items]) => ({ name, items })) };
 }
 
 const tagOf = (l: LigaLink) => (l.coach ? `@${l.coach}` : `técnico do ${l.club}`);

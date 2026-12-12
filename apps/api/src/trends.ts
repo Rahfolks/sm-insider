@@ -50,8 +50,25 @@ async function allowed(url: string): Promise<boolean> {
 }
 
 type Status = 'ok' | 'bloqueado' | 'robots' | 'sem_itens' | 'erro';
+/** Canal do YouTube pela API oficial (YouTube Data API v3, chave grátis do Google). O feed RSS é proibido pelo robots.txt. */
+async function readYouTube(channelId: string): Promise<{ status: Status; error: string | null; items: Headline[] }> {
+  const key = process.env.YOUTUBE_API_KEY?.trim();
+  if (!key) return { status: 'erro', error: 'Falta a chave YOUTUBE_API_KEY no servidor (grátis no Google Cloud).', items: [] };
+  const playlist = `UU${channelId.slice(2)}`;
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=15&playlistId=${playlist}&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(15_000) });
+  const j = (await r.json().catch(() => ({}))) as { items?: Array<{ snippet?: { title?: string; publishedAt?: string; resourceId?: { videoId?: string }; thumbnails?: Record<string, { url?: string }> } }>; error?: { message?: string } };
+  if (!r.ok) return { status: r.status === 403 ? 'bloqueado' : 'erro', error: `YouTube: ${j.error?.message ?? `HTTP ${r.status}`}`, items: [] };
+  const items: Headline[] = (j.items ?? [])
+    .map((it) => it.snippet)
+    .filter((sn): sn is NonNullable<typeof sn> => !!sn?.title && !!sn.resourceId?.videoId && !/^(private|deleted) video$/i.test(sn.title))
+    .map((sn) => ({ url: `https://www.youtube.com/watch?v=${sn.resourceId!.videoId}`, title: sn.title!, published: sn.publishedAt ?? null, image: sn.thumbnails?.maxres?.url ?? sn.thumbnails?.high?.url ?? sn.thumbnails?.medium?.url ?? null }));
+  return items.length ? { status: 'ok', error: null, items } : { status: 'sem_itens', error: 'O canal não devolveu vídeos.', items: [] };
+}
+
 async function readSource(url: string): Promise<{ status: Status; error: string | null; items: Headline[] }> {
   try {
+    const yt = url.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})/);
+    if (yt) return await readYouTube(yt[1]!);
     if (!(await allowed(url))) return { status: 'robots', error: 'O robots.txt do site não permite leitura automática desta página.', items: [] };
     const r = await get(url);
     if (r.status === 401 || r.status === 403 || r.status === 429 || r.status === 451) return { status: 'bloqueado', error: `O site recusou a leitura automática (HTTP ${r.status}). Use a importação por link ou print.`, items: [] };

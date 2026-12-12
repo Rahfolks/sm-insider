@@ -7,7 +7,7 @@ type M = { id: number; comp: string; utcDate: string; status: string; matchday: 
 type Row = { position: number; team: string; points: number; played: number; won?: number; draw?: number; lost?: number; gd?: number; crest?: string | null; liga: Liga | null };
 type News = { id: string; title: string; url: string | null; source: string | null; at: string; image: string | null; links: Liga[]; market: boolean };
 type Comp = { code: string; name: string; short: string; emblem: string | null; live: M[]; results: M[]; upcoming: M[]; table: Row[]; news: News[] };
-type HubData = { configured: boolean; fetchedAt: string | null; error: string | null; strip: M[]; comps: Comp[]; others: News[] };
+type HubData = { configured: boolean; fetchedAt: string | null; error: string | null; strip: M[]; comps: Comp[]; others: News[]; channels?: Array<{ name: string; items: News[] }> };
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const dia = (iso: string) => {
@@ -131,6 +131,13 @@ export function Hub({ onPoll, busy }: { onPoll: (key: string, title: string) => 
       {!cur ? (
         <div className="hb-grid">
           <div className="hb-main">
+            {(h.channels ?? []).filter((ch) => ch.items.length).map((ch) => (
+              <section key={ch.name} className="hb-card">
+                <div className="hb-card-h"><span className="hb-circ sm hb-yt">▶</span><b>{ch.name}</b><small className="muted">vídeos novos</small></div>
+                {newsRow(ch.items[0]!, true)}
+                {ch.items.slice(1, 4).map((n) => newsRow(n))}
+              </section>
+            ))}
             {comps.filter((c) => c.news.length || c.upcoming.length || c.results.length).map((c) => (
               <section key={c.code} className="hb-card">
                 <div className="hb-card-h">
