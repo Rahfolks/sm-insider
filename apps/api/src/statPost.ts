@@ -133,7 +133,8 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
       purpose: 'post_stat',
       maxTokens: 900,
     });
-    let text = fixFlags(String(r.data.text ?? '')).trim();
+    // emoji colado na bandeira, como no original ("⚽🇦🇷Dybala")
+    let text = fixFlags(String(r.data.text ?? '')).replace(/(\p{Extended_Pictographic}\uFE0F?) +(?=\p{Regional_Indicator})/gu, '$1').trim();
     // o cabeçalho do perfil original não entra no card (o nosso já tem o Donos da Bola)
     text = text.replace(/^\**\s*[A-Z0-9_.]{3,30}\s*[✔✓☑️]*\s*\**\s*\n+/u, '');
     const label = String(r.data.label ?? '').trim().slice(0, 60) || 'Post colado';
