@@ -78,7 +78,17 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
   const stale = inactiveTags(raw, gone);
   if (stale.length) return fail('blocked', `O texto marca ${stale.map((n) => `@${n}`).join(', ')}, que não é mais técnico da liga. Edite o conteúdo (ou gere de novo) e envie outra vez.`);
   const tagged = await applyMentions(ctx, pub.league_id, raw);
-  const text = tagged.text;
+  let text = tagged.text;
+  // "marcar o grupo todo": menciona todos os participantes (notifica geral) com um @todos no topo
+  if ((pub.content_items.data_snapshot as Record<string, unknown> | null)?.mentionAll && pub.mode === 'live' && ctx.wa.status().state === 'connected') {
+    try {
+      const people = await ctx.wa.groupParticipants(pub.wa_groups.jid!);
+      tagged.mentions = [...new Set([...(tagged.mentions ?? []), ...people.map((p) => p.jid)])];
+      text = `📣 @todos\n\n${text}`;
+    } catch (e) {
+      ctx.log.warn({ err: (e as Error).message }, 'não consegui listar o grupo para marcar todos');
+    }
+  }
   try {
     let messageId: string;
     if (pub.mode === 'simulation') {

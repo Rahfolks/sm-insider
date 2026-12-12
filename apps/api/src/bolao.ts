@@ -95,7 +95,7 @@ export function registerBolao(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ matchIds: z.array(z.string().max(40)).min(1).max(6) }).parse(req.body);
+    const b = z.object({ matchIds: z.array(z.string().max(40)).min(1).max(6), mentionAll: z.boolean().default(false) }).parse(req.body);
     const league = await leagueOf(id);
     const view = await loadLeagueView(ctx, league);
     const all = view.divisions.flatMap((d) => d.matches.map((m) => ({ d, m })));
@@ -114,7 +114,7 @@ export function registerBolao(app: FastifyInstance, ctx: AppContext) {
       tone: 'provocativo',
       title: `Bolão da Rodada ${rounds.join(' e ')}`,
       body,
-      data: { plain: true, polls, topic: { key: `bolao:${rounds.join('-')}`, title: `Bolão da Rodada ${rounds.join(' e ')}`, kind: 'bolao' } },
+      data: { plain: true, mentionAll: b.mentionAll, polls, topic: { key: `bolao:${rounds.join('-')}`, title: `Bolão da Rodada ${rounds.join(' e ')}`, kind: 'bolao' } },
       missing: [],
       actorId: u.id,
       externalKey: `bolao:${id}:${chosen.map((x) => x.m.smId).sort().join(',')}`,

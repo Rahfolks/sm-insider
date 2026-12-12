@@ -41,10 +41,10 @@ function Meter({ v }: { v: number }) {
 }
 
 /** Prévia de como a mensagem e a enquete aparecem no WhatsApp. */
-function WaPreview({ message, question, options }: { message: string; question: string; options: string[] }) {
+function WaPreview({ message, question, options, all }: { message: string; question: string; options: string[]; all?: boolean }) {
   return (
     <div className="wp-prev" aria-label="Prévia no WhatsApp">
-      <div className="wp-bubble">{message || <span className="faint">Mensagem de chamada</span>}</div>
+      <div className="wp-bubble">{all && <><span className="wp-at">📣 @todos</span>{'\n\n'}</>}{message || <span className="faint">Mensagem de chamada</span>}</div>
       <div className="wp-bubble wp-poll">
         <b>{question || 'Pergunta da enquete'}</b>
         <small>Selecione uma opção</small>
@@ -66,7 +66,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
   const [aud, setAud] = useState<Audience | ''>('');
   const d = useAsync(() => api<CentralData>(`/leagues/${league.id}/central${division ? `?division=${encodeURIComponent(division)}` : ''}`), [league.id, division]);
   const view = useAsync(() => api<{ divisions: Array<{ name: string; standings: Array<{ smClubId: string; name: string }> }> }>(`/leagues/${league.id}/view`), [league.id]);
-  const [working, setWorking] = useState<{ s: Suggestion; draft: Draft; tried: string[] } | null>(null);
+  const [working, setWorking] = useState<{ s: Suggestion; draft: Draft; tried: string[]; mentionAll?: boolean } | null>(null);
   const [busy, setBusy] = useState('');
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [caso, setCaso] = useState('');
@@ -79,7 +79,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
     setBusy(s.key);
     try {
       const r = await api<{ suggestion: Suggestion; draft: Draft }>(`/leagues/${league.id}/central/draft`, { method: 'POST', body: s.key.startsWith('manual:') ? { manual: { category: s.category, context: caso.trim(), clubs: casoClubs }, avoid: tried, audience } : { key: s.key, avoid: tried, audience } });
-      setWorking({ s: r.suggestion, draft: r.draft, tried: [...tried, r.draft.question] });
+      setWorking((w) => ({ s: r.suggestion, draft: r.draft, tried: [...tried, r.draft.question], mentionAll: r.suggestion.audience === 'geral' ? (w?.s.key === r.suggestion.key ? w.mentionAll : false) : false }));
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -102,7 +102,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
     try {
       const r = await api<{ id: string }>(`/leagues/${league.id}/central/create`, {
         method: 'POST',
-        body: { key: s.key, category: s.category, title: draft.title, message: draft.message, question: draft.question, options: draft.options.map((o) => o.trim()).filter(Boolean), coachIds: s.audience === 'geral' ? [] : s.coaches.map((c) => c.id).filter(Boolean), players: s.players, source: s.source ? { name: s.source.name, url: s.source.url } : null },
+        body: { key: s.key, category: s.category, title: draft.title, message: draft.message, question: draft.question, options: draft.options.map((o) => o.trim()).filter(Boolean), coachIds: s.audience === 'geral' ? [] : s.coaches.map((c) => c.id).filter(Boolean), players: s.players, source: s.source ? { name: s.source.name, url: s.source.url } : null, mentionAll: !!working.mentionAll && s.audience === 'geral' },
       });
       setWorking(null);
       d.reload();
@@ -240,11 +240,20 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
             <h2 className="h2" style={{ fontSize: 26, margin: 0 }}>{working.s.title}</h2>
             <div className="aud-toggle chips" role="group" aria-label="Para quem é a enquete">
               <span className="sm muted">Para quem:</span>
-              {(['geral', 'tecnicos'] as const).map((a) => (
-                <button key={a} className={`chip ${(working.s.audience ?? 'tecnicos') === a ? 'on' : ''}`} disabled={!!busy || (a === 'tecnicos' && !working.s.coaches.some((c) => c.id))} onClick={() => (working.s.audience ?? 'tecnicos') !== a && montar({ ...working.s, audience: a }, working.tried, a)}>
-                  {a === 'geral' ? '👥 Grupo todo, sem marcar' : '🎯 Marcar técnicos'}
-                </button>
-              ))}
+              {([['geral', false, '👥 Grupo todo, sem marcar'], ['geral', true, '📣 Marcar o grupo todo'], ['tecnicos', false, '🎯 Marcar técnicos']] as const).map(([a, all, label]) => {
+                const cur = working.s.audience ?? 'tecnicos';
+                const on = cur === a && !!working.mentionAll === all;
+                return (
+                  <button key={label} className={`chip ${on ? 'on' : ''}`} disabled={!!busy || (a === 'tecnicos' && !working.s.coaches.some((c) => c.id))} onClick={() => {
+                    if (on) return;
+                    // trocar só "marcar todos" não precisa reescrever: o texto já é para o grupo todo
+                    if (cur === a) setWorking({ ...working, mentionAll: all });
+                    else montar({ ...working.s, audience: a }, working.tried, a).then(() => setWorking((w) => (w ? { ...w, mentionAll: all } : w)));
+                  }}>
+                    {label}
+                  </button>
+                );
+              })}
             </div>
             {working.draft.warn.length > 0 && <p className="sm" style={{ color: 'var(--loss)', margin: 0 }}>Confira: {working.draft.warn.join('; ')}.</p>}
             <div className="pe-grid">
@@ -262,7 +271,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
                 {working.draft.options.length < 6 && <button className="btn auto" onClick={() => setDraft({ options: [...working.draft.options, ''] })}>+ Opção</button>}
                 {working.s.audience !== 'geral' && working.s.coaches.filter((c) => c.id).length > 0 && <p className="sm muted" style={{ margin: 0 }}>Técnicos marcados: {working.s.coaches.filter((c) => c.id).map((c) => `@${c.name}`).join(', ')}. Para tirar alguém, apague a @marcação da mensagem.</p>}
               </div>
-              <WaPreview message={working.draft.message} question={working.draft.question} options={working.draft.options} />
+              <WaPreview message={working.draft.message} question={working.draft.question} options={working.draft.options} all={working.s.audience === 'geral' && !!working.mentionAll} />
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <button className="btn" disabled={!!busy} onClick={() => montar(working.s, working.tried, working.s.audience)}>{busy === working.s.key ? <span className="spin" /> : 'Gerar outra'}</button>

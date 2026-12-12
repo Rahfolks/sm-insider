@@ -16,6 +16,7 @@ export function Bolao() {
   const d = useAsync(() => api<Data>(`/leagues/${league.id}/bolao`), [league.id]);
   const [sel, setSel] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
+  const [all, setAll] = useState(true);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export function Bolao() {
   const montar = async () => {
     setBusy('make');
     try {
-      const r = await api<{ id: string; created: boolean }>(`/leagues/${league.id}/bolao`, { method: 'POST', body: { matchIds: sel } });
+      const r = await api<{ id: string; created: boolean }>(`/leagues/${league.id}/bolao`, { method: 'POST', body: { matchIds: sel, mentionAll: all } });
       if (!r.created) toast('Esse Bolão já estava na Fila; abrindo o envio.');
       await api(`/content/${r.id}/approve`, { method: 'POST' });
       setPublishing({ id: r.id, status: 'approved', title: 'Bolão da Rodada', body: '', tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'bolao_rodada', name: 'Bolão da Rodada' }, publications: [] });
@@ -77,6 +78,7 @@ export function Bolao() {
                     ))}
                   </div>
                 ))}
+                <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> 📣 Marcar o grupo todo (@todos)</label>
                 <button className="btn pri" disabled={!sel.length || !!busy} onClick={montar}>{busy === 'make' ? <span className="spin" /> : `Montar Bolão com ${sel.length} jogo${sel.length === 1 ? '' : 's'}`}</button>
               </>
             ) : <Empty title="Sem jogos em aberto">Quando a próxima rodada estiver na tabela capturada, os jogos aparecem aqui.</Empty>}

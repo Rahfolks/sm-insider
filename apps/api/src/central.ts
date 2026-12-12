@@ -503,6 +503,7 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
         coachIds: z.array(z.string().uuid()).max(6).default([]),
         players: z.array(z.string().max(80)).max(6).default([]),
         source: z.object({ name: z.string().max(80), url: z.string().max(500).nullable() }).nullable().default(null),
+        mentionAll: z.boolean().default(false),
       })
       .parse(req.body);
     if (new Set(b.options.map((o) => o.toLowerCase())).size !== b.options.length) throw new HttpError(400, 'Tem opção repetida na enquete.');
@@ -517,6 +518,7 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
       body: b.source?.url ? `${body}\n\n📰 ${b.source.name}: ${b.source.url}` : body,
       data: {
         plain: true,
+        mentionAll: b.mentionAll,
         poll: { question: b.question, options: b.options, meta: { kind: 'central', category: b.category } },
         central: { key: b.key, category: b.category, source: b.source },
         topic: { key: b.players[0] ? `jogador:${b.players[0].toLowerCase()}` : `central:${b.key}`, title: b.players[0] ?? b.title, kind: b.category, coachIds: b.coachIds, players: b.players, line: b.question },
