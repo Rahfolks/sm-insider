@@ -73,7 +73,7 @@ async function roster(ctx: AppContext, league: LeagueRow): Promise<RosterPlayer[
 
 /** Lê as fontes ativas da liga e guarda as manchetes novas com o cruzamento. */
 export async function collectTrends(ctx: AppContext, league: LeagueRow): Promise<{ sources: number; added: number }> {
-  const sources = must(await ctx.db.from('trend_sources').select('id,name,url').eq('league_id', league.id).eq('active', true), 'fontes') as Array<{ id: string; name: string; url: string }>;
+  const sources = must(await ctx.db.from('trend_sources').select('id,name,url,comp').eq('league_id', league.id).eq('active', true), 'fontes') as Array<{ id: string; name: string; url: string; comp: string | null }>;
   if (!sources.length) return { sources: 0, added: 0 };
   const players = await roster(ctx, league);
   let added = 0;
@@ -81,7 +81,7 @@ export async function collectTrends(ctx: AppContext, league: LeagueRow): Promise
     const r = await readSource(s.url);
     await ctx.db.from('trend_sources').update({ last_status: r.status, last_error: r.error, last_checked_at: new Date().toISOString(), last_count: r.items.length }).eq('id', s.id);
     if (!r.items.length) continue;
-    const rows = r.items.map((h) => ({ league_id: league.id, source_id: s.id, kind: 'noticia', url: h.url, title: cleanHeadline(h.title).slice(0, 300), source_name: s.name, published_at: h.published, matches: matchPlayers(h.title, players) }));
+    const rows = r.items.map((h) => ({ league_id: league.id, source_id: s.id, kind: 'noticia', url: h.url, title: cleanHeadline(h.title).slice(0, 300), source_name: s.name, published_at: h.published, matches: matchPlayers(h.title, players), image_url: h.image ?? null, comp: s.comp ?? null }));
     const ins = await ctx.db.from('trend_items').upsert(rows, { onConflict: 'league_id,url', ignoreDuplicates: true }).select('id');
     if (!ins.error) added += ins.data?.length ?? 0;
   }

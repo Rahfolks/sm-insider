@@ -342,7 +342,7 @@ describe('Futebol real × liga', () => {
     const { parseFeed, isFeed } = await import('./news.js');
     const rss = '<?xml version="1.0"?><rss><channel><item><title><![CDATA[Vini Jr marca dois]]></title><link>https://x.com/a</link><pubDate>Tue, 08 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>';
     expect(isFeed(rss)).toBe(true);
-    expect(parseFeed(rss)).toEqual([{ url: 'https://x.com/a', title: 'Vini Jr marca dois', published: '2026-12-08T10:00:00.000Z' }]);
+    expect(parseFeed(rss)).toEqual([{ url: 'https://x.com/a', title: 'Vini Jr marca dois', published: '2026-12-08T10:00:00.000Z', image: null }]);
     const atom = '<feed><entry><title>Haaland faz hat-trick</title><link href="https://y.com/b"/><updated>2026-12-08T10:00:00Z</updated></entry></feed>';
     expect(parseFeed(atom)[0]!.url).toBe('https://y.com/b');
   });
@@ -393,5 +393,14 @@ describe('cruzamento: nomes ambíguos', () => {
     expect(matchPlayers('Ronaldo Fenômeno elogia seleção', roster)).toEqual([]);
     expect(matchPlayers('Cristiano Ronaldo marca de novo', roster).map((m) => m.by)).toEqual(['nome']);
     expect(matchPlayers('Raphinha decide clássico na Espanha', roster).map((m) => m.player)).toEqual(['RAPHINHA']);
+  });
+});
+
+describe('miniaturas das manchetes', () => {
+  it('junta a foto e o título que apontam para a mesma matéria', async () => {
+    const { extractHeadlines } = await import('./news.js');
+    const html = '<a href="/futebol/artigo/_/id/1/city-e-chelsea-empatam-por-3-a-3"><img data-src="https://a.espncdn.com/x.jpg"></a><a href="/futebol/artigo/_/id/1/city-e-chelsea-empatam-por-3-a-3">Com o VAR como protagonista, City e Chelsea empatam por 3 a 3</a>';
+    const h = extractHeadlines(html, 'https://www.espn.com.br/futebol/');
+    expect(h[0]!.image).toBe('https://a.espncdn.com/x.jpg');
   });
 });

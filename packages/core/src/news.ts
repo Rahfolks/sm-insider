@@ -8,6 +8,22 @@ export interface Headline {
   url: string;
   title: string;
   published: string | null;
+  /** Miniatura da matéria (link da própria fonte; só exibida, nunca copiada). */
+  image?: string | null;
+}
+
+/** Primeira imagem de um trecho de HTML (src, data-src ou srcset). */
+function firstImage(html: string, base: URL): string | null {
+  const tag = html.match(/<img\b[^>]*>/i)?.[0] ?? html.match(/<source\b[^>]*srcset="[^"]+"[^>]*>/i)?.[0];
+  if (!tag) return null;
+  const raw = tag.match(/\b(?:data-src|data-default-src|src)="([^"]+)"/i)?.[1] ?? tag.match(/\bsrcset="([^"\s,]+)/i)?.[1];
+  if (!raw || raw.startsWith('data:')) return null;
+  try {
+    const u = new URL(raw.replace(/&amp;/g, '&'), base);
+    return /^https?:$/.test(u.protocol) ? u.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 const decode = (s: string) =>
@@ -33,7 +49,8 @@ export function parseFeed(xml: string): Headline[] {
     const link = b.match(/<link[^>]*href="([^"]+)"/)?.[1] ?? decode(b.match(/<link[^>]*>([\s\S]*?)<\/link>/)?.[1] ?? '');
     const date = decode(b.match(/<(pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/\1>/)?.[2] ?? '');
     const d = date ? new Date(date) : null;
-    if (title && /^https?:\/\//.test(link)) out.push({ url: link, title, published: d && !Number.isNaN(d.getTime()) ? d.toISOString() : null });
+    const img = b.match(/<(?:media:content|media:thumbnail|enclosure)[^>]*url="([^"]+)"/i)?.[1] ?? null;
+    if (title && /^https?:\/\//.test(link)) out.push({ url: link, title, published: d && !Number.isNaN(d.getTime()) ? d.toISOString() : null, image: img && /^https?:\/\//.test(img) ? img.replace(/&amp;/g, '&') : null });
   }
   return out;
 }
@@ -48,6 +65,17 @@ export function extractHeadlines(html: string, baseUrl: string, max = 40): Headl
   const base = new URL(baseUrl);
   const seen = new Set<string>();
   const out: Headline[] = [];
+  // a foto e o título costumam ser dois links para a mesma matéria: junta pela URL
+  const images = new Map<string, string>();
+  for (const m of html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    try {
+      const u = new URL(m[1]!, base);
+      const img = firstImage(m[2]!, base);
+      if (img && !images.has(u.origin + u.pathname)) images.set(u.origin + u.pathname, img);
+    } catch {
+      /* link quebrado */
+    }
+  }
   for (const m of html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
     let url: URL;
     try {
@@ -63,7 +91,7 @@ export function extractHeadlines(html: string, baseUrl: string, max = 40): Headl
     const key = url.origin + url.pathname;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ url: key, title, published: null });
+    out.push({ url: key, title, published: null, image: images.get(key) ?? null });
     if (out.length >= max) break;
   }
   return out;

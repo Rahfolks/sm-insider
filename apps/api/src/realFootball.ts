@@ -28,9 +28,11 @@ export interface RealMatch {
   away: string;
   homeGoals: number | null;
   awayGoals: number | null;
+  homeCrest?: string | null;
+  awayCrest?: string | null;
 }
-export interface RealRow { position: number; team: string; points: number; played: number }
-export interface RealData { matches: RealMatch[]; tables: Partial<Record<CompCode, RealRow[]>>; fetchedAt: string | null; error: string | null }
+export interface RealRow { position: number; team: string; points: number; played: number; won?: number; draw?: number; lost?: number; gd?: number; crest?: string | null }
+export interface RealData { matches: RealMatch[]; tables: Partial<Record<CompCode, RealRow[]>>; emblems?: Partial<Record<CompCode, string>>; fetchedAt: string | null; error: string | null }
 
 const token = () => process.env.FOOTBALL_DATA_TOKEN?.trim() ?? '';
 export const realConfigured = () => !!token();
@@ -84,6 +86,7 @@ export async function refreshReal(ctx: AppContext, force = false) {
   const to = day(new Date(now.getTime() + 5 * 864e5));
   const matches: RealMatch[] = [];
   const tables = { ...mem.tables };
+  const emblems = { ...(mem.emblems ?? {}) };
   let error: string | null = null;
   const doTables = force || Date.now() - tablesAt > 6 * 3600_000 || !Object.keys(tables).length;
   for (const c of COMPETITIONS) {
@@ -101,13 +104,19 @@ export async function refreshReal(ctx: AppContext, force = false) {
           away: teamName(m.awayTeam ?? {}),
           homeGoals: m.score?.fullTime?.home ?? null,
           awayGoals: m.score?.fullTime?.away ?? null,
+          homeCrest: m.homeTeam?.crest ?? null,
+          awayCrest: m.awayTeam?.crest ?? null,
         });
       }
+      const em = (j.competition as { emblem?: string } | undefined)?.emblem;
+      if (em) emblems[c.code] = em;
       await sleep(6_500);
       if (doTables && c.code !== 'CL') {
         const s = await call(`/competitions/${c.code}/standings`);
         const total = ((s.standings as Array<Record<string, any>>) ?? []).find((x) => x.type === 'TOTAL');
-        if (total) tables[c.code] = (total.table as Array<Record<string, any>>).map((r) => ({ position: Number(r.position), team: teamName(r.team ?? {}), points: Number(r.points), played: Number(r.playedGames) }));
+        if (total) tables[c.code] = (total.table as Array<Record<string, any>>).map((r) => ({ position: Number(r.position), team: teamName(r.team ?? {}), points: Number(r.points), played: Number(r.playedGames), won: Number(r.won), draw: Number(r.draw), lost: Number(r.lost), gd: Number(r.goalDifference), crest: r.team?.crest ?? null }));
+        const em2 = (s.competition as { emblem?: string } | undefined)?.emblem;
+        if (em2) emblems[c.code] = em2;
         await sleep(6_500);
       }
     } catch (e) {
@@ -117,7 +126,7 @@ export async function refreshReal(ctx: AppContext, force = false) {
     }
   }
   if (doTables && !error) tablesAt = Date.now();
-  if (matches.length || !mem.matches.length) mem = { matches, tables, fetchedAt: new Date().toISOString(), error };
-  else mem = { ...mem, error };
+  if (matches.length || !mem.matches.length) mem = { matches, tables, emblems, fetchedAt: new Date().toISOString(), error };
+  else mem = { ...mem, emblems, error };
   await ctx.db.from('real_football_cache').upsert({ key: 'all', payload: mem, updated_at: new Date().toISOString() }, { onConflict: 'key' });
 }

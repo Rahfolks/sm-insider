@@ -4,6 +4,7 @@ import { registerCraque } from './craque.js';
 import { registerEnquete } from './enquete.js';
 import { registerBolao } from './bolao.js';
 import { registerCentral } from './central.js';
+import { registerHub } from './hub.js';
 import { registerMemory } from './memory.js';
 import { registerOps } from './ops.js';
 import { registerInstagram } from './instagram.js';
@@ -60,6 +61,7 @@ export async function buildApp(ctx: AppContext) {
   registerInstagram(app, ctx);
   registerOps(app, ctx);
   registerCentral(app, ctx);
+  registerHub(app, ctx);
   registerBolao(app, ctx);
   registerMemory(app, ctx);
   return app;

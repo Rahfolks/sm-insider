@@ -7,6 +7,7 @@ import { must, type AppContext } from './context.js';
 import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
 import { loadLeagueView } from './leagueView.js';
 import { topicsFor } from './memory.js';
+import { hubSuggestion } from './hub.js';
 import { COMPETITIONS, loadReal, realConfigured, teamKey, type RealMatch } from './realFootball.js';
 import type { LeagueRow } from './sync.js';
 
@@ -53,16 +54,16 @@ export interface Suggestion {
 type CoachRef = { id: string; name: string };
 const norm = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const MARKET = /(contrat|vend|negoci|propost|transfer|mercado|valoriz|desvaloriz|renova|clausula|multa|sondag|interesse|oferta|milh)/i;
+export const MARKET = /(contrat|vend|negoci|propost|transfer|mercado|valoriz|desvaloriz|renova|clausula|multa|sondag|interesse|oferta|milh)/i;
 
-async function coachIndex(ctx: AppContext, leagueId: string): Promise<Map<string, CoachRef>> {
+export async function coachIndex(ctx: AppContext, leagueId: string): Promise<Map<string, CoachRef>> {
   const { data } = await ctx.db.from('club_tenures').select('coach_id,coaches(name),clubs(sm_club_id)').eq('league_id', leagueId).is('ended_at', null);
   const m = new Map<string, CoachRef>();
   for (const r of (data ?? []) as unknown as Array<{ coach_id: string; coaches: { name: string } | null; clubs: { sm_club_id: number } | null }>) if (r.clubs && r.coaches) m.set(String(r.clubs.sm_club_id), { id: r.coach_id, name: r.coaches.name });
   return m;
 }
 
-const sc = (n: number) => Math.max(5, Math.min(98, Math.round(n)));
+export const sc = (n: number) => Math.max(5, Math.min(98, Math.round(n)));
 
 export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view: LeagueView, division?: string | null): Promise<Suggestion[]> {
   const L = league.id;
@@ -473,7 +474,10 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
     const league = await leagueOf(id);
     const view = await loadLeagueView(ctx, league);
     let s: Suggestion | undefined;
-    if (b.key) {
+    if (b.key && /^(hubnews|rmatch):/.test(b.key)) {
+      s = (await hubSuggestion(ctx, league, b.key)) ?? undefined;
+      if (!s) throw new HttpError(404, 'Essa notícia ou jogo não está mais disponível.');
+    } else if (b.key) {
       s = (await buildSuggestions(ctx, league, view)).find((x) => x.key === b.key);
       if (!s) throw new HttpError(404, 'Essa sugestão não está mais disponível (já usada, descartada ou os dados mudaram).');
     } else if (b.manual) {
