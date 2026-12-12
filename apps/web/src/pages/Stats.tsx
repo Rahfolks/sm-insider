@@ -30,6 +30,22 @@ export function Stats() {
   const [made, setMade] = useState<{ id: string; url: string | null; caption: string } | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [tried, setTried] = useState<string[]>([]);
+  const [paste, setPaste] = useState('');
+  const [source, setSource] = useState('');
+  const [pasting, setPasting] = useState(false);
+
+  const colar = async () => {
+    setPasting(true);
+    try {
+      const r = await api<{ idea: Idea; note: string | null }>(`/leagues/${league.id}/stats/from-post`, { method: 'POST', body: { caption: paste.trim(), source: source.trim() } });
+      escolher(r.idea);
+      if (r.note) toast(r.note, true);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setPasting(false);
+    }
+  };
 
   const ideas = useMemo(() => (d.data?.ideas ?? []).filter((i) => !kind || i.kind === kind), [d.data, kind]);
 
@@ -86,6 +102,16 @@ export function Stats() {
   return (
     <div className="wrap stack">
       <section className="card">
+        <h2 className="h2">Colar post</h2>
+        <p className="sm muted" style={{ marginTop: 0 }}>Copie a legenda de um post de outra página (ex.: @aupseven, @fut_sevenn) e cole aqui. O GPT reescreve no nosso formato, liga aos clubes da liga quando o jogador citado está num elenco e põe o crédito "via @perfil".</p>
+        <label className="f">Legenda do post<textarea className="in" style={{ minHeight: 140 }} value={paste} maxLength={4000} onChange={(e) => setPaste(e.target.value)} placeholder={'Últimos 10 jogos do Manchester City:\n2 Vitórias ✅\n…'} /></label>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label className="f" style={{ flex: '1 1 180px', margin: 0 }}>Página de origem<input className="in" value={source} maxLength={40} onChange={(e) => setSource(e.target.value)} placeholder="@aupseven" /></label>
+          <button className="btn pri" disabled={pasting || paste.trim().length < 10} onClick={colar}>{pasting ? <><span className="spin" /> Reescrevendo…</> : 'Transformar em post'}</button>
+        </div>
+      </section>
+
+      <section className="card">
         <h2 className="h2">Posts de estatística</h2>
         <p className="sm muted" style={{ marginTop: 0 }}>No estilo das páginas de futebol: card branco com a lista de números e uma provocação no fim. Tudo sai dos dados da liga. Escolha um, ajuste o texto e gere o card.</p>
         <div className="chips" style={{ marginBottom: 10 }}>
@@ -115,7 +141,7 @@ export function Stats() {
             <h2 className="h2" style={{ fontSize: 24 }}>{sel.label}</h2>
             <textarea className="in st-text" value={text} maxLength={1500} onChange={(e) => { setText(e.target.value); setMade(null); }} />
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn" disabled={!!busy} onClick={outroFechamento}>{busy === 'gpt' ? <><span className="spin" /> Pensando…</> : 'Outra provocação (GPT)'}</button>
+              {sel.kind !== 'colado' && <button className="btn" disabled={!!busy} onClick={outroFechamento}>{busy === 'gpt' ? <><span className="spin" /> Pensando…</> : 'Outra provocação (GPT)'}</button>}
               <button className="btn pri" disabled={!!busy || text.trim().length < 5} onClick={gerar}>{busy === 'art' ? <><span className="spin" /> Montando o card…</> : made ? 'Refazer card' : 'Gerar card'}</button>
             </div>
             <p className="sm faint" style={{ margin: 0 }}>A lista vai na imagem. A legenda no grupo é a última linha, com as @marcações.</p>
