@@ -58,7 +58,7 @@ const weekday = (d: string | null) => {
 };
 
 /** Monta a especificação da arte a partir do conteúdo e dos dados sincronizados. Nada é inventado. */
-export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueName: string, season: number): Promise<ArtSpec> {
+export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueName: string, season: number, opts: { photo?: (path: string) => Promise<string | null> } = {}): Promise<ArtSpec> {
   const ref = async (name: string, smId: string): Promise<ClubRef> => ({ name, smId, crest: await crestDataUri(smId) });
   const nameToId = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.name, r.smClubId] as const)));
   const refByName = (name: string) => ref(name, nameToId.get(name) ?? '');
@@ -176,10 +176,11 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
 
   // Post de estatística (card branco estilo página de futebol, texto com emoji + escudos)
   if (c.programKey === 'post_stat' && c.data.stat) {
-    const st = c.data.stat as { text: string; clubs: string[] };
+    const st = c.data.stat as { text: string; clubs: string[]; photos?: string[] };
     const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
     const tiles = await Promise.all(st.clubs.slice(0, 5).map(async (id) => ({ name: names.get(id) ?? '', crest: await crestDataUri(id), colors: await crestColors(id) })));
-    return { kind: 'stat', text: st.text, tiles };
+    const photos = opts.photo ? (await Promise.all((st.photos ?? []).slice(0, 2).map((p) => opts.photo!(p)))).filter((x): x is string => !!x) : [];
+    return { kind: 'stat', text: st.text, tiles, photos };
   }
 
   // Craque da Rodada (votação ou vencedor)

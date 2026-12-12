@@ -258,7 +258,7 @@ export type ArtSpec =
   | { kind: 'coletiva'; footer: string; club?: ClubRef; coach: string; subtitle: string; questions: string[] }
   | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
-  | { kind: 'stat'; text: string; tiles: StatTile[] }
+  | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]] }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
@@ -1156,14 +1156,18 @@ async function statCard(s: Extract<ArtSpec, { kind: 'stat' }>): Promise<Buffer> 
   b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
   b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
   b += text('@donosdabola', nx, pad + 92, { font: F.pop, size: 29, fill: POST.handle });
-  const tiles = s.tiles.slice(0, 5);
-  const gap = 12;
-  const tw = tiles.length ? (iw - gap * (tiles.length - 1)) / tiles.length : 0;
-  const ihFor = () => (!tiles.length ? 0 : tiles.length <= 2 ? Math.round(tw * 0.82) : Math.round(tw * 1.3));
-  // texto: encolhe até caber com a imagem num card de no máximo 1350 px
+  // imagens: fotos (1 ou 2 lado a lado, como nas páginas) ou escudos dos clubes
+  const photos = (s.photos ?? []).filter(Boolean).slice(0, 2);
+  const tiles = photos.length ? [] : s.tiles.slice(0, 5);
+  const gap = photos.length ? 6 : 12;
+  const n = photos.length || tiles.length;
+  const tw = n ? (iw - gap * (n - 1)) / n : 0;
+  const ihFor = () => (photos.length === 2 ? Math.round(tw * 1.02) : photos.length === 1 ? Math.round(iw * 0.62) : !tiles.length ? 0 : tiles.length <= 2 ? Math.round(tw * 0.82) : Math.round(tw * 1.3));
+  // texto: linha inteira entre **asteriscos** sai em negrito (o destaque das páginas)
   const paras = s.text.split('\n').map((x) => x.trim());
+  type L = { t: string; bold: boolean } | null;
   let size = 42;
-  let lines: Array<string | null> = [];
+  let lines: L[] = [];
   const build = () => {
     lines = [];
     paras.forEach((p, i) => {
@@ -1171,11 +1175,14 @@ async function statCard(s: Extract<ArtSpec, { kind: 'stat' }>): Promise<Buffer> 
         if (lines.length && lines[lines.length - 1] !== null && i < paras.length - 1) lines.push(null);
         return;
       }
-      lines.push(...richWrap(p, F.pop, size, iw));
+      const bold = /^\*\*.+\*\*$/.test(p) || /^\*[^*].*\*$/.test(p);
+      const t = bold ? p.replace(/^\*+|\*+$/g, '').trim() : p.replace(/\*\*/g, '');
+      for (const w of richWrap(t, bold ? F.popBold : F.pop, size, iw)) lines.push({ t: w, bold });
     });
   };
   const top = pad + r * 2 + 40;
-  const heightOf = () => top + lines.reduce<number>((a, l) => a + (l === null ? size * 0.75 : size * 1.42), 0) + (tiles.length ? 30 + ihFor() : 0) + pad;
+  const lh = () => size * 1.36;
+  const heightOf = () => top + lines.reduce<number>((a, l) => a + (l === null ? size * 0.8 : lh()), 0) + (n ? 30 + ihFor() : 0) + pad;
   build();
   while (size > 30 && heightOf() > 1350) {
     size -= 2;
@@ -1184,24 +1191,35 @@ async function statCard(s: Extract<ArtSpec, { kind: 'stat' }>): Promise<Buffer> 
   let y = top;
   for (const l of lines) {
     if (l === null) {
-      y += size * 0.75;
+      y += size * 0.8;
       continue;
     }
-    b += richText(l, pad, y + size * 0.95, F.pop, size, POST.ink);
-    y += size * 1.42;
+    b += richText(l.t, pad, y + size * 0.95, l.bold ? F.popBold : F.pop, size, POST.ink);
+    y += lh();
   }
-  if (tiles.length) {
+  if (n) {
     y += 30;
     const ih = ihFor();
     let defs = '';
-    tiles.forEach((t, i) => {
-      const x = pad + i * (tw + gap);
-      const [c1, c2] = [kitHex(t.colors[0] ?? ''), kitHex(t.colors[1] ?? t.colors[0] ?? '')];
-      defs += `<clipPath id="t${i}"><rect x="${x}" y="${y}" width="${tw}" height="${ih}" rx="${POST.radius}"/></clipPath><linearGradient id="g${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
-      b += `<g clip-path="url(#t${i})"><rect x="${x}" y="${y}" width="${tw}" height="${ih}" fill="url(#g${i})"/><rect x="${x}" y="${y + ih * 0.55}" width="${tw}" height="${ih * 0.45}" fill="#000" fill-opacity="0.18"/></g>`;
-      b += crest(t.crest, t.name, x + tw / 2, y + ih * 0.46, Math.min(tw * 0.62, ih * 0.62));
-      if (tiles.length >= 3) b += text(up(t.name), x + tw / 2, y + ih - 22, { font: F.bold, size: 22, anchor: 'middle', fill: '#FFFFFF', maxWidth: tw - 16 });
-    });
+    if (photos.length) {
+      // contorno arredondado só nas pontas de fora, como o par de fotos das páginas
+      defs += `<clipPath id="ph"><rect x="${pad}" y="${y}" width="${iw}" height="${ih}" rx="${POST.radius}"/></clipPath>`;
+      let g = '';
+      photos.forEach((u, i) => {
+        const x = pad + i * (tw + gap);
+        g += `<image href="${u}" xlink:href="${u}" x="${x}" y="${y}" width="${tw}" height="${ih}" preserveAspectRatio="xMidYMid slice"/>`;
+      });
+      b += `<g clip-path="url(#ph)">${g}</g>`;
+    } else {
+      tiles.forEach((t, i) => {
+        const x = pad + i * (tw + gap);
+        const [c1, c2] = [kitHex(t.colors[0] ?? ''), kitHex(t.colors[1] ?? t.colors[0] ?? '')];
+        defs += `<clipPath id="t${i}"><rect x="${x}" y="${y}" width="${tw}" height="${ih}" rx="${POST.radius}"/></clipPath><linearGradient id="g${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+        b += `<g clip-path="url(#t${i})"><rect x="${x}" y="${y}" width="${tw}" height="${ih}" fill="url(#g${i})"/><rect x="${x}" y="${y + ih * 0.55}" width="${tw}" height="${ih * 0.45}" fill="#000" fill-opacity="0.18"/></g>`;
+        b += crest(t.crest, t.name, x + tw / 2, y + ih * 0.46, Math.min(tw * 0.62, ih * 0.62));
+        if (tiles.length >= 3) b += text(up(t.name), x + tw / 2, y + ih - 22, { font: F.bold, size: 22, anchor: 'middle', fill: '#FFFFFF', maxWidth: tw - 16 });
+      });
+    }
     b = `<defs>${defs}</defs>` + b;
     y += ih;
   }

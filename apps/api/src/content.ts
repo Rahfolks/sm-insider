@@ -97,7 +97,13 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
   };
   if (c.programs.key === 'fabrica_memes') throw new HttpError(409, 'Meme da Fábrica: refaça a imagem na Fábrica de Memes.');
   const prog = programByKey(c.programs.key);
-  const spec = await buildArtSpec(view, { title: c.title, body: c.body, scope: c.scope ?? {}, programKey: c.programs.key, programName: c.programs.name, data: c.data_snapshot ?? {} }, league.name, league.season);
+  const spec = await buildArtSpec(view, { title: c.title, body: c.body, scope: c.scope ?? {}, programKey: c.programs.key, programName: c.programs.name, data: c.data_snapshot ?? {} }, league.name, league.season, {
+    photo: async (path) => {
+      const f = await ctx.db.storage.from('artworks').download(path);
+      if (f.error || !f.data) return null;
+      return `data:image/jpeg;base64,${Buffer.from(await f.data.arrayBuffer()).toString('base64')}`;
+    },
+  });
   // Capa com foto do GPT (só quando pedida na mão: as automáticas usam as cores dos clubes, sem custo)
   let aiNote: string | undefined;
   if (spec.kind === 'capa' && opts.ai && gptConfig().enabled) {

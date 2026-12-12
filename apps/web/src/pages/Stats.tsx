@@ -21,6 +21,25 @@ const KINDS: Array<{ k: string; t: string }> = [
 type IgPost = { id: string; caption: string; type: string; mediaUrl: string | null; permalink: string; timestamp: string; likes: number | null; comments: number | null };
 type IgProfile = { username: string; name: string; followers: number | null; posts: IgPost[] };
 
+/** Lê uma imagem do aparelho e devolve JPEG reduzido (data URL). */
+async function toJpeg(f: File | null | undefined, max: number): Promise<string | null> {
+  if (!f || !f.type.startsWith('image/')) return null;
+  try {
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    await new Promise<void>((ok, err) => { img.onload = () => ok(); img.onerror = () => err(new Error('imagem inválida')); img.src = url; });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    return c.toDataURL('image/jpeg', 0.85);
+  } catch {
+    return null;
+  }
+}
+
 const PROFILES_KEY = 'ddb.igProfiles';
 const loadProfiles = (): string[] => {
   try {
@@ -119,20 +138,28 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
 
   /** Reduz o print no aparelho (máx. 1600 px, JPEG) antes de mandar. */
   const lerPrint = async (f: File | null | undefined) => {
-    if (!f || !f.type.startsWith('image/')) return;
+    const u = await toJpeg(f, 1600);
+    if (u) setShot(u);
+    else if (f) toast('Não consegui abrir essa imagem.', true);
+  };
+  const [photos, setPhotos] = useState<Array<string | null>>([null, null]);
+  const [photoBusy, setPhotoBusy] = useState(-1);
+  const setPhoto = (i: number, u: string | null) => { setPhotos((xs) => xs.map((x, j) => (j === i ? u : x))); setMade(null); };
+  const enviarFoto = async (i: number, f: File | null | undefined) => {
+    const u = await toJpeg(f, 1200);
+    if (u) setPhoto(i, u);
+    else if (f) toast('Não consegui abrir essa imagem.', true);
+  };
+  const gerarFoto = async (i: number) => {
+    if (!sel) return;
+    setPhotoBusy(i);
     try {
-      const url = URL.createObjectURL(f);
-      const img = new Image();
-      await new Promise<void>((ok, err) => { img.onload = () => ok(); img.onerror = () => err(new Error('imagem inválida')); img.src = url; });
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * k);
-      c.height = Math.round(img.height * k);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      setShot(c.toDataURL('image/jpeg', 0.85));
-    } catch {
-      toast('Não consegui abrir essa imagem.', true);
+      const r = await api<{ photo: string }>(`/leagues/${league.id}/stats/photo`, { method: 'POST', body: { clubId: sel.clubs[i] ?? sel.clubs[0], hint: sel.label } });
+      setPhoto(i, r.photo);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setPhotoBusy(-1);
     }
   };
   const isLink = /^\s*https?:\/\/\S+\s*$/.test(paste);
@@ -156,6 +183,7 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
   const escolher = (i: Idea) => {
     setSel(i);
     setText(i.text);
+    setPhotos([null, null]);
     setMade(null);
     setTried([i.closing]);
     setTimeout(() => document.getElementById('st-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -184,7 +212,7 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
     if (!sel) return;
     setBusy('art');
     try {
-      const r = await api<{ id: string; url: string | null; caption: string }>(`/leagues/${league.id}/stats`, { method: 'POST', body: { ideaId: sel.id, label: sel.label, text: text.trim(), clubs: sel.clubs } });
+      const r = await api<{ id: string; url: string | null; caption: string }>(`/leagues/${league.id}/stats`, { method: 'POST', body: { ideaId: sel.id, label: sel.label, text: text.trim(), clubs: sel.clubs, photos: photos.filter((x): x is string => !!x) } });
       setMade(r);
     } catch (e) {
       toast((e as Error).message, true);
@@ -315,7 +343,23 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
               {sel.kind !== 'colado' && <button className="btn" disabled={!!busy} onClick={outroFechamento}>{busy === 'gpt' ? <><span className="spin" /> Pensando…</> : 'Outra provocação (GPT)'}</button>}
               <button className="btn pri" disabled={!!busy || text.trim().length < 5} onClick={gerar}>{busy === 'art' ? <><span className="spin" /> Montando o card…</> : made ? 'Refazer card' : 'Gerar card'}</button>
             </div>
-            <p className="sm faint" style={{ margin: 0 }}>A lista vai na imagem. A legenda no grupo é a última linha, com as @marcações.</p>
+            <p className="sm faint" style={{ margin: 0 }}>A lista vai na imagem. A legenda no grupo é a última linha, com as @marcações. Linha entre **asteriscos** sai em negrito.</p>
+            <div className="eyebrow" style={{ marginTop: 6 }}>Imagens do card</div>
+            <p className="sm faint" style={{ margin: 0 }}>Duas fotos lado a lado, como nas páginas. Sem foto, vão os escudos dos clubes.</p>
+            <div className="ph-slots">
+              {photos.map((u, i) => (
+                <div key={i} className="ph-slot">
+                  <label className="ph-box">
+                    <input type="file" accept="image/*" hidden onChange={(e) => { enviarFoto(i, e.target.files?.[0]); e.target.value = ''; }} />
+                    {photoBusy === i ? <span><span className="spin" /> Gerando… (uns 20 s)</span> : u ? <img src={u} alt={`Foto ${i + 1}`} /> : <span>Foto {i + 1}<br /><small>toque para enviar</small></span>}
+                  </label>
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <button className="btn sm" disabled={photoBusy >= 0} onClick={() => gerarFoto(i)}>Gerar com IA</button>
+                    {u && <button className="btn sm" onClick={() => setPhoto(i, null)}>Tirar</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
           <div className="stack">
             {made ? (

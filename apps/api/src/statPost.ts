@@ -1,6 +1,10 @@
 import { statIdeas, who } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { z } from 'zod';
+import { gptImage } from './aiImage.js';
+import { crestColors } from './art.js';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
@@ -76,7 +80,7 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
     if (b.image) {
       const x = await gptJson<{ text: string; source: string }>(ctx, id, {
         instructions:
-          'Você lê o print de um post de página de futebol (Instagram, X ou similar). Transcreva fielmente o texto do post: o texto do card/imagem e a legenda, se aparecer. Não invente nada, não resuma. ' +
+          'Você lê o print de um post de página de futebol (Instagram, X ou similar). Transcreva fielmente SÓ o texto do card (o post em si), linha por linha, mantendo exatamente os emojis e as bandeiras de cada linha, as quebras de linha e linhas em branco. Linha em negrito no card: escreva entre **asteriscos duplos**. Ignore a interface do app (curtidas, música, botões, horário) e a legenda de baixo. Não invente nada, não resuma. ' +
           'source: o @ do perfil que publicou, se estiver visível (sem o @), senão "". Responda só com JSON: {"text": string, "source": string}',
         input: onlyLink ? 'Transcreva o post da imagem.' : `Transcreva o post da imagem.${b.caption ? ` Texto extra que o editor colou: ${b.caption}` : ''}`,
         images: [b.image],
@@ -110,10 +114,10 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
 
     const r = await gptJson<{ label: string; text: string }>(ctx, id, {
       instructions:
-        'Você reescreve um post de página de futebol do Instagram para a página Donos da Bola (resenha de uma liga virtual do Soccer Manager entre amigos, grupo de WhatsApp). ' +
-        'Formato do card: 1ª linha é a manchete curta terminada em dois-pontos; depois linha em branco; depois 2 a 6 linhas de lista, cada uma começando com um emoji (✅ ❌ 🟰 ⚽ 🎯 🅰️ 💰 📈 📉 ⏰ ou 1️⃣ 2️⃣ 3️⃣); depois linha em branco; por último UMA frase de provocação curta. ' +
-        'Use SOMENTE os fatos da legenda; todo número precisa estar na legenda. Reescreva com palavras próprias, não copie frases inteiras. Sem hashtags, sem @ da página original. ' +
-        'A lista é sobre o futebol REAL (deixe isso claro na manchete, ex.: "Na vida real, ..."). Se houver jogadores da liga citados, a provocação final faz o contraste com a liga e cutuca o técnico dono do jogador usando a @marcação exata fornecida (ex.: "Na vida real tá devendo, mas no Arsenal do @Fulano já são 9 gols. Qual é o verdadeiro?"). Números da liga só os da LIGAÇÃO COM A LIGA. Sem ofensa pessoal, sem palavrão. ' +
+        'Você adapta um post de página de futebol do Instagram para a página Donos da Bola (resenha de uma liga virtual do Soccer Manager entre amigos, grupo de WhatsApp). ' +
+        'MANTENHA O FORMATO DO ORIGINAL: a mesma frase de abertura (pode ajustar poucas palavras), a mesma lista na mesma ordem, com os MESMOS emojis e bandeiras colados no texto como no original (ex.: "⚽🇦🇷Dybala: 32"), as mesmas linhas em branco e a linha de destaque em **negrito** se houver. Não troque emojis, não acrescente itens, não mude números. ' +
+        'Depois do conteúdo, linha em branco e UMA frase curta de provocação para o grupo (a única parte nova). ' +
+        'Se houver jogadores da liga citados, a provocação faz o contraste com a liga e cutuca o técnico dono do jogador usando a @marcação exata fornecida (ex.: "Na vida real é isso, mas no Arsenal do @Fulano ele já tem 9. Qual é o verdadeiro?"). Números da liga só os da LIGAÇÃO COM A LIGA. Sem hashtags, sem @ da página original, sem ofensa pessoal, sem palavrão. ' +
         'label: título curto do post (máx. 60 caracteres). Responda só com JSON: {"label": string, "text": string}',
       input: `${ligaFacts ? `LIGAÇÃO COM A LIGA:\n${ligaFacts}\nMarcações permitidas: ${tags.join(', ') || 'nenhuma'}\n\n` : 'Nenhum jogador da liga citado: provoque o grupo em geral, sem @.\n\n'}LEGENDA ORIGINAL:\n${b.caption}`,
       purpose: 'post_stat',
@@ -138,14 +142,42 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
     return { idea: { id: `colado:${Date.now()}`, kind: 'colado', label, text, closing: '', clubs: [...new Set(top.map((l) => l.clubId))], tags }, note };
   });
 
+  /** Foto genérica gerada pelo GPT para o card (jogador anônimo nas cores do clube; nunca uma pessoa real). */
+  app.post('/leagues/:id/stats/photo', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const b = z.object({ clubId: z.string().max(40).optional(), hint: z.string().trim().max(200).default('') }).parse(req.body);
+    const colors = b.clubId ? await crestColors(b.clubId) : [];
+    const kit = colors.length ? `${colors.slice(0, 2).join(' and ')} kit` : 'dark football kit';
+    const scenes = [
+      `A professional football player in a ${kit} celebrating a goal with arms wide open, seen from behind, stadium lights, crowd blurred`,
+      `A professional football player in a ${kit} holding a match ball under his arm, face in shadow, night stadium, dramatic rim light`,
+      `Close-up of football boots and a ball on the grass line, player in a ${kit} socks, floodlights bokeh`,
+      `A professional football player in a ${kit} running with the ball, motion blur, low angle, face not visible`,
+    ];
+    const prompt = `${scenes[Math.floor(Math.random() * scenes.length)]}${b.hint ? `. Context: ${b.hint.replace(/[^\p{L}\p{N} ,.'-]/gu, '')}` : ''}. Photorealistic sports photography, square framing. Generic anonymous player, not resembling any real person. No text, no letters, no numbers, no logos, no club crests, no sponsors.`;
+    const img = await gptImage(ctx, id, prompt, 'post_stat', undefined, '1024x1024');
+    const jpg = await sharp(img).resize(900, 900, { fit: 'cover' }).jpeg({ quality: 84 }).toBuffer();
+    return { photo: `data:image/jpeg;base64,${jpg.toString('base64')}` };
+  });
+
   /** Salva o post (texto editado) como rascunho na Fila e gera o card. */
-  app.post('/leagues/:id/stats', async (req) => {
+  app.post('/leagues/:id/stats', { bodyLimit: 12 * 1024 * 1024 }, async (req) => {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ ideaId: z.string().max(80).optional(), label: z.string().max(120).default('Post de estatística'), text: z.string().trim().min(5).max(1500), clubs: z.array(z.string().max(40)).max(5).default([]) }).parse(req.body);
+    const b = z.object({ ideaId: z.string().max(80).optional(), label: z.string().max(120).default('Post de estatística'), text: z.string().trim().min(5).max(1500), clubs: z.array(z.string().max(40)).max(5).default([]), photos: z.array(z.string().max(7_000_000).regex(/^data:image\/(png|jpe?g|webp);base64,/)).max(2).default([]) }).parse(req.body);
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
     const view = await loadLeagueView(ctx, league);
+    // fotos do card (enviadas por você ou geradas): ficam no storage, a arte lê de lá
+    const photoPaths: string[] = [];
+    for (const u of b.photos) {
+      const jpg = await sharp(Buffer.from(u.split(',')[1]!, 'base64')).rotate().resize(1100, 1100, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 86 }).toBuffer();
+      const path = `${league.id}/stat-photos/${randomUUID()}.jpg`;
+      const up = await ctx.db.storage.from('artworks').upload(path, jpg, { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw new HttpError(502, `Não consegui guardar a foto (${up.error.message}).`);
+      photoPaths.push(path);
+    }
     const saved = await saveContent(ctx, league, {
       program: 'post_stat',
       scope: {},
@@ -153,7 +185,7 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
       title: b.label,
       // a arte já traz a lista; a legenda é o fechamento (com as @marcações para notificar)
       body: b.text.split('\n').map((l) => l.trim()).filter(Boolean).at(-1) ?? b.text,
-      data: { plain: true, stat: { text: b.text, clubs: b.clubs, idea: b.ideaId ?? null } },
+      data: { plain: true, stat: { text: b.text, clubs: b.clubs, idea: b.ideaId ?? null, photos: photoPaths } },
       missing: [],
       actorId: u.id,
     });
