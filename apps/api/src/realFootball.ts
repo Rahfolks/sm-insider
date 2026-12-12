@@ -37,7 +37,11 @@ export const realConfigured = () => !!token();
 
 /** "Arsenal FC" → "Arsenal"; "FC Bayern München" → "Bayern München". */
 export const teamName = (t: { shortName?: string | null; name?: string | null }) => {
-  const clean = (x: string) => x.replace(/\b(FC|CF|AFC|SC|AC|SSC|SV|VfL|VfB|OGC|RC|CA|EC|SE|CR|AS|Club|de Fútbol|Futebol Clube)\b\.?/g, '').replace(/\s{2,}/g, ' ').trim();
+  const clean = (x: string) => {
+    const c = x.replace(/\b(FC|CF|AFC|SC|AC|SSC|SS|SV|VfL|VfB|OGC|RC|CA|EC|SE|CR|AS|Club|de Fútbol|Futebol Clube)\b\.?/g, '').replace(/\b(18|19|20)\d{2}\b/g, '').replace(/\s{2,}/g, ' ').trim();
+    // "Paris FC" não vira só "Paris" (confunde com o PSG)
+    return c.length <= 5 && x.trim() !== c ? x.replace(/\b(18|19|20)\d{2}\b/g, '').trim() : c;
+  };
   const full = clean(String(t.name ?? ''));
   return (full && full.length <= 20 ? full : clean(String(t.shortName ?? ''))) || full || '?';
 };
