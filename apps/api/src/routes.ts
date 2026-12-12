@@ -330,6 +330,19 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { id: pid, status: 'cancelled' };
   });
 
+  /** Reenviar um envio bloqueado ou que falhou: volta para a fila e passa de novo por todas as travas. */
+  app.post('/publications/:pid/retry', async (req) => {
+    const { pid } = req.params as { pid: string };
+    const u = await user(req);
+    const p = must(await ctx.db.from('publications').select('id,league_id,status,content_id').eq('id', pid).single(), 'publicação') as { id: string; league_id: string; status: string; content_id: string };
+    requireRole(u, p.league_id, 'editor');
+    if (!['blocked', 'failed'].includes(p.status)) throw new HttpError(409, 'Só dá para reenviar um envio bloqueado ou que falhou.');
+    must(await ctx.db.from('publications').update({ status: 'pending', error: null, scheduled_at: null }).eq('id', pid).in('status', ['blocked', 'failed']), 'reenvio');
+    await ctx.db.from('content_items').update({ status: 'scheduled' }).eq('id', p.content_id).in('status', ['approved', 'scheduled']);
+    await activity(ctx, { leagueId: p.league_id, actorId: u.id, action: 'publication.retry', entity: 'publications', entityId: pid });
+    return { id: pid, status: 'pending' };
+  });
+
   /* ---------------- grupos e WhatsApp ---------------- */
   app.get('/leagues/:id/groups', async (req) => {
     const { id } = req.params as { id: string };

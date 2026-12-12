@@ -117,8 +117,110 @@ export function applyParsed(world: Record<string, Any>, divs: Record<string, Par
 const sha = (s: string) => createHash('sha256').update(s).digest();
 
 export function bookmarklet(apiUrl: string, token: string) {
-  const code = `(async()=>{const B=document.createElement('div');B.textContent='Donos da Bola: lendo a tabela…';B.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:12px;background:#FF4D2E;color:#fff;font:600 16px/1.3 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);const alert=m=>{B.textContent=m;setTimeout(()=>B.remove(),8000)};try{const T='${token}',A='${apiUrl}/capture';const ok=u=>{try{const x=new URL(u);return x.origin===location.origin&&x.pathname.endsWith('/competition-ajax.php')&&x.searchParams.get('action')==='league'}catch(e){return false}};const urls=[...new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(ok))];if(!urls.length){alert('SM Insider: abra a página da Liga (tabela) no Soccer Manager e toque no favorito de novo.');return}const got=[],seen=new Set();const get=async u=>{if(seen.has(u)||!ok(u))return null;seen.add(u);const r=await fetch(u,{credentials:'include'});if(!r.ok)return null;const d=await r.json().catch(()=>null);if(d&&d.gwData&&d.gwData.setupID&&d.tables){got.push({gwData:{setupID:d.gwData.setupID},tables:d.tables,fixtures:d.fixtures,results:d.results,playerTables:d.playerTables,compInfo:d.compInfo});return d}return null};for(const u of urls){const d=await get(u);if(!d)continue;const ids=(d.tables._leagueID||[]).map(String);const x=new URL(u);for(const [k,v] of [...x.searchParams]){if(!ids.includes(v))continue;for(const id of ids){if(id===v)continue;const y=new URL(x);y.searchParams.set(k,id);await get(y.href)}}}if(!got.length){alert('SM Insider: não achei os dados da liga nesta página. Abra a tabela da liga e tente de novo.');return}const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,responses:got})});const j=await r.json().catch(()=>({}));alert('SM Insider: '+(j.message||j.error||('falha HTTP '+r.status)))}catch(e){alert('SM Insider: '+e.message)}})();`;
+  const code = `(async()=>{const B=document.createElement('div');B.textContent='Donos da Bola: lendo a tabela…';B.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:12px;background:#FF4D2E;color:#fff;font:600 16px/1.3 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);const alert=m=>{B.textContent=m;setTimeout(()=>B.remove(),8000)};try{const T='${token}',A='${apiUrl}/capture';const ok=u=>{try{const x=new URL(u);return x.origin===location.origin&&x.pathname.endsWith('/competition-ajax.php')&&x.searchParams.get('action')==='league'}catch(e){return false}};const all=[...new Set(performance.getEntriesByType('resource').map(e=>e.name))];const urls=all.filter(ok);const other=all.filter(u=>{try{const x=new URL(u);return x.origin===location.origin&&/-ajax\\.php$/.test(x.pathname)&&!ok(u)}catch(e){return false}}).slice(0,25);const raw=[];for(const u of other){try{const r=await fetch(u,{credentials:'include'});if(!r.ok)continue;const d=await r.json().catch(()=>null);if(d&&typeof d==='object')raw.push({url:u,data:d})}catch(e){}}if(!urls.length&&!raw.length){alert('SM Insider: abra a tabela da liga ou o elenco de um clube no Soccer Manager e toque no favorito de novo.');return}const got=[],seen=new Set();const get=async u=>{if(seen.has(u)||!ok(u))return null;seen.add(u);const r=await fetch(u,{credentials:'include'});if(!r.ok)return null;const d=await r.json().catch(()=>null);if(d&&d.gwData&&d.gwData.setupID&&d.tables){got.push({gwData:{setupID:d.gwData.setupID},tables:d.tables,fixtures:d.fixtures,results:d.results,playerTables:d.playerTables,compInfo:d.compInfo});return d}return null};for(const u of urls){const d=await get(u);if(!d)continue;const ids=(d.tables._leagueID||[]).map(String);const x=new URL(u);for(const [k,v] of [...x.searchParams]){if(!ids.includes(v))continue;for(const id of ids){if(id===v)continue;const y=new URL(x);y.searchParams.set(k,id);await get(y.href)}}}if(!got.length&&!raw.length){alert('SM Insider: não achei dados nesta página. Abra a tabela da liga ou o elenco de um clube e tente de novo.');return}const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,responses:got,raw})});const j=await r.json().catch(()=>({}));alert('SM Insider: '+(j.message||j.error||('falha HTTP '+r.status)))}catch(e){alert('SM Insider: '+e.message)}})();`;
   return `javascript:${encodeURIComponent(code)}`;
+}
+
+/* ---------- elencos: as páginas do SM usam listas paralelas (_playerId, _firstName, _surname…) ---------- */
+export interface SquadPlayer { smId: string; name: string; smClubId: string | null; rating: number | null; value: number | null; age: number | null; position: string | null }
+
+/** Procura, em qualquer nível da resposta, blocos com listas paralelas de jogadores e devolve um por jogador. */
+export function parseSquadLike(data: Any, url = ''): SquadPlayer[] {
+  const urlClub = (() => {
+    try {
+      const u = new URL(url);
+      for (const k of ['clubID', 'clubId', 'club_id', 'teamID', 'teamId', 'id']) {
+        const v = u.searchParams.get(k);
+        if (v && /^\d{5,}$/.test(v)) return v;
+      }
+    } catch {
+      /* sem url */
+    }
+    return null;
+  })();
+  const out = new Map<string, SquadPlayer>();
+  const pick = (o: Record<string, Any>, re: RegExp, not?: RegExp) => Object.keys(o).find((k) => re.test(k) && (!not || !not.test(k)) && Array.isArray(o[k]));
+  const visit = (o: Any, depth: number) => {
+    if (!o || typeof o !== 'object' || depth > 6) return;
+    if (Array.isArray(o)) {
+      // lista de objetos {playerID, forename, surname, ...}
+      if (o.length && o.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+        for (const x of o as Array<Record<string, Any>>) {
+          const idKey = Object.keys(x).find((k) => /^_?player_?id$/i.test(k));
+          const sur = Object.keys(x).find((k) => /^_?(surname|lastname)$/i.test(k));
+          if (!idKey || !sur) continue;
+          const first = Object.keys(x).find((k) => /^_?(forename|firstname|first_name)$/i.test(k));
+          const get = (re: RegExp, not?: RegExp) => { const k = Object.keys(x).find((kk) => re.test(kk) && (!not || !not.test(kk))); return k ? x[k] : null; };
+          const id = str(x[idKey]);
+          if (!/^\d+$/.test(id)) continue;
+          out.set(id, {
+            smId: id,
+            name: `${first ? str(x[first]) : ''} ${str(x[sur])}`.trim(),
+            smClubId: str(get(/^_?club_?id$/i)) || urlClub,
+            rating: num(get(/^_?(rating|skill|overall|ovr)$/i)),
+            value: num(get(/value/i)),
+            age: num(get(/^_?age$/i)),
+            position: str(get(/^_?(pos|position|positions)$/i)) || null,
+          });
+        }
+      }
+      for (const x of o) visit(x, depth + 1);
+      return;
+    }
+    const rec = o as Record<string, Any>;
+    const idK = pick(rec, /^_?player_?id$/i);
+    const surK = pick(rec, /^_?(surname|lastname)$/i);
+    if (idK && surK) {
+      const firstK = pick(rec, /^_?(forename|firstname|first_name)$/i);
+      const clubK = pick(rec, /^_?club_?id$/i);
+      const ratK = pick(rec, /^_?(rating|skill|overall|ovr)$/i, /ave|avg|average|match/i);
+      const valK = pick(rec, /value/i);
+      const ageK = pick(rec, /^_?age$/i);
+      const posK = pick(rec, /^_?(pos|position|positions)$/i);
+      arr(rec[idK]).forEach((pid: Any, j) => {
+        const id = str(pid);
+        if (!/^\d+$/.test(id)) return;
+        out.set(id, {
+          smId: id,
+          name: `${firstK ? str(val(rec[firstK], j)) : ''} ${str(val(rec[surK], j))}`.trim(),
+          smClubId: (clubK && str(val(rec[clubK], j))) || urlClub,
+          rating: ratK ? num(val(rec[ratK], j)) : null,
+          value: valK ? num(val(rec[valK], j)) : null,
+          age: ageK ? num(val(rec[ageK], j)) : null,
+          position: posK ? str(val(rec[posK], j)) || null : null,
+        });
+      });
+    }
+    for (const v of Object.values(rec)) visit(v, depth + 1);
+  };
+  visit(data, 0);
+  return [...out.values()].filter((p) => p.name.length > 1);
+}
+
+/** Guarda as respostas brutas (para ajustar o leitor) e grava os jogadores dos clubes da liga. */
+async function ingestRaw(ctx: AppContext, leagueId: string, raw: Array<{ url?: unknown; data?: unknown }>) {
+  const clubs = must(await ctx.db.from('clubs').select('id,sm_club_id').eq('league_id', leagueId), 'clubes') as Array<{ id: string; sm_club_id: number }>;
+  const clubId = new Map(clubs.map((c) => [String(c.sm_club_id), c.id]));
+  const now = new Date().toISOString();
+  let players = 0;
+  const touched = new Set<string>();
+  for (const r of raw) {
+    const url = typeof r.url === 'string' ? r.url.slice(0, 500) : '';
+    const action = (() => { try { const u = new URL(url); return `${u.pathname.split('/').pop()}?${u.searchParams.get('action') ?? ''}`; } catch { return ''; } })();
+    const json = JSON.stringify(r.data ?? null);
+    await ctx.db.from('sm_raw_captures').insert({ league_id: leagueId, url, action, payload: json.length < 1_500_000 ? r.data : null, size: json.length });
+    const ps = parseSquadLike(r.data, url).filter((p) => p.smClubId && clubId.has(p.smClubId));
+    if (!ps.length) continue;
+    const rows = ps.map((p) => ({ league_id: leagueId, sm_player_id: Number(p.smId), name: p.name, club_id: clubId.get(p.smClubId!)!, sm_rating: p.rating, value: p.value, age: p.age, position: p.position, squad_synced_at: now }));
+    for (let i = 0; i < rows.length; i += 200) must(await ctx.db.from('players').upsert(rows.slice(i, i + 200), { onConflict: 'league_id,sm_player_id' }), 'elenco');
+    players += rows.length;
+    for (const p of ps) touched.add(p.smClubId!);
+  }
+  // guarda só as 60 capturas brutas mais recentes
+  const old = await ctx.db.from('sm_raw_captures').select('id').eq('league_id', leagueId).order('created_at', { ascending: false }).range(60, 500);
+  if (old.data?.length) await ctx.db.from('sm_raw_captures').delete().in('id', old.data.map((x: { id: number }) => x.id));
+  await activity(ctx, { leagueId, action: 'capture.squad', entity: 'players', metadata: { pages: raw.length, players, clubs: touched.size } });
+  return { players, clubs: touched.size };
 }
 
 export function registerCapture(app: FastifyInstance, ctx: AppContext) {
@@ -134,7 +236,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     return { bookmarklet: bookmarklet(apiUrl, token) };
   });
 
-  app.post('/capture', { bodyLimit: 4 * 1024 * 1024 }, async (req, reply) => {
+  app.post('/capture', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
     reply.header('access-control-allow-origin', SM_ORIGIN);
     let body: Any = req.body;
     if (typeof body === 'string') {
@@ -146,7 +248,8 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     }
     const token = typeof body?.token === 'string' ? body.token : '';
     const responses = arr(body?.responses).slice(0, 10);
-    if (!token || !responses.length) throw new HttpError(400, 'Nada para gravar.');
+    const raw = arr(body?.raw).slice(0, 30) as Array<{ url?: unknown; data?: unknown }>;
+    if (!token || (!responses.length && !raw.length)) throw new HttpError(400, 'Nada para gravar.');
 
     const hash = sha(token);
     const leagues = must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone,capture_token_hash').not('capture_token_hash', 'is', null), 'ligas') as Array<
@@ -158,6 +261,14 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     });
     if (!league) throw new HttpError(401, 'Atalho inválido. Gere um novo em Configurações.');
     const gw = String(league.game_world_id);
+
+    // Outras páginas do SM (elenco de clube etc.): guarda o bruto e tenta extrair jogadores
+    let squadNote = '';
+    if (raw.length) {
+      const r = await ingestRaw(ctx, league.id, raw);
+      squadNote = r.players ? ` Elencos: ${r.players} jogadores de ${r.clubs} clube(s).` : ' Página do SM guardada (sem elenco reconhecido).';
+      if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
+    }
 
     // Snapshot que a liga já usa (o mais recente que tem este game world)
     const heads = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at').order('updated_at', { ascending: false }), 'snapshots') as Array<{ user_id: string }>;
@@ -192,7 +303,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     await activity(ctx, { leagueId: league.id, action: 'capture.mobile', entity: 'sm_snapshots', metadata: { responses: used, changed: [...changed] } });
     return {
       ok,
-      message: ok ? `Tabela atualizada (${rounds}).${changed.size ? '' : ' Nenhuma rodada nova desde a última captura.'}` : 'Dados recebidos, mas a sincronização falhou. Veja em Configurações.',
+      message: ok ? `Tabela atualizada (${rounds}).${changed.size ? '' : ' Nenhuma rodada nova desde a última captura.'}${squadNote}` : 'Dados recebidos, mas a sincronização falhou. Veja em Configurações.',
     };
   });
 }

@@ -18,3 +18,14 @@ describe('fixFlags', () => {
     expect(fixFlags('⚽ ᴘᴛRonaldo')).toBe('⚽ 🇵🇹Ronaldo');
   });
 });
+
+import { dealDate } from './sync.js';
+describe('dealDate', () => {
+  it('põe o ano', () => {
+    const now = new Date('2026-12-12T12:00:00Z');
+    expect(dealDate('Nov 30', now)).toBe('2026-11-30');
+    expect(dealDate('Dec 30', now)).toBe('2025-12-30');
+    expect(dealDate('2026-11-02', now)).toBe('2026-11-02');
+    expect(dealDate('30/11', now)).toBe('2026-11-30');
+  });
+});

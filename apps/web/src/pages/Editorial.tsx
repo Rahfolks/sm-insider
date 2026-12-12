@@ -119,12 +119,14 @@ type Row = ContentRow & { art_url?: string | null };
 
 /** Grupos de programas e o formato de arte de cada um. */
 const GROUPS: Array<{ name: string; hint: string; keys: string[] }> = [
-  { name: 'Central da Zoeira', hint: 'Memes, manchetes e provocações da rodada', keys: ['deu_zebra', 'virou_passeio', 'crise_fc', 'var_da_resenha', 'plantao_da_zoeira', 'jornal_da_rodada', 'manchetes', 'memes', 'craques_bagres', 'estacionou_o_onibus', 'desaparecidos_fc'] },
-  { name: 'Resultados e Confrontos', hint: 'Jogo a jogo, antes e depois', keys: ['cara_a_cara', 'pos_jogo', 'resultados', 'previa', 'bolao_insider'] },
-  { name: 'Resenha com os Treinadores', hint: 'Perguntas e debates para o grupo responder', keys: ['coletiva', 'microfone_aberto', 'opiniao_impopular', 'resenha_da_rodada'] },
-  { name: 'Mercado e Análises', hint: 'Transferências, rankings, números e futebol real', keys: ['giro_europeu', 'mercado_da_bola', 'tomou_uma_facada', 'power_ranking', 'raio_x', 'craque', 'cadeira_quente', 'sem_filtro'] },
+  { name: 'Zoeira da rodada', hint: 'Zebra, goleada, crise e manchetes da rodada', keys: ['deu_zebra', 'virou_passeio', 'crise_fc', 'craques_bagres', 'estacionou_o_onibus', 'jornal_da_rodada'] },
+  { name: 'Jogo a jogo', hint: 'Antes e depois de cada confronto', keys: ['cara_a_cara', 'pos_jogo', 'previa', 'resultados'] },
+  { name: 'Opinião', hint: 'Uma pergunta para o grupo debater', keys: ['opiniao_impopular'] },
+  { name: 'Números e mercado', hint: 'Ranking, tabela, transferências e futebol real', keys: ['power_ranking', 'raio_x', 'mercado_da_bola', 'giro_europeu'] },
 ];
-const SOON = ['professor_pardal', 'selecao_da_rodada', 'central_das_copas'];
+/** Quadros fora do catálogo (sem uso ou substituídos por seções próprias). */
+const SOON: string[] = [];
+const LISTED = new Set(GROUPS.flatMap((g) => g.keys));
 const DEFAULT_SHORTCUTS = ['cara_a_cara', 'pos_jogo', 'deu_zebra', 'jornal_da_rodada'];
 const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const FORMAT: Record<string, string> = {
@@ -321,6 +323,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
   const [club, setClub] = useState('*');
   const [mode, setMode] = useState<'pre' | 'pos' | 'resposta'>('pre');
   const [find, setFind] = useState('');
+  const [showOld, setShowOld] = useState(false);
   const [newsId, setNewsId] = useState<string | null>(null);
   const [digest, setDigest] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(GROUPS[0]!.name);
@@ -507,7 +510,12 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
   };
 
   const items = queue.data?.items ?? [];
-  const pending = items.filter((c) => c.programs.key !== 'papo' && ['draft', 'in_review', 'approved', 'scheduled'].includes(c.status));
+  const pendingAll = items.filter((c) => c.programs.key !== 'papo' && ['draft', 'in_review', 'approved', 'scheduled'].includes(c.status));
+  // rascunho parado há mais de 3 dias sai da lista principal (continua acessível)
+  const staleCut = Date.now() - 3 * 864e5;
+  const isStale = (c: Row) => c.status === 'draft' && Date.parse(c.created_at) < staleCut;
+  const staleCount = pendingAll.filter(isStale).length;
+  const pending = showOld ? pendingAll : pendingAll.filter((c) => !isStale(c));
   const published = items.filter((c) => c.status === 'published');
   const res = preview?.result;
   const art = (c: Row) => artUrl[c.id] ?? c.art_url ?? null;
@@ -569,7 +577,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
               <input className="in" placeholder="Buscar quadro (ex.: zebra, coletiva, mercado)" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Buscar quadro" />
               {find.trim() ? (
                 <div className="pgrid compact">
-                  {PROGRAMS.filter((p) => !SOON.includes(p.key) && norm(`${p.name} ${p.description}`).includes(norm(find.trim()))).map((p) => (
+                  {PROGRAMS.filter((p) => LISTED.has(p.key) && norm(`${p.name} ${p.description}`).includes(norm(find.trim()))).map((p) => (
                     <button key={p.key} className="pcard" onClick={() => pick(p)}>
                       <span className="pinfo"><b>{p.name}</b><span>{p.description}</span></span>
                     </button>
@@ -612,7 +620,6 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
                   ))}
                 </>
               )}
-              <p className="sm faint">Em breve, quando houver dados: {SOON.map((k) => PROGRAMS.find((p) => p.key === k)?.name).filter(Boolean).join(', ')}.</p>
             </section>
           )}
 
@@ -756,10 +763,11 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
           {queue.error && <ErrorBox error={queue.error} retry={queue.reload} />}
           {queue.loading && !queue.data ? (
             <Loading />
-          ) : (tab === 'fila' ? pending : published).length ? (
+          ) : (tab === 'fila' ? pendingAll : published).length ? (
             <>
             {tab === 'fila' && admin && <PosJogoBatch items={pending.filter((c) => c.programs.key === 'pos_jogo' && ['draft', 'in_review', 'approved'].includes(c.status))} onDone={() => queue.reload()} />}
             <div className="qgrid">{(tab === 'fila' ? pending : published).slice(0, 30).map(card)}</div>
+            {tab === 'fila' && staleCount > 0 && <button className="btn auto" style={{ marginTop: 12 }} onClick={() => setShowOld(!showOld)}>{showOld ? 'Esconder rascunhos antigos' : `Mostrar ${staleCount} rascunho${staleCount > 1 ? 's' : ''} com mais de 3 dias`}</button>}
             </>
           ) : (
             <Empty title={tab === 'fila' ? 'Fila vazia' : 'Nada publicado ainda'}>{tab === 'fila' ? 'Rascunhos e aprovados aparecem aqui.' : 'O que for enviado ao grupo aparece aqui.'}</Empty>

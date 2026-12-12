@@ -94,6 +94,7 @@ export async function gptDuel(
   quotes: DuelQuote[],
   news: RealNews[],
   avoid: string[] = [],
+  memory: string[] = [],
 ): Promise<{ result?: GenResult; note?: string }> {
   const ready = gptTextReady();
   if (!ready.ok) return { note: `GPT indisponível (${ready.reason}); usado o texto das regras.` };
@@ -103,7 +104,8 @@ export async function gptDuel(
   const m = c.match;
   if (mode === 'pos' && !m.played) return {};
   if (mode === 'pre' && m.played) return {};
-  const pack = duelFactPack(c, news);
+  const memTxt = memory.length ? `\n\nMEMÓRIA DA LIGA (já publicado sobre estes clubes/técnicos; pode retomar com "semana passada..." quando fizer sentido, sem inventar nada além disto):\n${memory.map((x) => `- ${x}`).join('\n')}` : '';
+  const pack = duelFactPack(c, news) + memTxt;
   const task =
     mode === 'pos'
       ? 'Entrevista PÓS-JOGO. headline: manchete curta (até 70 caracteres) com o fato mais forte do resultado. intro: 2 frases contando o que aconteceu e o que muda na tabela ou na sequência. ' +

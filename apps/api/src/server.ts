@@ -2,6 +2,10 @@ import { registerArteJogo } from './arteJogo.js';
 import { registerPosJogo } from './posJogo.js';
 import { registerCraque } from './craque.js';
 import { registerEnquete } from './enquete.js';
+import { registerBolao } from './bolao.js';
+import { registerCentral } from './central.js';
+import { registerMemory } from './memory.js';
+import { registerOps } from './ops.js';
 import { registerInstagram } from './instagram.js';
 import { registerStatPosts } from './statPost.js';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
@@ -53,6 +57,10 @@ export async function buildApp(ctx: AppContext) {
   registerEnquete(app, ctx);
   registerStatPosts(app, ctx);
   registerInstagram(app, ctx);
+  registerOps(app, ctx);
+  registerCentral(app, ctx);
+  registerBolao(app, ctx);
+  registerMemory(app, ctx);
   return app;
 }
 

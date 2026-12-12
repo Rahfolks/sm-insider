@@ -52,6 +52,9 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
 
   const fail = async (status: 'blocked' | 'failed', reason: string) => {
     await ctx.db.from('publications').update({ status, error: reason }).eq('id', pubId);
+    // conteúdo não fica preso em "agendado": sem outro envio pendente, volta a "aprovado" para reenviar
+    const left = await ctx.db.from('publications').select('id').eq('content_id', pub.content_id).in('status', ['pending', 'scheduled', 'sending']);
+    if (!left.data?.length) await ctx.db.from('content_items').update({ status: 'approved' }).eq('id', pub.content_id).eq('status', 'scheduled');
     await activity(ctx, { leagueId: pub.league_id, action: `publication.${status}`, entity: 'publications', entityId: pubId, metadata: { reason } });
     return { ok: false, status, reason };
   };
@@ -84,12 +87,14 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
       if (ctx.wa.status().state !== 'connected') return fail('failed', 'WhatsApp desconectado no momento do envio.');
       const img = pub.with_art === false ? null : await artworkBuffer(ctx, pub.content_id);
       messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text, tagged.mentions)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text, tagged.mentions)).messageId;
-      const poll = pub.content_items.data_snapshot?.poll as { question?: string; options?: string[] } | undefined;
-      if (poll?.question && poll.options && poll.options.length >= 2) {
+      // uma ou várias enquetes (o Bolão manda uma por jogo); a chave de cada uma fica guardada para ler os votos
+      const snap = pub.content_items.data_snapshot ?? {};
+      const polls = ((snap.polls as unknown[] | undefined) ?? (snap.poll ? [snap.poll] : [])) as Array<{ question?: string; options?: string[]; meta?: Record<string, unknown> }>;
+      for (const poll of polls.slice(0, 6)) {
+        if (!poll?.question || !poll.options || poll.options.length < 2) continue;
         const sent = await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);
-        // guarda a chave da enquete para o app conseguir ler os votos
         if (sent.secret && sent.messageId) {
-          await ctx.db.from('wa_polls').insert({ league_id: pub.league_id, content_id: pub.content_id, publication_id: pubId, group_jid: pub.wa_groups.jid!, msg_id: sent.messageId, secret: sent.secret, question: poll.question, options: poll.options.slice(0, 12) });
+          await ctx.db.from('wa_polls').insert({ league_id: pub.league_id, content_id: pub.content_id, publication_id: pubId, group_jid: pub.wa_groups.jid!, msg_id: sent.messageId, secret: sent.secret, question: poll.question, options: poll.options.slice(0, 12), meta: poll.meta ?? null });
         }
       }
     }

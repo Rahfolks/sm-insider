@@ -265,3 +265,20 @@ export default function App() {
     );
   return <Shell me={me.data} />;
 }
+
+/** Aviso de versão nova (o service worker já baixou; falta recarregar). */
+export function UpdateBanner() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const on = () => setShow(true);
+    window.addEventListener('app-updated', on);
+    return () => window.removeEventListener('app-updated', on);
+  }, []);
+  if (!show) return null;
+  return (
+    <div className="update-banner" role="status">
+      <span>Nova versão do app disponível.</span>
+      <button className="btn pri auto" onClick={() => location.reload()}>Atualizar</button>
+    </div>
+  );
+}

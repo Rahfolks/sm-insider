@@ -8,6 +8,7 @@ import { capaPrompt, craquePrompt, renderArtwork } from './art.js';
 import { gptConfig, gptImage } from './aiImage.js';
 import { buildArtSpec } from './artSpec.js';
 import { activity, must, type AppContext } from './context.js';
+import { memoryLines, rememberContent } from './memory.js';
 import type { LeagueRow } from './sync.js';
 
 export interface Draft {
@@ -22,6 +23,15 @@ export async function recentPhrases(ctx: AppContext, leagueId: string): Promise<
 }
 
 /** Manchetes e perguntas das últimas entrevistas, para o GPT não repetir frases. */
+/** Memória do confronto: o que já saiu sobre esses dois clubes/técnicos. */
+async function duelMemory(ctx: AppContext, leagueId: string, matchId: string): Promise<string[]> {
+  const { data: m } = await ctx.db.from('matches').select('home_club_id,away_club_id').eq('league_id', leagueId).eq('sm_match_id', Number(matchId)).maybeSingle();
+  if (!m) return [];
+  const ids = [m.home_club_id as string, m.away_club_id as string];
+  const { data: ten } = await ctx.db.from('club_tenures').select('coach_id').in('club_id', ids).is('ended_at', null);
+  return memoryLines(ctx, leagueId, { keys: [`confronto:${[...ids].sort().join('-')}`], coachIds: (ten ?? []).map((t) => t.coach_id as string) }, 6);
+}
+
 export async function recentDuelLines(ctx: AppContext, leagueId: string): Promise<string[]> {
   const rows = must(await ctx.db.from('content_items').select('body,programs!inner(key)').eq('league_id', leagueId).in('programs.key', ['cara_a_cara', 'pos_jogo']).order('created_at', { ascending: false }).limit(12), 'entrevistas recentes') as Array<{ body: string }>;
   return rows.flatMap((r) => r.body.split('\n').filter((l) => l.startsWith('❓') || (/^\*[^*]+\*$/.test(l) && !l.includes('CARA A CARA'))).map((l) => l.replace(/^❓\s*@[^,]+,\s*/, '').replace(/\*/g, '').trim()));
@@ -32,8 +42,8 @@ export async function draftContent(ctx: AppContext, view: LeagueView, program: s
   // Entrevistas pré e pós-jogo: o GPT redige a partir dos fatos reais (com conferência); se falhar, fica o texto das regras
   if (result.ok && leagueId && scope.matchId && (program === 'cara_a_cara' || program === 'pos_jogo') && scope.mode !== 'resposta') {
     const mode = program === 'pos_jogo' ? 'pos' : ((result.data as { mode?: 'pre' | 'pos' }).mode ?? 'pre');
-    const [news, avoid] = await Promise.all([newsForContent(ctx, leagueId).catch(() => []), recentDuelLines(ctx, leagueId).catch(() => [])]);
-    const g = await gptDuel(ctx, leagueId, view, scope.matchId, mode, scope.duelQuotes ?? [], news, avoid);
+    const [news, avoid, memory] = await Promise.all([newsForContent(ctx, leagueId).catch(() => []), recentDuelLines(ctx, leagueId).catch(() => []), duelMemory(ctx, leagueId, scope.matchId).catch(() => [])]);
+    const g = await gptDuel(ctx, leagueId, view, scope.matchId, mode, scope.duelQuotes ?? [], news, avoid, memory);
     if (g.result?.ok) return { result: { ...g.result, data: { ...result.data, ...g.result.data } }, ai: { used: true, note: 'Escrito pelo GPT com os dados da liga.' } };
     if (g.note) return { result, ai: { used: false, note: g.note } };
   }
@@ -82,6 +92,8 @@ export async function saveContent(
   const id = (ins.data as { id: string }).id;
   must(await ctx.db.from('content_versions').insert({ league_id: league.id, content_id: id, version: 1, title: input.title, body: input.body, edited_by: input.actorId ?? null }), 'versão');
   await activity(ctx, { leagueId: league.id, actorId: input.actorId, action: 'content.created', entity: 'content_items', entityId: id, metadata: { program: input.program, status: row.status } });
+  // memória editorial: o assunto deste conteúdo (confronto, clube, enquete) ganha mais uma linha
+  await rememberContent(ctx, league.id, { program: input.program, title: input.title, body: input.body, scope: input.scope as Record<string, unknown>, data: input.data }).catch(() => undefined);
   return { id, created: true };
 }
 

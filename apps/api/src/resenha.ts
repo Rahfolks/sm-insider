@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import type { AppContext } from './context.js';
 import { decrypt } from './crypto.js';
 import type { IncomingMessage } from './whatsapp/types.js';
 
 /**
  * Ciclo da Resenha: guarda SOMENTE respostas a mensagens do Insider em grupos com listen=true.
- * Conversas comuns do grupo não são armazenadas. Treinadores em opt-out são ignorados.
+ * Conversas comuns do grupo não são armazenadas: delas só se conta quantas mensagens cada pessoa mandou por hora. Treinadores em opt-out são ignorados.
  */
 export function attachResenhaCapture(ctx: AppContext) {
   let contactCache: { at: number; map: Map<string, { coachId: string; optOut: boolean }> } | null = null;
@@ -29,9 +30,24 @@ export function attachResenhaCapture(ctx: AppContext) {
   };
 
   ctx.wa.onMessage(async (m: IncomingMessage) => {
-    if (!m.quotedId) return;
     const { data: group } = await ctx.db.from('wa_groups').select('id,league_id,listen').eq('jid', m.groupJid).maybeSingle();
     if (!group?.listen) return;
+
+    // participação: conta 1 mensagem para a pessoa naquela hora (sem guardar texto nem número)
+    try {
+      const jid = m.senderJid.replace(/:\d+@/, '@');
+      const who0 = (await contacts()).get(jid);
+      if (!who0?.optOut) {
+        const tz = 'America/Sao_Paulo';
+        const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).formatToParts(m.at);
+        const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+        await ctx.db.rpc('bump_wa_activity', { p_league: group.league_id, p_group: group.id, p_day: `${g('year')}-${g('month')}-${g('day')}`, p_hour: Number(g('hour')) % 24, p_sender: createHash('sha256').update(jid).digest('hex').slice(0, 24), p_coach: who0?.coachId ?? null });
+      }
+    } catch (e) {
+      ctx.log.warn({ err: (e as Error).message }, 'falha ao contar participação');
+    }
+
+    if (!m.quotedId) return;
 
     const { data: pub } = await ctx.db.from('publications').select('id').eq('wa_message_id', m.quotedId).maybeSingle();
     let replyTo: number | null = null;

@@ -227,7 +227,7 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
             age_at: t.age,
             offers: t.offers,
             status: t.status,
-            deal_date: t.date,
+            deal_date: dealDate(t.date),
           })),
           'league_id,sm_ref',
         );
@@ -272,4 +272,27 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
 export async function syncAll(ctx: AppContext) {
   const leagues = must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone'), 'ligas') as LeagueRow[];
   for (const l of leagues) await syncLeague(ctx, l);
+}
+
+/** "Nov 30" (sem ano) → "2026-11-30": o ano é o do mercado mais recente que não fica no futuro. */
+export function dealDate(raw: unknown, now = new Date()): string | null {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  let m: number | null = null;
+  let d: number | null = null;
+  const a = s.toLowerCase().match(/([a-zç]{3})[a-zç]*\.?\s+(\d{1,2})|(\d{1,2})\s+(?:de\s+)?([a-zç]{3})/);
+  if (a) {
+    const name = a[1] ?? a[4]!;
+    const i = MON.indexOf(name) >= 0 ? MON.indexOf(name) : PT.indexOf(name);
+    if (i >= 0) { m = i + 1; d = Number(a[2] ?? a[3]); }
+  }
+  const b = !m && s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+  if (b) { d = Number(b[1]); m = Number(b[2]); if (b[3]) return `${b[3].length === 2 ? `20${b[3]}` : b[3]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
+  if (!m || !d) return s;
+  let y = now.getUTCFullYear();
+  if (m > now.getUTCMonth() + 1 + 0 || (m === now.getUTCMonth() + 1 && d > now.getUTCDate() + 1)) y -= 1;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }

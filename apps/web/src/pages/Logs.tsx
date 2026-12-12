@@ -17,6 +17,15 @@ export function Publicacoes() {
       toast((e as Error).message, true);
     }
   };
+  const retry = async (p: Pub) => {
+    try {
+      await api(`/publications/${p.id}/retry`, { method: 'POST' });
+      toast('Voltou para a fila. Sai em instantes.');
+      list.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
   return (
     <div className="wrap">
       <section className="card">
@@ -34,7 +43,7 @@ export function Publicacoes() {
                     <td className="l">{p.mode === 'simulation' ? 'Simulação' : 'Real'}</td>
                     <td className="l" style={{ whiteSpace: 'normal' }}><span className={`tag ${p.status === 'sent' ? 'ok' : ['failed', 'blocked'].includes(p.status) ? 'err' : 'warn'}`}>{PUB[p.status] ?? p.status}</span>{p.error && <div className="sm faint">{p.error}</div>}</td>
                     <td>{fmtDate(p.sent_at ?? p.scheduled_at ?? p.created_at, true)}</td>
-                    <td>{['pending', 'scheduled'].includes(p.status) && <button className="mini" onClick={() => cancel(p)}>Cancelar</button>}</td>
+                    <td>{['pending', 'scheduled'].includes(p.status) && <button className="mini" onClick={() => cancel(p)}>Cancelar</button>}{['blocked', 'failed'].includes(p.status) && <button className="mini" onClick={() => { if (window.confirm(`Reenviar para ${p.wa_groups?.name ?? 'o grupo'}?`)) retry(p); }}>Reenviar</button>}</td>
                   </tr>
                 ))}
               </tbody>
