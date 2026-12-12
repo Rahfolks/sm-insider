@@ -10,3 +10,11 @@ describe('igUsername', () => {
     expect(igUsername('nome com espaço')).toBeNull();
   });
 });
+
+import { fixFlags } from './statPost.js';
+describe('fixFlags', () => {
+  it('converte letras pequenas em bandeira', () => {
+    expect(fixFlags('⚽ ᴀʀDybala: 32')).toBe('⚽ 🇦🇷Dybala: 32');
+    expect(fixFlags('⚽ ᴘᴛRonaldo')).toBe('⚽ 🇵🇹Ronaldo');
+  });
+});

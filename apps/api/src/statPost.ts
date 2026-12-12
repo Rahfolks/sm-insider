@@ -17,6 +17,16 @@ import type { LeagueRow } from './sync.js';
  * Posts de estatística no estilo das páginas de futebol do Instagram: card branco com o perfil
  * "Donos da Bola", texto em lista com emoji e escudos dos clubes embaixo. Tudo vem dos dados.
  */
+/** Bandeira que veio como duas letras pequenas (print do Windows) ou "AR" colado no emoji → emoji da bandeira. */
+const SMALL = 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ';
+export function fixFlags(t: string): string {
+  const ri = (ch: string) => String.fromCodePoint(0x1f1e6 + ch.charCodeAt(0) - 65);
+  return t.replace(new RegExp(`[${SMALL}]{2}`, 'gu'), (m) => {
+    const up = [...m].map((c) => String.fromCharCode(65 + SMALL.indexOf(c))).join('');
+    return /^[A-Z]{2}$/.test(up) ? ri(up[0]!) + ri(up[1]!) : m;
+  });
+}
+
 export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
   app.get('/leagues/:id/stats', async (req) => {
     const { id } = req.params as { id: string };
@@ -80,14 +90,14 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
     if (b.image) {
       const x = await gptJson<{ text: string; source: string }>(ctx, id, {
         instructions:
-          'Você lê o print de um post de página de futebol (Instagram, X ou similar). Transcreva fielmente SÓ o texto do card (o post em si), linha por linha, mantendo exatamente os emojis e as bandeiras de cada linha, as quebras de linha e linhas em branco. Linha em negrito no card: escreva entre **asteriscos duplos**. Ignore a interface do app (curtidas, música, botões, horário) e a legenda de baixo. Não invente nada, não resuma. ' +
+          'Você lê o print de um post de página de futebol (Instagram, X ou similar). Transcreva fielmente SÓ o texto do card (o post em si), mantendo exatamente os emojis de cada linha, as linhas da lista e as linhas em branco. Bandeiras: escreva o emoji da bandeira (🇦🇷, 🇧🇷...); se aparecer como duas letras (AR, ES, PT), converta para o emoji. Uma frase que só quebrou de linha por falta de espaço vira uma linha só. Linha em negrito no card: escreva entre **asteriscos duplos**. NÃO inclua o cabeçalho do perfil (nome da página, selo, @), a interface do app (curtidas, música, botões, horário) nem a legenda de baixo. Não invente nada, não resuma. ' +
           'source: o @ do perfil que publicou, se estiver visível (sem o @), senão "". Responda só com JSON: {"text": string, "source": string}',
         input: onlyLink ? 'Transcreva o post da imagem.' : `Transcreva o post da imagem.${b.caption ? ` Texto extra que o editor colou: ${b.caption}` : ''}`,
         images: [b.image],
         purpose: 'post_stat',
         maxTokens: 1200,
       });
-      const t = String(x.data.text ?? '').trim();
+      const t = fixFlags(String(x.data.text ?? '')).trim();
       if (t.length < 10) throw new HttpError(422, 'Não consegui ler texto nesse print. Tente um print mais nítido ou cole a legenda.');
       b.caption = (onlyLink ? t : [t, b.caption].filter(Boolean).join('\n\n')).slice(0, 4000);
       if (!b.source && x.data.source) b.source = String(x.data.source).slice(0, 40);
@@ -123,7 +133,9 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
       purpose: 'post_stat',
       maxTokens: 900,
     });
-    let text = String(r.data.text ?? '').trim();
+    let text = fixFlags(String(r.data.text ?? '')).trim();
+    // o cabeçalho do perfil original não entra no card (o nosso já tem o Donos da Bola)
+    text = text.replace(/^\**\s*[A-Z0-9_.]{3,30}\s*[✔✓☑️]*\s*\**\s*\n+/u, '');
     const label = String(r.data.label ?? '').trim().slice(0, 60) || 'Post colado';
     const allowedNums = `${b.caption}\n${ligaFacts}\n1 2 3 4 5 6 7 8 9 10`;
     const badN = strayNumbers(allowedNums, text);
