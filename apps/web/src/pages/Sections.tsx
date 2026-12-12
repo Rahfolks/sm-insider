@@ -12,6 +12,9 @@ import { ArteJogo } from './ArteJogo';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
 import { Stats } from './Stats';
+import { Central } from './Central';
+import { Bolao } from './Bolao';
+import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
 import { Competicoes } from './Competicoes';
@@ -63,7 +66,7 @@ export function Inicio() {
   return (
     <>
       <SubNav base="inicio" tabs={tabs} current={sub} />
-      {sub === 'resumo' && <Dashboard />}
+      {sub === 'resumo' && (editor ? <><Mesa /><Dashboard /></> : <Dashboard />)}
       {sub === 'radar' && (
         <div className="wrap">
           <Radar onCreate={(program, o) => go(`criar/${program}${o.matchId ? `:${o.matchId}` : ''}`)} />
@@ -75,17 +78,39 @@ export function Inicio() {
 }
 
 /* ---------- Criar ---------- */
-const TILES: Array<{ key: string; title: string; text: string }> = [
-  { key: 'arte', title: 'Arte do jogo', text: 'Capa provocativa de pré ou pós-jogo, com foto e placar, pronta para o grupo.' },
-  { key: 'cara_a_cara', title: 'Entrevista', text: 'Pré-jogo, pós-jogo ou direito de resposta, com perguntas para os dois técnicos.' },
-  { key: 'stats', title: 'Posts de estatística', text: 'Card no estilo das páginas de futebol com os números da liga.' },
-  { key: 'curiosidades', title: 'Curiosidades e entretenimento', text: 'Posts de perfis do Instagram: escolha, reescreva no nosso card ou repasse com crédito.' },
-  { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, enquete no grupo, o app conta os votos e anuncia o vencedor.' },
-  { key: 'enquete', title: 'Enquete', text: 'Mensagem + enquete do WhatsApp, com os votos contados pelo app.' },
-  { key: 'memes', title: 'Meme', text: 'Três memes prontos sobre um jogo, um técnico ou a rodada.' },
-  { key: 'real', title: 'Futebol real', text: 'Notícias de verdade sobre jogadores dos elencos da liga.' },
-  { key: 'assunto', title: 'Assunto do dia', text: 'Perguntas e enquetes para movimentar o grupo.' },
-  { key: 'outros', title: 'Outros formatos', text: 'Tabela, ranking, zebra, mercado, prévia, resultados e mais.' },
+type TileT = { key: string; title: string; text: string; hot?: boolean };
+const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
+  {
+    name: 'Conversa',
+    hint: 'Feito para o grupo responder e votar',
+    tiles: [
+      { key: 'central', title: 'Central de Enquetes', text: 'Notícia real ligada ao técnico dono do jogador, virando enquete pronta.', hot: true },
+      { key: 'bolao', title: 'Bolão da Rodada', text: 'Uma enquete por jogo, 1 ponto por acerto, ranking da temporada.', hot: true },
+      { key: 'tribunal', title: 'Tribunal da Bola', text: 'Negócio ou decisão polêmica a julgamento: acusação, defesa e veredito.' },
+      { key: 'enquete', title: 'Enquete livre', text: 'Você escreve a pergunta e as opções; o app conta os votos.' },
+      { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, votação no grupo e arte do vencedor.' },
+    ],
+  },
+  {
+    name: 'Rodada',
+    hint: 'Antes e depois de cada jogo',
+    tiles: [
+      { key: 'arte', title: 'Arte do jogo', text: 'Capa provocativa de pré ou pós-jogo, com foto e placar.' },
+      { key: 'cara_a_cara', title: 'Entrevista', text: 'Uma pergunta para cada técnico do confronto.' },
+      { key: 'outros', title: 'Outros formatos', text: 'Zebra, goleada, crise, prévia, resultados, ranking e mercado.' },
+    ],
+  },
+  {
+    name: 'Conteúdo',
+    hint: 'Cards no estilo das páginas de futebol',
+    tiles: [
+      { key: 'stats', title: 'Posts de estatística', text: 'Números da liga em lista com emoji e uma provocação no fim.' },
+      { key: 'curiosidades', title: 'Curiosidades', text: 'Print ou legenda de outra página, reescrito no nosso card com crédito.' },
+      { key: 'memes', title: 'Memes', text: 'Três memes prontos sobre um jogo, um técnico ou a rodada.' },
+      { key: 'real', title: 'Futebol real', text: 'Manchetes de jogadores dos elencos da liga.' },
+      { key: 'assunto', title: 'Assunto do dia', text: 'Perguntas curtas para movimentar o grupo.' },
+    ],
+  },
 ];
 
 export function Criar() {
@@ -95,15 +120,20 @@ export function Criar() {
     return (
       <div className="wrap">
         <p className="lede">O que você quer publicar?</p>
-        <div className="tiles">
-          {TILES.map((t, i) => (
-            <a key={t.key} className="tile" href={`#criar/${t.key}`}>
-              <span className="tile-n">{String(i + 1).padStart(2, '0')}</span>
-              <b>{t.title}</b>
-              <span>{t.text}</span>
-            </a>
-          ))}
-        </div>
+        {GROUPS.map((g) => (
+          <section key={g.name} className="cgroup">
+            <div className="cgroup-h"><h2>{g.name}</h2><span>{g.hint}</span></div>
+            <div className="tiles">
+              {g.tiles.map((t) => (
+                <a key={t.key} className={`tile${t.hot ? ' hot' : ''}`} href={`#criar/${t.key}`}>
+                  <b>{t.title}</b>
+                  <span>{t.text}</span>
+                  {t.hot && <em className="tile-new">Novo</em>}
+                </a>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     );
   }
@@ -112,6 +142,9 @@ export function Criar() {
       <a href="#criar">← Criar</a>
     </div>
   );
+  if (k === 'central') return <>{back}<Central /></>;
+  if (k === 'tribunal') return <>{back}<Central initialTab="tribunal" /></>;
+  if (k === 'bolao') return <>{back}<Bolao /></>;
   if (k === 'memes') return <>{back}<Memes /></>;
   if (k === 'arte') return <>{back}<ArteJogo /></>;
   if (k === 'craque') return <>{back}<Craque /></>;

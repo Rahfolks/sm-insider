@@ -523,7 +523,7 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
   const card = (c: Row) => {
     const lastPub = c.publications?.[0];
     return (
-      <article key={c.id} className="qcard">
+      <article key={c.id} className={`qcard q-${c.status}`}>
         <button className="qart" onClick={() => !art(c) && makeArt(c.id)} aria-label={art(c) ? `Arte: ${c.title}` : 'Gerar arte'}>
           {art(c) ? <img src={art(c)!} alt="" loading="lazy" /> : busy === `art:${c.id}` ? <span className="spin" /> : <span className="sm muted">Gerar arte</span>}
         </button>

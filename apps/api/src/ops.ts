@@ -79,11 +79,11 @@ export function registerOps(app: FastifyInstance, ctx: AppContext) {
 
     const attention: Attention[] = [];
     for (const d of health.divisions)
-      for (const l of d.late) attention.push({ kind: 'stale', level: 'err', title: `${d.name}: rodada ${l.round} sem resultado`, detail: `Os jogos de ${l.date ? l.date.split('-').reverse().slice(0, 2).join('/') : 'data passada'} ainda não foram capturados. Abra a tabela da liga no SM e toque no favorito.`, href: '#liga/sync', action: 'Como atualizar' });
+      for (const l of d.late) attention.push({ kind: 'stale', level: 'err', title: `${d.name}: rodada ${l.round} sem resultado`, detail: `Os jogos de ${l.date ? l.date.split('-').reverse().slice(0, 2).join('/') : 'data passada'} ainda não foram capturados. Abra a tabela da liga no SM e toque no favorito.`, href: '#ajustes/liga', action: 'Como atualizar' });
     if (health.lastCapture && now - Date.parse(health.lastCapture) > 4 * 864e5)
-      attention.push({ kind: 'stale', level: 'warn', title: 'Dados da liga desatualizados', detail: `Última captura há ${Math.floor((now - Date.parse(health.lastCapture)) / 864e5)} dias.`, href: '#liga/sync', action: 'Atualizar' });
+      attention.push({ kind: 'stale', level: 'warn', title: 'Dados da liga desatualizados', detail: `Última captura há ${Math.floor((now - Date.parse(health.lastCapture)) / 864e5)} dias.`, href: '#ajustes/liga', action: 'Atualizar' });
     if (health.squadClubs < health.clubs)
-      attention.push({ kind: 'squad', level: 'warn', title: `Elencos: ${health.squadClubs} de ${health.clubs} clubes capturados`, detail: 'Sem o elenco completo, notícias do futebol real não chegam ao técnico dono do jogador. Abra o elenco de cada clube no SM e toque no favorito.', href: '#liga/sync', action: 'Ver como' });
+      attention.push({ kind: 'squad', level: 'warn', title: `Elencos: ${health.squadClubs} de ${health.clubs} clubes capturados`, detail: 'Sem o elenco completo, notícias do futebol real não chegam ao técnico dono do jogador. Abra o elenco de cada clube no SM e toque no favorito.', href: '#ajustes/liga', action: 'Ver como' });
     const B = (bad.data ?? []) as unknown as Array<{ id: string; status: string; error: string | null; content_items: { title: string } | null }>;
     if (B.length) attention.push({ kind: 'blocked', level: 'err', title: `${B.length} envio${B.length > 1 ? 's' : ''} sem sair`, detail: B.slice(0, 3).map((b) => b.content_items?.title ?? 'Conteúdo').join(' · '), href: '#fila/envios', action: 'Reenviar' });
     if ((drafts.count ?? 0) > 0) attention.push({ kind: 'drafts', level: 'warn', title: `${drafts.count} rascunho${drafts.count! > 1 ? 's' : ''} parado${drafts.count! > 1 ? 's' : ''} há mais de 3 dias`, detail: 'Saem da lista principal da Fila automaticamente; continuam no histórico.', href: '#fila/aprovar', action: 'Revisar' });
