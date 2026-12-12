@@ -196,9 +196,8 @@ function frame(f: Frame, body: string, titleLines = 2): { svg: string; top: numb
   <polygon points="${W - 250},0 ${W},0 ${W},250" fill="${C.red}"/>
   <rect x="0" y="${H * 0.3}" width="${W}" height="${H * 0.14}" fill="url(#fade)"/>
   <g>
-    <path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>
-    ${text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
-    ${text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
+    ${brandAvatar(PAD + 34, 86, 38)}
+    ${text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
   </g>
   ${text(up(f.kicker), PAD, f.title ? 182 : 196, { font: F.bold, size: 34, fill: C.red, tracking: 0.12 })}
   ${title}
@@ -910,14 +909,28 @@ function postLines(t: string, size: number, maxW: number): Array<string | null> 
   return out;
 }
 
+/** Logo do Donos da Bola em círculo (avatar do cabeçalho dos posts). */
+let avatarUri: string | null | undefined;
+function brandAvatar(cx: number, cy: number, r: number): string {
+  if (avatarUri === undefined) {
+    try {
+      avatarUri = `data:image/jpeg;base64,${readFileSync(new URL('../assets/brand/avatar.jpg', import.meta.url)).toString('base64')}`;
+    } catch {
+      avatarUri = null;
+    }
+  }
+  const id = `av${Math.round(cx)}${Math.round(cy)}`;
+  if (!avatarUri) return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#0A0A0A"/>`;
+  return `<defs><clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath></defs><circle cx="${cx}" cy="${cy}" r="${r}" fill="#0A0A0A"/><image href="${avatarUri}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" clip-path="url(#${id})" preserveAspectRatio="xMidYMid slice"/>`;
+}
+
 async function postCard(m: MemeComposite, fmt: 'post' | 'duas' | 'lado'): Promise<Buffer> {
   const { pad } = POST;
   const iw = W - pad * 2;
   const [img1, img2] = m.images;
   // cabeçalho: avatar preto "DDB", nome em negrito, selo azul e o @
   const r = 54;
-  let b = `<circle cx="${pad + r}" cy="${pad + r}" r="${r}" fill="#0A0A0A"/>`;
-  b += text('DDB', pad + r, pad + r + 13, { font: F.popBold, size: 34, anchor: 'middle', fill: '#FFFFFF', tracking: -0.02 });
+  let b = brandAvatar(pad + r, pad + r, r);
   const nx = pad + r * 2 + 26;
   b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
   b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
@@ -1047,9 +1060,9 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   const tx = m.club ? PAD + 130 : PAD;
   band += text(m.handle ? up(m.handle) : 'FÁBRICA DE MEMES', tx, 1080 + 118, { font: F.black, size: 48, fill: C.text, maxWidth: W - tx - PAD - 230 });
   band += text(up(m.footer), tx, 1080 + 166, { font: F.bold, size: 26, fill: C.muted, tracking: 0.08, maxWidth: W - tx - PAD - 230 });
-  band += `<path d="M${W - PAD - 52} ${1080 + 92}l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
-  band += text('DONOS DA BOLA', W - PAD - 70, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
-  band += text('FÁBRICA DE MEMES', W - PAD - 70, 1080 + 162, { font: F.bold, size: 22, anchor: 'end', fill: C.red, tracking: 0.1 });
+  band += brandAvatar(W - PAD - 30, 1080 + 125, 36);
+  band += text('DONOS DA BOLA', W - PAD - 80, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
+  band += text('FÁBRICA DE MEMES', W - PAD - 80, 1080 + 162, { font: F.bold, size: 22, anchor: 'end', fill: C.red, tracking: 0.1 });
   const svg = svgDoc(H, `${imageEl(uri, 0, 0, 1080, 1080)}${block(m.top, true)}${block(m.bottom, false)}${band}`, C.bg);
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 }
@@ -1138,8 +1151,7 @@ async function statCard(s: Extract<ArtSpec, { kind: 'stat' }>): Promise<Buffer> 
   const { pad } = POST;
   const iw = W - pad * 2;
   const r = 54;
-  let b = `<circle cx="${pad + r}" cy="${pad + r}" r="${r}" fill="#0A0A0A"/>`;
-  b += text('DDB', pad + r, pad + r + 13, { font: F.popBold, size: 34, anchor: 'middle', fill: '#FFFFFF', tracking: -0.02 });
+  let b = brandAvatar(pad + r, pad + r, r);
   const nx = pad + r * 2 + 26;
   b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
   b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
@@ -1210,9 +1222,8 @@ const GOLD = '#F2C230';
 function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
   let b = '';
   const head = (sub: string) => {
-    b += `<path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
-    b += text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' });
-    b += text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 });
+    b += brandAvatar(PAD + 34, 86, 38);
+    b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 });
     b += text(`RODADA ${s.round}`, W - PAD, 102, { font: F.bold, size: 30, anchor: 'end', fill: C.muted, tracking: 0.1 });
     b += text('CRAQUE', PAD, 260, { font: F.black, size: 150, fill: GOLD });
     b += text('DA RODADA', PAD, 380, { font: F.black, size: 120, fill: C.text });
@@ -1223,9 +1234,8 @@ function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
     const w = s.winner;
     b += `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`;
     b += `<rect width="${W}" height="${H}" fill="url(#shadeC)"/>`;
-    b += `<path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>`;
-    b += text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' });
-    b += text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+    b += brandAvatar(PAD + 34, 86, 38);
+    b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
     b += text(`RODADA ${s.round}`, W - PAD, 102, { font: F.bold, size: 30, anchor: 'end', fill: '#E6E9EE', tracking: 0.1 });
     const lines = wrap(up(w.item.player), F.black, 110, W - PAD * 2 - 160, 2);
     const base = H - 150 - (lines.length - 1) * 100;
@@ -1335,9 +1345,8 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   ${bg}
   <rect width="${W}" height="${H}" fill="url(#shade)"/>
   <g>
-    <path d="M${PAD} 62l26 -10l26 10v22c0 20 -12 34 -26 40c-14 -6 -26 -20 -26 -40z" fill="${C.red}"/>
-    ${text('DB', PAD + 26, 100, { font: F.black, size: 24, anchor: 'middle', fill: '#fff' })}
-    ${text('DONOS DA BOLA', PAD + 70, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
+    ${brandAvatar(PAD + 34, 86, 38)}
+    ${text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
   </g>
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>

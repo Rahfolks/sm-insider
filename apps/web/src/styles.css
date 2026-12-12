@@ -528,3 +528,8 @@ body { background: var(--bg); color: var(--text); }
 .st-text { min-height: 300px; font: 400 15px/1.45 var(--body); }
 .st-img { width: 100%; display: block; border: 1px solid var(--ink); }
 @media (max-width: 760px) { .st-editor { grid-template-columns: 1fr; } }
+
+/* Logo */
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-img { width: 40px; height: 40px; border-radius: 50%; flex: none; display: block; }
+img.mp-av { object-fit: cover; padding: 0; }

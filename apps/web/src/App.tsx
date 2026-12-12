@@ -15,9 +15,7 @@ const ROUTES: Route[] = [
 
 const Logo = () => (
   <div className="logo">
-    <svg width="28" height="28" viewBox="0 0 512 512" aria-hidden="true">
-      <path d="M256 40 76 108v118c0 116 76 198 180 244 104-46 180-128 180-244V108z" fill="#FF4D2E" />
-    </svg>
+    <img className="logo-img" src="/logo-160.png" width="40" height="40" alt="" />
     <b>
       DONOS <span>DA BOLA</span>
     </b>

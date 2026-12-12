@@ -608,7 +608,7 @@ function MemesAvancado() {
           ) : (
             <div className={`mp mp-${format}${isPost ? ' mp-post' : ''}`}>
               {isPost && (
-                <div className="mp-head"><span className="mp-av">DDB</span><div><b>DONOS DA BOLA <i className="mp-ok" aria-label="verificado">✓</i></b><small>@donosdabola</small></div></div>
+                <div className="mp-head"><img className="mp-av" src="/logo-160.png" alt="" /><div><b>DONOS DA BOLA <i className="mp-ok" aria-label="verificado">✓</i></b><small>@donosdabola</small></div></div>
               )}
               {format !== 'classico' && legenda && <div className="mp-cap">{legenda}</div>}
               {format === 'duas' ? (
