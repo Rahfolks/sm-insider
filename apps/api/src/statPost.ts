@@ -68,26 +68,26 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
     // jogadores citados na legenda que estão em algum elenco da liga
     const norm = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const cap = norm(b.caption);
-    const links: Array<{ player: string; club: string; clubId: string; tag: string }> = [];
+    const links: Array<{ player: string; club: string; clubId: string; tag: string; goals: number; games: number }> = [];
     for (const d of view.divisions) {
       for (const p of d.players) {
         if (!p.smClubId) continue;
         const last = norm(p.name.trim().split(/\s+/).at(-1) ?? '');
         if (last.length < 4 || !new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(cap)) continue;
         if (links.some((l) => l.player === p.name)) continue;
-        links.push({ player: p.name, club: p.clubName, clubId: p.smClubId, tag: who(view, p.smClubId, p.clubName) });
+        links.push({ player: p.name, club: p.clubName, clubId: p.smClubId, tag: who(view, p.smClubId, p.clubName), goals: p.goals, games: p.games });
       }
     }
     const top = links.slice(0, 4);
     const tags = [...new Set(top.map((l) => l.tag).filter((t) => t.startsWith('@')))];
-    const ligaFacts = top.map((l) => `${l.player} joga no ${l.club} da liga (técnico: ${l.tag}).`).join('\n');
+    const ligaFacts = top.map((l) => `${l.player} joga no ${l.club} da liga (técnico: ${l.tag}); na liga: ${l.goals} gols em ${l.games} jogos.`).join('\n');
 
     const r = await gptJson<{ label: string; text: string }>(ctx, id, {
       instructions:
         'Você reescreve um post de página de futebol do Instagram para a página Donos da Bola (resenha de uma liga virtual do Soccer Manager entre amigos, grupo de WhatsApp). ' +
         'Formato do card: 1ª linha é a manchete curta terminada em dois-pontos; depois linha em branco; depois 2 a 6 linhas de lista, cada uma começando com um emoji (✅ ❌ 🟰 ⚽ 🎯 🅰️ 💰 📈 📉 ⏰ ou 1️⃣ 2️⃣ 3️⃣); depois linha em branco; por último UMA frase de provocação curta. ' +
         'Use SOMENTE os fatos da legenda; todo número precisa estar na legenda. Reescreva com palavras próprias, não copie frases inteiras. Sem hashtags, sem @ da página original. ' +
-        'Se houver jogadores da liga citados, a provocação final cutuca o técnico dono do jogador usando a @marcação exata fornecida (ex.: "@Fulano, esse aí é teu. Vai vender?"). Sem ofensa pessoal, sem palavrão. ' +
+        'A lista é sobre o futebol REAL (deixe isso claro na manchete, ex.: "Na vida real, ..."). Se houver jogadores da liga citados, a provocação final faz o contraste com a liga e cutuca o técnico dono do jogador usando a @marcação exata fornecida (ex.: "Na vida real tá devendo, mas no Arsenal do @Fulano já são 9 gols. Qual é o verdadeiro?"). Números da liga só os da LIGAÇÃO COM A LIGA. Sem ofensa pessoal, sem palavrão. ' +
         'label: título curto do post (máx. 60 caracteres). Responda só com JSON: {"label": string, "text": string}',
       input: `${ligaFacts ? `LIGAÇÃO COM A LIGA:\n${ligaFacts}\nMarcações permitidas: ${tags.join(', ') || 'nenhuma'}\n\n` : 'Nenhum jogador da liga citado: provoque o grupo em geral, sem @.\n\n'}LEGENDA ORIGINAL:\n${b.caption}`,
       purpose: 'post_stat',
@@ -95,7 +95,7 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
     });
     let text = String(r.data.text ?? '').trim();
     const label = String(r.data.label ?? '').trim().slice(0, 60) || 'Post colado';
-    const allowedNums = `${b.caption}\n1 2 3 4 5 6 7 8 9 10`;
+    const allowedNums = `${b.caption}\n${ligaFacts}\n1 2 3 4 5 6 7 8 9 10`;
     const badN = strayNumbers(allowedNums, text);
     const badM = strayMentions(tags, text);
     if (!text) throw new HttpError(502, 'O GPT não devolveu o texto. Tente de novo.');
