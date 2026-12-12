@@ -42,7 +42,7 @@ export interface Suggestion {
   clubs: string[];
   coaches: Array<{ id: string | null; name: string; tag: string }>;
   players: string[];
-  source: { name: string; url: string | null; at: string | null } | null;
+  source: { name: string; url: string | null; at: string | null; image?: string | null } | null;
   score: number;
   scoreWhy: string[];
   /** geral = para o grupo todo, sem marcar ninguém; tecnicos = cutuca os técnicos ligados. */
@@ -86,7 +86,7 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
 
   // 1) manchetes do futebol real ligadas a jogadores dos elencos da liga
   const since3 = new Date(Date.now() - 3 * 864e5).toISOString();
-  const news = must(await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at').eq('league_id', L).eq('kind', 'noticia').gte('created_at', since3).order('created_at', { ascending: false }).limit(150), 'manchetes') as Array<{ id: string; title: string; url: string | null; source_name: string | null; published_at: string | null; created_at: string }>;
+  const news = must(await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,image_url').eq('league_id', L).eq('kind', 'noticia').gte('created_at', since3).order('created_at', { ascending: false }).limit(150), 'manchetes') as Array<{ id: string; title: string; url: string | null; source_name: string | null; published_at: string | null; created_at: string; image_url: string | null }>;
   const index = view.divisions.flatMap((d) => d.players).filter((p) => p.smClubId).map((p) => ({ p, last: norm(p.name.trim().split(/\s+/).at(-1) ?? '') })).filter((x) => x.last.length >= 4);
   for (const n of news) {
     const t = norm(n.title);
@@ -108,7 +108,7 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
       clubs: [...new Set(hp.map((p) => p.smClubId!))],
       coaches: cs,
       players: hp.map((p) => p.name),
-      source: { name: n.source_name ?? 'Fonte', url: n.url, at: n.published_at ?? n.created_at },
+      source: { name: n.source_name ?? 'Fonte', url: n.url, at: n.published_at ?? n.created_at, image: n.image_url },
       score: sc(52 + (market ? 10 : 4) + (fresh < 12 ? 12 : fresh < 36 ? 6 : 0) + b + (hp.length > 1 ? 5 : 0)),
       scoreWhy: [fresh < 12 ? 'notícia fresca' : 'notícia da semana', market ? 'assunto de mercado' : 'jogador de elenco da liga', ...(b > 0 ? ['técnico pouco citado na semana'] : [])],
     });

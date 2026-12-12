@@ -135,7 +135,7 @@ export async function hubSuggestion(ctx: AppContext, league: LeagueRow, key: str
   const liga = ligaIndex(view, coaches);
   const toCoaches = (ls: LigaLink[]) => ls.map((l) => ({ id: l.coachId, name: l.coach ?? l.club, tag: tagOf(l) }));
   if (key.startsWith('hubnews:')) {
-    const { data: it } = await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp').eq('league_id', league.id).eq('id', key.slice(8)).maybeSingle();
+    const { data: it } = await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp,image_url').eq('league_id', league.id).eq('id', key.slice(8)).maybeSingle();
     if (!it) return null;
     const links = liga.mentioned(it.title as string);
     const comp = COMPETITIONS.find((c) => c.code === it.comp)?.name;
@@ -150,7 +150,7 @@ export async function hubSuggestion(ctx: AppContext, league: LeagueRow, key: str
       clubs: links.map((l) => l.smClubId),
       coaches: toCoaches(links),
       players: [],
-      source: { name: (it.source_name as string) ?? 'Fonte', url: (it.url as string) ?? null, at: (it.published_at as string) ?? (it.created_at as string) },
+      source: { name: (it.source_name as string) ?? 'Fonte', url: (it.url as string) ?? null, at: (it.published_at as string) ?? (it.created_at as string), image: (it.image_url as string) ?? null },
       score: sc(60),
       scoreWhy: ['notícia escolhida no hub'],
       audience: 'geral',

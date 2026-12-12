@@ -63,6 +63,8 @@ export class BaileysDriver implements WhatsAppDriver {
       auth: state,
       browser: Browsers.ubuntu('Chrome'),
       markOnlineOnConnect: false,
+      // link de matéria no texto vira prévia com foto e título (como quando alguém compartilha a notícia)
+      generateHighQualityLinkPreview: true,
       syncFullHistory: false,
       connectTimeoutMs: 60_000,
       keepAliveIntervalMs: 30_000,

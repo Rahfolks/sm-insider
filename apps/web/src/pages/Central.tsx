@@ -17,7 +17,7 @@ type Suggestion = {
   clubs: string[];
   coaches: Coach[];
   players: string[];
-  source: { name: string; url: string | null; at: string | null } | null;
+  source: { name: string; url: string | null; at: string | null; image?: string | null } | null;
   score: number;
   scoreWhy: string[];
   audience?: Audience;
@@ -42,10 +42,20 @@ function Meter({ v }: { v: number }) {
 }
 
 /** Prévia de como a mensagem e a enquete aparecem no WhatsApp. */
-function WaPreview({ message, question, options, all }: { message: string; question: string; options: string[]; all?: boolean }) {
+function WaPreview({ message, question, options, all, src }: { message: string; question: string; options: string[]; all?: boolean; src?: Suggestion['source'] }) {
+  const host = src?.url ? (() => { try { return new URL(src.url).hostname.replace(/^www\./, ''); } catch { return src.name; } })() : '';
   return (
     <div className="wp-prev" aria-label="Prévia no WhatsApp">
-      <div className="wp-bubble">{all && <><span className="wp-at">📣 @todos</span>{'\n\n'}</>}{message || <span className="faint">Mensagem de chamada</span>}</div>
+      <div className="wp-bubble">
+        {src?.url && (
+          <span className="wp-link">
+            {src.image && <img src={src.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />}
+            <span className="wp-link-t"><b>{message.split('\n')[0]?.slice(0, 90) || src.name}</b><small>{host}</small></span>
+          </span>
+        )}
+        {all && <><span className="wp-at">📣 @todos</span>{'\n\n'}</>}{message || <span className="faint">Mensagem de chamada</span>}
+        {src?.url && <>{'\n\n'}📰 {src.name}: <span className="wp-url">{src.url}</span></>}
+      </div>
       <div className="wp-bubble wp-poll">
         <b>{question || 'Pergunta da enquete'}</b>
         <small>Selecione uma opção</small>
@@ -275,7 +285,7 @@ export function Central({ initialTab = 'campeonatos' }: { initialTab?: Tab }) {
                 {working.draft.options.length < 6 && <button className="btn auto" onClick={() => setDraft({ options: [...working.draft.options, ''] })}>+ Opção</button>}
                 {working.s.audience !== 'geral' && working.s.coaches.filter((c) => c.id).length > 0 && <p className="sm muted" style={{ margin: 0 }}>Técnicos marcados: {working.s.coaches.filter((c) => c.id).map((c) => `@${c.name}`).join(', ')}. Para tirar alguém, apague a @marcação da mensagem.</p>}
               </div>
-              <WaPreview message={working.draft.message} question={working.draft.question} options={working.draft.options} all={working.s.audience === 'geral' && !!working.mentionAll} />
+              <WaPreview message={working.draft.message} question={working.draft.question} options={working.draft.options} all={working.s.audience === 'geral' && !!working.mentionAll} src={working.s.source} />
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <button className="btn" disabled={!!busy} onClick={() => montar(working.s, working.tried, working.s.audience)}>{busy === working.s.key ? <span className="spin" /> : 'Gerar outra'}</button>
