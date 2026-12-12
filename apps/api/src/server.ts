@@ -7,7 +7,7 @@ import { registerCentral } from './central.js';
 import { registerHub } from './hub.js';
 import { registerMemory } from './memory.js';
 import { registerOps } from './ops.js';
-import { registerInstagram } from './instagram.js';
+import { registerInstagram, registerSocialRepost } from './instagram.js';
 import { registerStatPosts } from './statPost.js';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import cors from '@fastify/cors';
@@ -59,6 +59,7 @@ export async function buildApp(ctx: AppContext) {
   registerEnquete(app, ctx);
   registerStatPosts(app, ctx);
   registerInstagram(app, ctx);
+  registerSocialRepost(app, ctx);
   registerOps(app, ctx);
   registerCentral(app, ctx);
   registerHub(app, ctx);

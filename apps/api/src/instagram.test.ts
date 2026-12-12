@@ -29,3 +29,15 @@ describe('dealDate', () => {
     expect(dealDate('30/11', now)).toBe('2026-11-30');
   });
 });
+
+import { socialRef } from './instagram.js';
+describe('socialRef', () => {
+  it('lê link do X e do Instagram', () => {
+    expect(socialRef('https://x.com/CazeTVOficial/status/1867000000000000000?s=46')).toEqual({ platform: 'x', username: 'CazeTVOficial', url: 'https://x.com/CazeTVOficial/status/1867000000000000000' });
+    expect(socialRef('https://twitter.com/CazeTVOficial/status/123456789')?.platform).toBe('x');
+    expect(socialRef('https://www.instagram.com/p/DAbc123xyz/?igsh=abc')).toEqual({ platform: 'instagram', username: null, url: 'https://www.instagram.com/p/DAbc123xyz/' });
+    expect(socialRef('https://www.instagram.com/tntsportsbr/reel/DAbc123xyz/')?.username).toBe('tntsportsbr');
+    expect(socialRef('https://x.com/CazeTVOficial')).toBeNull();
+    expect(socialRef('https://example.com/p/abc')).toBeNull();
+  });
+});

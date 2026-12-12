@@ -14,6 +14,7 @@ import { Enquete } from './Enquete';
 import { Stats } from './Stats';
 import { Central } from './Central';
 import { Bolao } from './Bolao';
+import { Repost } from './Repost';
 import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
@@ -87,6 +88,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
       { key: 'central', title: 'Central de Enquetes', text: 'Notícia real ligada ao técnico dono do jogador, virando enquete pronta.', hot: true },
       { key: 'bolao', title: 'Bolão da Rodada', text: 'Uma enquete por jogo, 1 ponto por acerto, ranking da temporada.', hot: true },
       { key: 'tribunal', title: 'Tribunal da Bola', text: 'Negócio ou decisão polêmica a julgamento: acusação, defesa e veredito.' },
+      { key: 'repost', title: 'Repassar do X / Instagram', text: 'Post da CazéTV, TNT e outras páginas com crédito, marcando o técnico do clube citado.', hot: true },
       { key: 'enquete', title: 'Enquete livre', text: 'Você escreve a pergunta e as opções; o app conta os votos.' },
       { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, votação no grupo e arte do vencedor.' },
     ],
@@ -145,6 +147,7 @@ export function Criar() {
   if (k === 'central') return <>{back}<Central /></>;
   if (k === 'tribunal') return <>{back}<Central initialTab="tribunal" /></>;
   if (k === 'bolao') return <>{back}<Bolao /></>;
+  if (k === 'repost') return <>{back}<Repost /></>;
   if (k === 'memes') return <>{back}<Memes /></>;
   if (k === 'arte') return <>{back}<ArteJogo /></>;
   if (k === 'craque') return <>{back}<Craque /></>;

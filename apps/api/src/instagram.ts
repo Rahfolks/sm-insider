@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, HttpError, requireRole } from './auth.js';
+import { coachIndex } from './central.js';
 import { saveContent } from './content.js';
+import { gptJson } from './gptText.js';
+import { ligaIndex } from './hub.js';
+import { loadLeagueView } from './leagueView.js';
 import { must, type AppContext } from './context.js';
 import type { LeagueRow } from './sync.js';
 
@@ -99,6 +103,90 @@ export function registerInstagram(app: FastifyInstance, ctx: AppContext) {
       title: `Repost · @${u}`,
       body,
       data: { plain: true, repost: { username: u, permalink: b.permalink } },
+      missing: [],
+      actorId: user.id,
+    });
+    return { id: saved.id, body };
+  });
+}
+
+/** Link de post do X/Twitter ou do Instagram → plataforma, perfil e link limpo. */
+export function socialRef(input: string): { platform: 'x' | 'instagram'; username: string | null; url: string } | null {
+  let u: URL;
+  try {
+    u = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www\.|mobile\.)/, '').toLowerCase();
+  const parts = u.pathname.split('/').filter(Boolean);
+  if (['x.com', 'twitter.com'].includes(host)) {
+    const i = parts.indexOf('status');
+    if (i < 1 || !/^\d{5,25}$/.test(parts[i + 1] ?? '')) return null;
+    const user = parts[i - 1]!;
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(user)) return null;
+    return { platform: 'x', username: user, url: `https://x.com/${user}/status/${parts[i + 1]}` };
+  }
+  if (host === 'instagram.com') {
+    const i = parts.findIndex((p) => ['p', 'reel', 'reels', 'tv'].includes(p));
+    if (i < 0 || !/^[A-Za-z0-9_-]{5,40}$/.test(parts[i + 1] ?? '')) return null;
+    const user = i > 0 && /^[a-z0-9._]{1,30}$/i.test(parts[0]!) ? parts[0]!.toLowerCase() : null;
+    return { platform: 'instagram', username: user, url: `https://www.instagram.com/${parts[i] === 'reels' ? 'reel' : parts[i]}/${parts[i + 1]}/` };
+  }
+  return null;
+}
+
+export function registerSocialRepost(app: FastifyInstance, ctx: AppContext) {
+  /** Lê o texto do post, acha os clubes reais que são da liga e sugere um comentário marcando os técnicos. */
+  app.post('/leagues/:id/social/prepare', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const b = z.object({ url: z.string().trim().min(8).max(400), text: z.string().trim().max(2000).default(''), username: z.string().trim().max(40).default('') }).parse(req.body);
+    const ref = socialRef(b.url);
+    if (!ref) throw new HttpError(400, 'Cole o link de um post do X (x.com/perfil/status/...) ou do Instagram (instagram.com/p/... ou /reel/...).');
+    const username = (b.username.replace(/^@/, '') || ref.username || '').slice(0, 30) || null;
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const view = await loadLeagueView(ctx, league);
+    const links = b.text ? ligaIndex(view, await coachIndex(ctx, id)).mentioned(b.text) : [];
+    const tags = links.filter((l) => l.coach).map((l) => `@${l.coach}`);
+    let comment = tags.length ? `${tags.join(' ')}, e aí? 👀` : '';
+    if (b.text) {
+      try {
+        const facts = links.map((l) => `${l.club} na liga é do técnico @${l.coach ?? '(sem técnico)'} (${l.position}º da ${l.division})`).join('\n');
+        const r = await gptJson<{ comment: string }>(ctx, id, {
+          purpose: 'repost-social',
+          maxTokens: 300,
+          instructions: 'Você escreve o comentário curto (1 a 2 frases, até 220 caracteres, português do Brasil, tom de resenha de grupo de futebol, 1 emoji no máximo) que acompanha um post repassado num grupo de WhatsApp de uma liga de Soccer Manager. Se houver técnicos da liga ligados aos clubes citados, provoque-os pelo @ exatamente como escrito. Não invente fatos além do post. Responda {"comment": "..."}.',
+          input: `Post${username ? ` de @${username}` : ''}: ${b.text}\n${facts ? `\nClubes do post que existem na liga:\n${facts}` : '\nNenhum clube do post existe na liga: faça um comentário geral chamando o grupo.'}`,
+        });
+        const c = r.data.comment?.trim();
+        if (c) comment = c.slice(0, 600);
+      } catch {
+        /* sem IA: fica o comentário padrão */
+      }
+    }
+    return { platform: ref.platform, username, url: ref.url, links, comment };
+  });
+
+  /** Repassa com crédito: comentário (com @técnicos) + crédito + link (o WhatsApp mostra a prévia). */
+  app.post('/leagues/:id/social/repost', async (req) => {
+    const { id } = req.params as { id: string };
+    const user = await authenticate(ctx, req);
+    requireRole(user, id, 'editor');
+    const b = z.object({ url: z.string().trim().max(400), username: z.string().trim().max(40).default(''), comment: z.string().trim().max(600).default(''), coachIds: z.array(z.string().uuid()).max(6).default([]) }).parse(req.body);
+    const ref = socialRef(b.url);
+    if (!ref) throw new HttpError(400, 'Link inválido.');
+    const who = b.username.replace(/^@/, '') || ref.username;
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const credit = who ? `📲 via @${who}${ref.platform === 'x' ? ' no X' : ''}` : `📲 via ${ref.platform === 'x' ? 'X' : 'Instagram'}`;
+    const body = [b.comment, credit, ref.url].filter(Boolean).join('\n\n');
+    const saved = await saveContent(ctx, league, {
+      program: 'post_stat',
+      scope: {},
+      tone: 'provocativo',
+      title: `Repost · ${who ? `@${who}` : ref.platform}`,
+      body,
+      data: { plain: true, repost: { platform: ref.platform, username: who, permalink: ref.url }, topic: b.coachIds.length ? { key: `repost:${ref.url}`, title: b.comment.slice(0, 80) || 'Repost', kind: 'repost', coachIds: b.coachIds, players: [], line: b.comment.slice(0, 200) } : undefined },
       missing: [],
       actorId: user.id,
     });
