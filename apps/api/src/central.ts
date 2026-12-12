@@ -180,14 +180,19 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
   }
 
   // 5) mercado e Tribunal: negócio recente entre clubes da liga, com valor bem acima ou abaixo do mercado
-  for (const t of (view.transfers ?? []).slice(0, 40)) {
-    if (!t.amount || !t.value || (!t.fromId && !t.toId)) continue;
+  const deals: Suggestion[] = [];
+  const cutoff = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
+  for (const t of (view.transfers ?? []).slice(0, 80)) {
+    if (!t.amount || !t.value || t.value < 1_000_000 || (!t.fromId && !t.toId)) continue;
+    if (t.date && /^\d{4}-\d{2}-\d{2}/.test(t.date) && t.date < cutoff) continue;
+    const both = !!(t.fromId && t.toId);
     const ratio = t.amount / t.value;
-    if (ratio < 1.4 && ratio > 0.6 && !t.offers.length) continue;
+    // negócio com clube de fora da liga só entra se for muito fora da curva
+    if (both ? ratio < 1.4 && ratio > 0.6 && !t.offers.length : ratio < 2 && ratio > 0.4) continue;
     const buyer = coachOf(t.toId, t.toName);
     const seller = coachOf(t.fromId, t.fromName);
     const fmt = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')} mi` : `${Math.round(v / 1e3)} mil`);
-    out.push({
+    deals.push({
       key: `deal:${t.id}`,
       category: 'tribunal',
       title: `${t.player}: ${t.fromName} → ${t.toName} por ${fmt(t.amount)} (vale ${fmt(t.value)})`,
@@ -198,10 +203,12 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
       coaches: [buyer, seller].filter((c) => c.id),
       players: [t.player],
       source: null,
-      score: sc(55 + Math.min(20, Math.abs(ratio - 1) * 20) + exposureBonus([buyer.name, seller.name])),
-      scoreWhy: ['negócio polêmico', 'dois técnicos envolvidos'],
+      score: sc(46 + (both ? 12 : 0) + Math.min(12, Math.abs(Math.log(ratio)) * 8) + exposureBonus([buyer.name, seller.name])),
+      scoreWhy: ['negócio polêmico', both ? 'dois técnicos envolvidos' : 'um técnico envolvido'],
     });
   }
+  // no máximo 3 julgamentos por vez, os mais polêmicos
+  out.push(...deals.sort((a, b) => b.score - a.score).slice(0, 3));
 
   // novidade: assunto já explorado nos últimos 7 dias perde pontos; descartados e já usados saem
   const topics = await topicsFor(ctx, L, { days: 7, limit: 60 }).catch(() => []);

@@ -40,13 +40,13 @@ function Meter({ v }: { v: number }) {
 /** Prévia de como a mensagem e a enquete aparecem no WhatsApp. */
 function WaPreview({ message, question, options }: { message: string; question: string; options: string[] }) {
   return (
-    <div className="wa-prev" aria-label="Prévia no WhatsApp">
-      <div className="wa-bubble">{message || <span className="faint">Mensagem de chamada</span>}</div>
-      <div className="wa-bubble wa-poll">
+    <div className="wp-prev" aria-label="Prévia no WhatsApp">
+      <div className="wp-bubble">{message || <span className="faint">Mensagem de chamada</span>}</div>
+      <div className="wp-bubble wp-poll">
         <b>{question || 'Pergunta da enquete'}</b>
         <small>Selecione uma opção</small>
         {options.filter(Boolean).map((o, i) => (
-          <span key={i} className="wa-opt"><i />{o}</span>
+          <span key={i} className="wp-opt"><i />{o}</span>
         ))}
       </div>
     </div>

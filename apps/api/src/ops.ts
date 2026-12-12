@@ -66,7 +66,7 @@ export function registerOps(app: FastifyInstance, ctx: AppContext) {
     const [bad, drafts, ready, sched, sent, polls, replies, act, coaches] = await Promise.all([
       ctx.db.from('publications').select('id,status,error,created_at,content_items(title)').eq('league_id', id).in('status', ['blocked', 'failed']).gte('created_at', d7).order('created_at', { ascending: false }).limit(20),
       ctx.db.from('content_items').select('id', { count: 'exact', head: true }).eq('league_id', id).eq('status', 'draft').lt('created_at', d3),
-      ctx.db.from('content_items').select('id,title,status,created_at,programs(key,name)').eq('league_id', id).in('status', ['approved', 'draft']).gte('created_at', d2).order('created_at', { ascending: false }).limit(30),
+      ctx.db.from('content_items').select('id,title,status,created_at,programs!inner(key,name)').eq('league_id', id).in('status', ['approved', 'draft']).neq('programs.key', 'papo').gte('created_at', d2).order('created_at', { ascending: false }).limit(30),
       ctx.db.from('publications').select('id,scheduled_at,content_items(title),wa_groups(name)').eq('league_id', id).in('status', ['scheduled', 'pending']).order('scheduled_at', { ascending: true }).limit(10),
       ctx.db.from('publications').select('id', { count: 'exact', head: true }).eq('league_id', id).eq('status', 'sent').eq('mode', 'live').gte('sent_at', d7),
       ctx.db.from('wa_polls').select('id,question,created_at').gte('created_at', d7),
