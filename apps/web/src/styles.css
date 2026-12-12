@@ -682,3 +682,4 @@ img.mp-av { object-fit: cover; padding: 0; }
 .bl-rank li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .bl-pos { font: 800 22px/1 var(--disp); color: var(--brand); }
 .bl-rank li:first-child b { font-size: 17px; }
+.tile > span { font: 400 16px/1.35 var(--serif); color: var(--muted); }
