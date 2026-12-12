@@ -533,3 +533,16 @@ body { background: var(--bg); color: var(--text); }
 .logo { display: flex; align-items: center; gap: 10px; }
 .logo-img { width: 40px; height: 40px; border-radius: 50%; flex: none; display: block; }
 img.mp-av { object-fit: cover; padding: 0; }
+
+/* Curiosidades: perfis do Instagram */
+.ig-chip { display: inline-flex; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.ig-chip button { border: 0; background: var(--bg); color: var(--muted); padding: 7px 12px; font-weight: 600; font-size: 14px; cursor: pointer; min-height: 38px; }
+.ig-chip button.on { background: var(--text); color: var(--bg); }
+.ig-chip .ig-x { padding: 7px 10px; border-left: 1px solid var(--line); color: var(--faint); }
+.ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 12px; }
+.ig-post { display: grid; gap: 8px; align-content: start; border: 1px solid var(--line); padding: 10px; background: var(--bg); min-width: 0; }
+.ig-media { display: grid; place-items: center; aspect-ratio: 4 / 5; background: var(--surface); overflow: hidden; color: var(--muted); font-weight: 600; text-decoration: none; }
+.ig-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-meta { font-size: 12px; color: var(--faint); }
+.ig-cap { margin: 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.ig-actions { display: flex; flex-wrap: wrap; gap: 6px; }
