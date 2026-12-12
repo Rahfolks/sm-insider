@@ -28,6 +28,7 @@ import { attachResenhaCapture } from './resenha.js';
 import { registerPollVotes } from './polls.js';
 import { syncAll } from './sync.js';
 import { runPublisher } from './publisher.js';
+import { refreshReal } from './realFootball.js';
 import { runAutopilot } from './autopilot.js';
 
 export async function buildApp(ctx: AppContext) {
@@ -88,6 +89,8 @@ export function startJobs(ctx: AppContext) {
   every('papo', 5 * 60_000, () => runPapo(ctx));
   // manchetes do futebol real: a cada 3 horas (leitura leve, respeitando o robots.txt)
   every('tendencias', 3 * 3600_000, () => collectAllTrends(ctx));
+  // campeonatos reais (football-data.org): jogos a cada 30 min, tabelas a cada 6 h
+  every('futebol-real', 30 * 60_000, () => refreshReal(ctx));
 }
 
 export async function main() {

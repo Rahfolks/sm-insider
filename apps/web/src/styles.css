@@ -683,3 +683,10 @@ img.mp-av { object-fit: cover; padding: 0; }
 .bl-pos { font: 800 22px/1 var(--disp); color: var(--brand); }
 .bl-rank li:first-child b { font-size: 17px; }
 .tile > span { font: 400 16px/1.35 var(--serif); color: var(--muted); }
+
+.aud-badge { margin-left: 8px; font: 800 10px/1 var(--disp); letter-spacing: 0.1em; color: #fff; background: var(--info); padding: 3px 5px; font-style: normal; vertical-align: 1px; }
+.aud-toggle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.real-note { padding: 12px 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: inset 3px 0 var(--info); font-size: 14px; }
+.real-note.err { box-shadow: inset 3px 0 var(--loss); }
+.sg-card.cat-real_pre, .sg-card.cat-real_pos { border-top-color: var(--info); }
+.sg-card.cat-geral { border-top-color: var(--win); }

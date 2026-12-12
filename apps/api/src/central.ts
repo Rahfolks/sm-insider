@@ -7,6 +7,7 @@ import { must, type AppContext } from './context.js';
 import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
 import { loadLeagueView } from './leagueView.js';
 import { topicsFor } from './memory.js';
+import { COMPETITIONS, loadReal, realConfigured, teamKey, type RealMatch } from './realFootball.js';
 import type { LeagueRow } from './sync.js';
 
 /*
@@ -15,7 +16,8 @@ import type { LeagueRow } from './sync.js';
  * e redige a enquete. Nada sai sem aprovação.
  */
 
-export type Category = 'mercado' | 'futebol_real' | 'comparacao' | 'pre_rodada' | 'pos_rodada' | 'rivalidade' | 'tribunal';
+export type Category = 'mercado' | 'futebol_real' | 'comparacao' | 'pre_rodada' | 'pos_rodada' | 'rivalidade' | 'tribunal' | 'real_pre' | 'real_pos' | 'geral';
+export const CATEGORIES = ['mercado', 'futebol_real', 'comparacao', 'pre_rodada', 'pos_rodada', 'rivalidade', 'tribunal', 'real_pre', 'real_pos', 'geral'] as const;
 export const CATEGORY_LABEL: Record<Category, string> = {
   mercado: 'Mercado da bola',
   futebol_real: 'Futebol real × liga',
@@ -24,6 +26,9 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   pos_rodada: 'Pós-rodada',
   rivalidade: 'Rivalidade',
   tribunal: 'Tribunal da Bola',
+  real_pre: 'Rodada dos campeonatos',
+  real_pos: 'Pós-rodada dos campeonatos',
+  geral: 'Liga para todos',
 };
 
 export interface Suggestion {
@@ -39,6 +44,10 @@ export interface Suggestion {
   source: { name: string; url: string | null; at: string | null } | null;
   score: number;
   scoreWhy: string[];
+  /** geral = para o grupo todo, sem marcar ninguém; tecnicos = cutuca os técnicos ligados. */
+  audience?: 'geral' | 'tecnicos';
+  /** Campeonato real (quando a sugestão vem dele). */
+  comp?: string | null;
 }
 
 type CoachRef = { id: string; name: string };
@@ -216,7 +225,9 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
   const usedKeys = new Set(used.map((u) => u.data_snapshot.central?.key).filter(Boolean));
   const dismissed = new Set(((await ctx.db.from('central_dismissed').select('suggestion_key').eq('league_id', L)).data ?? []).map((r) => r.suggestion_key as string));
   const seen = new Set<string>();
+  out.push(...(await realSuggestions(ctx, view, coachOf, exposureBonus)), ...leagueGeneral(view));
   return out
+    .map((s) => ({ ...s, audience: s.audience ?? 'tecnicos' }))
     .filter((s) => !usedKeys.has(s.key) && !dismissed.has(s.key) && (!division || s.division === division))
     .filter((s) => (seen.has(s.title) ? false : (seen.add(s.title), true)))
     .map((s) => {
@@ -227,6 +238,166 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
     .slice(0, 30);
 }
 
+/* ---------- campeonatos reais: rodada e pós-rodada, para todo mundo palpitar e discutir ---------- */
+async function realSuggestions(
+  ctx: AppContext,
+  view: LeagueView,
+  coachOf: (smClubId: string | null, club: string) => { id: string | null; name: string; tag: string },
+  exposureBonus: (names: string[]) => number,
+): Promise<Suggestion[]> {
+  if (!realConfigured()) return [];
+  const real = await loadReal(ctx).catch(() => null);
+  if (!real?.matches.length) return [];
+  const out: Suggestion[] = [];
+  const now = Date.now();
+  const smByKey = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [teamKey(r.name), { id: r.smClubId, name: r.name, pos: r.position, div: d.name }] as const)));
+  const ligaLine = (teams: string[]) => {
+    const hits = teams.map((t) => smByKey.get(teamKey(t))).filter((x): x is NonNullable<typeof x> => !!x);
+    return { hits, text: hits.map((h) => `Na liga Donos da Bola, o ${h.name} é do ${coachOf(h.id, h.name).tag} (${h.pos}º da ${h.div}).`).join(' ') };
+  };
+  const compName = (c: string) => COMPETITIONS.find((x) => x.code === c)?.name ?? c;
+  const posIn = (c: string, team: string) => real.tables[c as keyof typeof real.tables]?.find((r) => teamKey(r.team) === teamKey(team))?.position ?? null;
+  const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+  const fmtHour = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+
+  const byComp = new Map<string, RealMatch[]>();
+  for (const m of real.matches) byComp.set(m.comp, [...(byComp.get(m.comp) ?? []), m]);
+  for (const [comp, ms] of byComp) {
+    const name = compName(comp);
+    // pós-rodada: jogos encerrados nas últimas 48 h
+    const done = ms.filter((m) => m.status === 'FINISHED' && m.homeGoals !== null && now - Date.parse(m.utcDate) < 48 * 3600_000);
+    const notable = done
+      .map((m) => {
+        const diff = (m.homeGoals ?? 0) - (m.awayGoals ?? 0);
+        const [w, l] = diff > 0 ? [m.home, m.away] : [m.away, m.home];
+        const pw = posIn(comp, w);
+        const pl = posIn(comp, l);
+        const zebra = diff !== 0 && pw !== null && pl !== null && pw - pl >= 8;
+        const big = Math.abs(diff) >= 3;
+        const topDraw = diff === 0 && (posIn(comp, m.home) ?? 99) <= 4 && (posIn(comp, m.away) ?? 99) <= 4;
+        return { m, diff, w, l, pw, pl, zebra, big, topDraw, weight: (zebra ? 3 : 0) + (big ? 2 : 0) + (topDraw ? 2 : 0) };
+      })
+      .filter((x) => x.weight > 0)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 2);
+    for (const x of notable) {
+      const { m } = x;
+      const lg = ligaLine([m.home, m.away]);
+      const title = x.zebra ? `${name}: ${x.w}${x.pw ? ` (${x.pw}º)` : ''} derrubou o ${x.l}${x.pl ? ` (${x.pl}º)` : ''}` : x.topDraw ? `${name}: ${m.home} e ${m.away} empatam no topo` : `${name}: ${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}`;
+      out.push({
+        key: `realpos:${m.id}`,
+        category: 'real_pos',
+        title,
+        why: `${x.zebra ? 'Resultado inesperado' : x.big ? 'Placar elástico' : 'Empate entre os de cima'} em ${fmtDay(m.utcDate)}.${lg.hits.length ? ` ${lg.text}` : ''}`,
+        facts: `${name}${m.matchday ? `, rodada ${m.matchday}` : ''}: ${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}.${x.pw || x.pl ? ` Posições antes da rodada (tabela atual): ${m.home} ${posIn(comp, m.home) ?? '?'}º, ${m.away} ${posIn(comp, m.away) ?? '?'}º.` : ''} ${lg.text}`.trim(),
+        division: null,
+        clubs: lg.hits.map((h) => h.id),
+        coaches: lg.hits.map((h) => coachOf(h.id, h.name)),
+        players: [],
+        source: { name: `${name} · football-data.org`, url: null, at: m.utcDate },
+        score: sc(56 + x.weight * 5 + (lg.hits.length ? 6 : 0)),
+        scoreWhy: [x.zebra ? 'zebra' : x.big ? 'goleada' : 'confronto de topo', 'todo mundo pode opinar', ...(lg.hits.length ? ['time também está na liga'] : [])],
+        audience: 'geral',
+        comp,
+      });
+    }
+    // resumo da rodada: "qual foi o resultado da rodada?" quando a rodada já teve 4+ jogos
+    if (done.length >= 4) {
+      const md = done[0]!.matchday;
+      const top = [...done].sort((a, b) => Math.abs((b.homeGoals ?? 0) - (b.awayGoals ?? 0)) - Math.abs((a.homeGoals ?? 0) - (a.awayGoals ?? 0))).slice(0, 4);
+      out.push({
+        key: `realround:${comp}:${md ?? done[0]!.utcDate.slice(0, 10)}`,
+        category: 'real_pos',
+        title: `${name}: qual foi o jogo da rodada${md ? ` ${md}` : ''}?`,
+        why: `${done.length} jogos encerrados nas últimas 48 h. Discussão aberta para o grupo.`,
+        facts: `${name}${md ? `, rodada ${md}` : ''}. Resultados: ${done.map((m) => `${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}`).join('; ')}. Destaques para as opções: ${top.map((m) => `${m.home} ${m.homeGoals}x${m.awayGoals} ${m.away}`).join('; ')}.`,
+        division: null,
+        clubs: [],
+        coaches: [],
+        players: [],
+        source: { name: `${name} · football-data.org`, url: null, at: done[0]!.utcDate },
+        score: sc(54 + Math.min(10, done.length)),
+        scoreWhy: ['resumo da rodada', 'todo mundo pode opinar'],
+        audience: 'geral',
+        comp,
+      });
+    }
+    // rodada: jogos grandes nas próximas 72 h
+    const next = ms.filter((m) => ['TIMED', 'SCHEDULED'].includes(m.status) && Date.parse(m.utcDate) - now < 72 * 3600_000 && Date.parse(m.utcDate) > now);
+    const big = next
+      .map((m) => ({ m, a: posIn(comp, m.home), b: posIn(comp, m.away) }))
+      .map((x) => ({ ...x, w: comp === 'CL' ? (smByKey.has(teamKey(x.m.home)) ? 1 : 0) + (smByKey.has(teamKey(x.m.away)) ? 1 : 0) + 1 : (x.a ?? 99) <= 6 && (x.b ?? 99) <= 6 ? 3 : (x.a ?? 99) <= 6 || (x.b ?? 99) <= 6 ? (Math.abs((x.a ?? 50) - (x.b ?? 0)) <= 3 ? 2 : 0) : 0 }))
+      .filter((x) => x.w > 0)
+      .sort((p, q) => q.w - p.w)
+      .slice(0, 2);
+    for (const { m, a, b, w } of big) {
+      const lg = ligaLine([m.home, m.away]);
+      out.push({
+        key: `realpre:${m.id}`,
+        category: 'real_pre',
+        title: `${name}: ${m.home}${a ? ` (${a}º)` : ''} × ${m.away}${b ? ` (${b}º)` : ''}`,
+        why: `${fmtDay(m.utcDate)}, ${fmtHour(m.utcDate)}. Palpite aberto para o grupo.${lg.hits.length ? ` ${lg.text}` : ''}`,
+        facts: `${name}${m.matchday ? `, rodada ${m.matchday}` : ''}${m.stage && comp === 'CL' ? ` (${m.stage.replace(/_/g, ' ').toLowerCase()})` : ''}: ${m.home}${a ? ` (${a}º)` : ''} x ${m.away}${b ? ` (${b}º)` : ''}, ${fmtDay(m.utcDate)} às ${fmtHour(m.utcDate)} (Brasília). ${lg.text}`.trim(),
+        division: null,
+        clubs: lg.hits.map((h) => h.id),
+        coaches: lg.hits.map((h) => coachOf(h.id, h.name)),
+        players: [],
+        source: { name: `${name} · football-data.org`, url: null, at: m.utcDate },
+        score: sc(52 + w * 6 + (lg.hits.length ? 6 : 0) + exposureBonus(lg.hits.map((h) => coachOf(h.id, h.name).name))),
+        scoreWhy: ['jogo grande', 'palpite para todos', ...(lg.hits.length ? ['time também está na liga'] : [])],
+        audience: 'geral',
+        comp,
+      });
+    }
+  }
+  return out;
+}
+
+/* ---------- liga para todos: título e lanterna, sem marcar ninguém ---------- */
+function leagueGeneral(view: LeagueView): Suggestion[] {
+  const out: Suggestion[] = [];
+  for (const d of view.divisions) {
+    const st = [...d.standings].sort((a, b) => a.position - b.position);
+    if (st.length < 6 || !st[0]?.played) continue;
+    const leader = st[0]!;
+    const race = st.filter((r) => leader.points - r.points <= 6).slice(0, 4);
+    if (race.length >= 2) {
+      out.push({
+        key: `geral:titulo:${d.name}:${leader.played}`,
+        category: 'geral',
+        title: `Quem leva a ${d.name}?`,
+        why: `${race.length} clubes separados por até ${leader.points - race.at(-1)!.points} pontos depois de ${leader.played} jogos.`,
+        facts: `${d.name} depois de ${leader.played} jogos: ${race.map((r) => `${r.position}º ${r.name} (${r.points} pts)`).join(', ')}.`,
+        division: d.name,
+        clubs: race.map((r) => r.smClubId),
+        coaches: [],
+        players: [],
+        source: null,
+        score: sc(50 + (race.length >= 3 ? 8 : 0)),
+        scoreWhy: ['briga pelo título', 'todo mundo pode votar'],
+        audience: 'geral',
+      });
+    }
+    const bottom = st.slice(-4);
+    out.push({
+      key: `geral:lanterna:${d.name}:${leader.played}`,
+      category: 'geral',
+      title: `Quem fica com a lanterna da ${d.name}?`,
+      why: `Os 4 últimos depois de ${leader.played} jogos. Votação aberta, sem marcar ninguém.`,
+      facts: `${d.name}, parte de baixo depois de ${leader.played} jogos: ${bottom.map((r) => `${r.position}º ${r.name} (${r.points} pts)`).join(', ')}.`,
+      division: d.name,
+      clubs: bottom.map((r) => r.smClubId),
+      coaches: [],
+      players: [],
+      source: null,
+      score: sc(46),
+      scoreWhy: ['briga contra a lanterna', 'todo mundo pode votar'],
+      audience: 'geral',
+    });
+  }
+  return out;
+}
+
 const TONE: Record<Category, string> = {
   mercado: 'Mercado: pergunta se o técnico segura, vende, ou se o mercado está louco. Opções com personalidade.',
   futebol_real: 'Futebol real × liga: liga o que aconteceu de verdade com o elenco do técnico na liga. Pode cutucar quem tem o jogador.',
@@ -234,12 +405,16 @@ const TONE: Record<Category, string> = {
   pre_rodada: 'Pré-rodada: quem vence, ou qual técnico sai pressionado. Inclua empate se fizer sentido.',
   pos_rodada: 'Pós-rodada: zoeira com o resultado, sem humilhar. Ex.: "foi mérito de um ou vexame do outro?"',
   rivalidade: 'Rivalidade: revanche, quem manda no confronto. Provoca os dois por igual.',
+  real_pre: 'Rodada de campeonato real: palpite de resultado ou de quem decide o jogo. Opções claras (vitória de um, empate, vitória do outro) com tempero.',
+  real_pos: 'Pós-rodada de campeonato real: discussão sobre o que aconteceu (mérito ou vexame, quem foi o destaque, o que muda). Se for o jogo da rodada, as opções são os jogos.',
+  geral: 'Liga para todos: pergunta sobre a liga em que qualquer um pode votar (quem leva, quem cai). Opções são os clubes, com uma pitada de humor.',
   tribunal: 'Tribunal da Bola: o negócio vai a julgamento. Mensagem com "Acusação:" e "Defesa:" (uma frase cada), opções de veredito (ex.: Culpado de roubo, Inocente: foi visão, Os dois erraram).',
 };
 
-async function draftPoll(ctx: AppContext, leagueId: string, s: Pick<Suggestion, 'category' | 'facts' | 'coaches' | 'title'>, avoid: string[] = []) {
+async function draftPoll(ctx: AppContext, leagueId: string, s: Pick<Suggestion, 'category' | 'facts' | 'coaches' | 'title'>, avoid: string[] = [], audience: 'geral' | 'tecnicos' = 'tecnicos') {
   if (!gptTextReady().ok) throw new HttpError(409, 'GPT indisponível agora.');
-  const tags = s.coaches.map((c) => c.tag).filter((t) => t.startsWith('@'));
+  const tags = audience === 'geral' ? [] : s.coaches.map((c) => c.tag).filter((t) => t.startsWith('@'));
+  const audienceTxt = audience === 'geral' ? ' PÚBLICO: enquete para o GRUPO TODO participar. Não marque ninguém (nenhuma @), não cobre um técnico específico; a pergunta tem que ser algo que qualquer um responde. Pode citar o nome do clube ou do técnico sem @ se ajudar o contexto.' : '';
   const r = await gptJson<{ title: string; message: string; question: string; options: string[] }>(ctx, leagueId, {
     instructions:
       'Você é o editor de enquetes do Insider Donos da Bola, resenha de uma liga do Soccer Manager entre 20 amigos num grupo de WhatsApp. ' +
@@ -247,7 +422,7 @@ async function draftPoll(ctx: AppContext, leagueId: string, s: Pick<Suggestion, 
       'message: 1 a 3 frases curtas de chamada (até 280 caracteres), começando direto no assunto, marcando os técnicos com as @marcações exatas fornecidas. ' +
       'question: a pergunta da enquete (até 120 caracteres). options: 2 a 4 opções curtas (até 40 caracteres cada), todas plausíveis, pode ter emoji. ' +
       'title: título interno curto (até 60 caracteres). Use SÓ os fatos fornecidos; todo número precisa estar nos fatos. ' +
-      `Tom da categoria: ${TONE[s.category]} Responda só com JSON: {"title": string, "message": string, "question": string, "options": [string]}`,
+      `Tom da categoria: ${TONE[s.category]}${audienceTxt} Responda só com JSON: {"title": string, "message": string, "question": string, "options": [string]}`,
     input: `FATOS:\n${s.facts}\n\nMarcações permitidas: ${tags.join(', ') || 'nenhuma'}${avoid.length ? `\nNão repita estas perguntas: ${avoid.slice(0, 8).join(' | ')}` : ''}`,
     purpose: 'central_enquete',
     maxTokens: 600,
@@ -286,14 +461,15 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
       const v = byCat.get(k) ?? { polls: 0, votes: 0 };
       byCat.set(k, { polls: v.polls + 1, votes: v.votes + h.votes });
     }
-    return { items, history, categories: CATEGORY_LABEL, performance: [...byCat.entries()].map(([k, v]) => ({ key: k, label: CATEGORY_LABEL[k as Category] ?? k, ...v })) };
+    const real = realConfigured() ? await loadReal(ctx).catch(() => null) : null;
+    return { items, history, real: { configured: realConfigured(), fetchedAt: real?.fetchedAt ?? null, error: real?.error ?? null, competitions: COMPETITIONS.map((c) => c.name) }, categories: CATEGORY_LABEL, performance: [...byCat.entries()].map(([k, v]) => ({ key: k, label: CATEGORY_LABEL[k as Category] ?? k, ...v })) };
   });
 
   /** Redige a enquete de uma sugestão (ou de um caso escrito pelo editor). */
   app.post('/leagues/:id/central/draft', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
-    const b = z.object({ key: z.string().max(200).optional(), manual: z.object({ category: z.enum(['mercado', 'futebol_real', 'comparacao', 'pre_rodada', 'pos_rodada', 'rivalidade', 'tribunal']), context: z.string().trim().min(10).max(1500), clubs: z.array(z.string().max(40)).max(4).default([]) }).optional(), avoid: z.array(z.string().max(300)).max(10).default([]) }).parse(req.body);
+    const b = z.object({ key: z.string().max(200).optional(), manual: z.object({ category: z.enum(CATEGORIES), context: z.string().trim().min(10).max(1500), clubs: z.array(z.string().max(40)).max(4).default([]) }).optional(), avoid: z.array(z.string().max(300)).max(10).default([]), audience: z.enum(['geral', 'tecnicos']).optional() }).parse(req.body);
     const league = await leagueOf(id);
     const view = await loadLeagueView(ctx, league);
     let s: Suggestion | undefined;
@@ -306,8 +482,9 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
       const cs = b.manual.clubs.map((c) => ({ id: coaches.get(c)?.id ?? null, name: coaches.get(c)?.name ?? names.get(c) ?? c, tag: coaches.get(c) ? `@${coaches.get(c)!.name}` : `técnico do ${names.get(c) ?? c}` }));
       s = { key: `manual:${Date.now()}`, category: b.manual.category, title: b.manual.context.slice(0, 80), why: 'Caso escrito pelo editor.', facts: `${b.manual.context}${cs.length ? `\nTécnicos envolvidos: ${cs.map((c) => `${c.tag} (${names.get(b.manual!.clubs[cs.indexOf(c)]!) ?? ''})`).join(', ')}.` : ''}`, division: null, clubs: b.manual.clubs, coaches: cs, players: [], source: null, score: 50, scoreWhy: ['manual'] };
     } else throw new HttpError(400, 'Escolha uma sugestão ou escreva o caso.');
-    const d = await draftPoll(ctx, id, s, b.avoid);
-    return { suggestion: s, draft: d };
+    const audience = b.audience ?? s.audience ?? 'tecnicos';
+    const d = await draftPoll(ctx, id, s, b.avoid, audience);
+    return { suggestion: { ...s, audience }, draft: d };
   });
 
   /** Vira rascunho na Fila: mensagem + enquete do WhatsApp; a memória guarda o assunto. */
@@ -318,7 +495,7 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
     const b = z
       .object({
         key: z.string().max(200),
-        category: z.enum(['mercado', 'futebol_real', 'comparacao', 'pre_rodada', 'pos_rodada', 'rivalidade', 'tribunal']),
+        category: z.enum(CATEGORIES),
         title: z.string().trim().min(2).max(120),
         message: z.string().trim().min(2).max(2000),
         question: z.string().trim().min(2).max(255),

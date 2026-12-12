@@ -4,7 +4,8 @@ import { Empty, ErrorBox, Icon, Loading, Sheet, UTabs, useApp, useToast } from '
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Category = 'mercado' | 'futebol_real' | 'comparacao' | 'pre_rodada' | 'pos_rodada' | 'rivalidade' | 'tribunal';
+type Category = 'mercado' | 'futebol_real' | 'comparacao' | 'pre_rodada' | 'pos_rodada' | 'rivalidade' | 'tribunal' | 'real_pre' | 'real_pos' | 'geral';
+type Audience = 'geral' | 'tecnicos';
 type Coach = { id: string | null; name: string; tag: string };
 type Suggestion = {
   key: string;
@@ -18,12 +19,14 @@ type Suggestion = {
   source: { name: string; url: string | null; at: string | null } | null;
   score: number;
   scoreWhy: string[];
+  audience?: Audience;
+  comp?: string | null;
 };
 type Draft = { title: string; message: string; question: string; options: string[]; warn: string[] };
 type Hist = { id: string; title: string; status: string; created_at: string; program: string; category: Category | null; votes: number };
-type CentralData = { items: Suggestion[]; history: Hist[]; categories: Record<Category, string>; performance: Array<{ key: string; label: string; polls: number; votes: number }> };
+type CentralData = { real: { configured: boolean; fetchedAt: string | null; error: string | null; competitions: string[] }; items: Suggestion[]; history: Hist[]; categories: Record<Category, string>; performance: Array<{ key: string; label: string; polls: number; votes: number }> };
 
-const CAT_ICON: Record<Category, string> = { mercado: '💰', futebol_real: '🌍', comparacao: '⚖️', pre_rodada: '⏳', pos_rodada: '📣', rivalidade: '🔥', tribunal: '🧑‍⚖️' };
+const CAT_ICON: Record<Category, string> = { mercado: '💰', futebol_real: '🌍', comparacao: '⚖️', pre_rodada: '⏳', pos_rodada: '📣', rivalidade: '🔥', tribunal: '🧑‍⚖️', real_pre: '🗓️', real_pos: '🏟️', geral: '👥' };
 const STATUS: Record<string, string> = { draft: 'Rascunho', approved: 'Aprovada', scheduled: 'Agendada', published: 'Publicada', rejected: 'Descartada', in_review: 'Em revisão' };
 
 function Meter({ v }: { v: number }) {
@@ -60,6 +63,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
   const [tab, setTab] = useState<'sugestoes' | 'tribunal' | 'historico'>(initialTab);
   const [division, setDivision] = useState('');
   const [cat, setCat] = useState<Category | ''>('');
+  const [aud, setAud] = useState<Audience | ''>('');
   const d = useAsync(() => api<CentralData>(`/leagues/${league.id}/central${division ? `?division=${encodeURIComponent(division)}` : ''}`), [league.id, division]);
   const view = useAsync(() => api<{ divisions: Array<{ name: string; standings: Array<{ smClubId: string; name: string }> }> }>(`/leagues/${league.id}/view`), [league.id]);
   const [working, setWorking] = useState<{ s: Suggestion; draft: Draft; tried: string[] } | null>(null);
@@ -68,13 +72,13 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
   const [caso, setCaso] = useState('');
   const [casoClubs, setCasoClubs] = useState<string[]>([]);
 
-  const items = useMemo(() => (d.data?.items ?? []).filter((s) => !cat || s.category === cat), [d.data, cat]);
+  const items = useMemo(() => (d.data?.items ?? []).filter((s) => (!cat || s.category === cat) && (!aud || (s.audience ?? 'tecnicos') === aud)), [d.data, cat, aud]);
   const cats = useMemo(() => [...new Set((d.data?.items ?? []).map((s) => s.category))], [d.data]);
 
-  const montar = async (s: Suggestion, tried: string[] = []) => {
+  const montar = async (s: Suggestion, tried: string[] = [], audience?: Audience) => {
     setBusy(s.key);
     try {
-      const r = await api<{ suggestion: Suggestion; draft: Draft }>(`/leagues/${league.id}/central/draft`, { method: 'POST', body: s.key.startsWith('manual:') ? { manual: { category: s.category, context: caso.trim(), clubs: casoClubs }, avoid: tried } : { key: s.key, avoid: tried } });
+      const r = await api<{ suggestion: Suggestion; draft: Draft }>(`/leagues/${league.id}/central/draft`, { method: 'POST', body: s.key.startsWith('manual:') ? { manual: { category: s.category, context: caso.trim(), clubs: casoClubs }, avoid: tried, audience } : { key: s.key, avoid: tried, audience } });
       setWorking({ s: r.suggestion, draft: r.draft, tried: [...tried, r.draft.question] });
     } catch (e) {
       toast((e as Error).message, true);
@@ -98,7 +102,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
     try {
       const r = await api<{ id: string }>(`/leagues/${league.id}/central/create`, {
         method: 'POST',
-        body: { key: s.key, category: s.category, title: draft.title, message: draft.message, question: draft.question, options: draft.options.map((o) => o.trim()).filter(Boolean), coachIds: s.coaches.map((c) => c.id).filter(Boolean), players: s.players, source: s.source ? { name: s.source.name, url: s.source.url } : null },
+        body: { key: s.key, category: s.category, title: draft.title, message: draft.message, question: draft.question, options: draft.options.map((o) => o.trim()).filter(Boolean), coachIds: s.audience === 'geral' ? [] : s.coaches.map((c) => c.id).filter(Boolean), players: s.players, source: s.source ? { name: s.source.name, url: s.source.url } : null },
       });
       setWorking(null);
       d.reload();
@@ -129,7 +133,18 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
 
       {tab === 'sugestoes' && (
         <>
+          {d.data && !d.data.real.configured && (
+            <div className="real-note">
+              <b>Campeonatos reais ainda não conectados.</b> Com a chave grátis da football-data.org, a Central passa a sugerir enquetes da rodada e do pós-rodada de {d.data.real.competitions.join(', ')}.
+            </div>
+          )}
+          {d.data?.real.configured && d.data.real.error && <div className="real-note err"><b>Campeonatos reais:</b> {d.data.real.error}.</div>}
           <div className="filters">
+            <div className="chips">
+              <button className={`chip ${!aud ? 'on' : ''}`} onClick={() => setAud('')}>Tudo</button>
+              <button className={`chip ${aud === 'geral' ? 'on' : ''}`} onClick={() => setAud('geral')}>👥 Para o grupo todo</button>
+              <button className={`chip ${aud === 'tecnicos' ? 'on' : ''}`} onClick={() => setAud('tecnicos')}>🎯 Com técnicos marcados</button>
+            </div>
             <div className="chips">
               <button className={`chip ${!division ? 'on' : ''}`} onClick={() => setDivision('')}>Todas as divisões</button>
               {divisions.map((x) => <button key={x} className={`chip ${division === x ? 'on' : ''}`} onClick={() => setDivision(x)}>{x}</button>)}
@@ -147,7 +162,7 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
               {items.map((s) => (
                 <article key={s.key} className={`sg-card cat-${s.category}`}>
                   <div className="sg-top">
-                    <span className="sg-cat">{CAT_ICON[s.category]} {d.data?.categories[s.category]}</span>
+                    <span className="sg-cat">{CAT_ICON[s.category]} {d.data?.categories[s.category]}{s.audience === 'geral' && <em className="aud-badge">Para todos</em>}</span>
                     <Meter v={s.score} />
                   </div>
                   <h3 className="sg-title">{s.title}</h3>
@@ -223,6 +238,14 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
           <div className="stack">
             <p className="kicker" style={{ margin: 0 }}>{CAT_ICON[working.s.category]} {d.data?.categories[working.s.category] ?? 'Enquete'}</p>
             <h2 className="h2" style={{ fontSize: 26, margin: 0 }}>{working.s.title}</h2>
+            <div className="aud-toggle chips" role="group" aria-label="Para quem é a enquete">
+              <span className="sm muted">Para quem:</span>
+              {(['geral', 'tecnicos'] as const).map((a) => (
+                <button key={a} className={`chip ${(working.s.audience ?? 'tecnicos') === a ? 'on' : ''}`} disabled={!!busy || (a === 'tecnicos' && !working.s.coaches.some((c) => c.id))} onClick={() => (working.s.audience ?? 'tecnicos') !== a && montar({ ...working.s, audience: a }, working.tried, a)}>
+                  {a === 'geral' ? '👥 Grupo todo, sem marcar' : '🎯 Marcar técnicos'}
+                </button>
+              ))}
+            </div>
             {working.draft.warn.length > 0 && <p className="sm" style={{ color: 'var(--loss)', margin: 0 }}>Confira: {working.draft.warn.join('; ')}.</p>}
             <div className="pe-grid">
               <div className="stack">
@@ -237,12 +260,12 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
                   </div>
                 ))}
                 {working.draft.options.length < 6 && <button className="btn auto" onClick={() => setDraft({ options: [...working.draft.options, ''] })}>+ Opção</button>}
-                {working.s.coaches.filter((c) => c.id).length > 0 && <p className="sm muted" style={{ margin: 0 }}>Técnicos marcados: {working.s.coaches.filter((c) => c.id).map((c) => `@${c.name}`).join(', ')}. Para tirar alguém, apague a @marcação da mensagem.</p>}
+                {working.s.audience !== 'geral' && working.s.coaches.filter((c) => c.id).length > 0 && <p className="sm muted" style={{ margin: 0 }}>Técnicos marcados: {working.s.coaches.filter((c) => c.id).map((c) => `@${c.name}`).join(', ')}. Para tirar alguém, apague a @marcação da mensagem.</p>}
               </div>
               <WaPreview message={working.draft.message} question={working.draft.question} options={working.draft.options} />
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn" disabled={!!busy} onClick={() => montar(working.s, working.tried)}>{busy === working.s.key ? <span className="spin" /> : 'Gerar outra'}</button>
+              <button className="btn" disabled={!!busy} onClick={() => montar(working.s, working.tried, working.s.audience)}>{busy === working.s.key ? <span className="spin" /> : 'Gerar outra'}</button>
               <button className="btn" disabled={!!busy} onClick={() => salvar(false)}>Salvar na Fila</button>
               <button className="btn pri" disabled={!!busy} onClick={() => salvar(true)}>{busy === 'save' ? <span className="spin" /> : 'Aprovar e enviar'}</button>
             </div>
