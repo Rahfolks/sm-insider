@@ -57,11 +57,37 @@ export function registerStatPosts(app: FastifyInstance, ctx: AppContext) {
    * (lista com emoji + provocação), ligado aos clubes e técnicos da liga quando o jogador citado
    * está num elenco da liga. Crédito "via @perfil" no fim. Só usa os fatos da legenda colada.
    */
-  app.post('/leagues/:id/stats/from-post', async (req) => {
+  app.post('/leagues/:id/stats/from-post', { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
-    const b = z.object({ caption: z.string().trim().min(10).max(4000), source: z.string().trim().max(40).default('') }).parse(req.body);
+    const b = z
+      .object({
+        caption: z.string().trim().max(4000).default(''),
+        source: z.string().trim().max(40).default(''),
+        image: z.string().max(7_000_000).regex(/^data:image\/(png|jpe?g|webp);base64,/).optional(),
+      })
+      .parse(req.body);
     if (!gptTextReady().ok) throw new HttpError(409, 'GPT indisponível agora.');
+    const onlyLink = /^\s*https?:\/\/\S+\s*$/.test(b.caption);
+    if (!b.image && onlyLink)
+      throw new HttpError(400, 'Isso é só o link do post: o app não consegue abrir o Instagram sem a conexão da Meta. Mande o print do post (ou a imagem salva) no campo "Print do post", ou cole o texto da legenda.');
+    if (!b.image && b.caption.length < 10) throw new HttpError(400, 'Cole a legenda do post ou mande o print.');
+    // print/imagem do post: o GPT lê o texto que está na imagem
+    if (b.image) {
+      const x = await gptJson<{ text: string; source: string }>(ctx, id, {
+        instructions:
+          'Você lê o print de um post de página de futebol (Instagram, X ou similar). Transcreva fielmente o texto do post: o texto do card/imagem e a legenda, se aparecer. Não invente nada, não resuma. ' +
+          'source: o @ do perfil que publicou, se estiver visível (sem o @), senão "". Responda só com JSON: {"text": string, "source": string}',
+        input: onlyLink ? 'Transcreva o post da imagem.' : `Transcreva o post da imagem.${b.caption ? ` Texto extra que o editor colou: ${b.caption}` : ''}`,
+        images: [b.image],
+        purpose: 'post_stat',
+        maxTokens: 1200,
+      });
+      const t = String(x.data.text ?? '').trim();
+      if (t.length < 10) throw new HttpError(422, 'Não consegui ler texto nesse print. Tente um print mais nítido ou cole a legenda.');
+      b.caption = (onlyLink ? t : [t, b.caption].filter(Boolean).join('\n\n')).slice(0, 4000);
+      if (!b.source && x.data.source) b.source = String(x.data.source).slice(0, 40);
+    }
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
     const view = await loadLeagueView(ctx, league);
 

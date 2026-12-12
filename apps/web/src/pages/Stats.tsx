@@ -115,12 +115,34 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
   const [paste, setPaste] = useState('');
   const [source, setSource] = useState('');
   const [pasting, setPasting] = useState(false);
+  const [shot, setShot] = useState<string | null>(null);
+
+  /** Reduz o print no aparelho (máx. 1600 px, JPEG) antes de mandar. */
+  const lerPrint = async (f: File | null | undefined) => {
+    if (!f || !f.type.startsWith('image/')) return;
+    try {
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      await new Promise<void>((ok, err) => { img.onload = () => ok(); img.onerror = () => err(new Error('imagem inválida')); img.src = url; });
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      setShot(c.toDataURL('image/jpeg', 0.85));
+    } catch {
+      toast('Não consegui abrir essa imagem.', true);
+    }
+  };
+  const isLink = /^\s*https?:\/\/\S+\s*$/.test(paste);
 
   const colar = async () => {
     setPasting(true);
     try {
-      const r = await api<{ idea: Idea; note: string | null }>(`/leagues/${league.id}/stats/from-post`, { method: 'POST', body: { caption: paste.trim(), source: source.trim() } });
+      const r = await api<{ idea: Idea; note: string | null }>(`/leagues/${league.id}/stats/from-post`, { method: 'POST', body: { caption: paste.trim(), source: source.trim(), ...(shot ? { image: shot } : {}) } });
       escolher(r.idea);
+      setShot(null);
       if (r.note) toast(r.note, true);
     } catch (e) {
       toast((e as Error).message, true);
@@ -190,18 +212,18 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
         <p className="sm muted" style={{ marginTop: 0 }}>Cole o link de um perfil (ex.: instagram.com/aupseven). O app traz os últimos posts; em cada um você copia a legenda, transforma em post nosso ou repassa com crédito.</p>
         {ig.data && !ig.data.configured && (
           <p className="sm" style={{ margin: '0 0 10px', padding: 10, border: '1px solid var(--line)', background: 'var(--surface)' }}>
-            O Instagram ainda não está conectado no servidor. Enquanto isso, use o <b>Colar post</b> logo abaixo.
+            <b>Ainda não conectado.</b> Buscar posts pelo link do perfil só funciona depois da conexão com a Meta (passo a passo que te mandei). Até lá, use o <b>Colar post</b> abaixo com o print do post.
           </p>
         )}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <label className="f" style={{ flex: '1 1 240px', margin: 0 }}>Link do perfil<input className="in" value={profileIn} maxLength={300} onChange={(e) => setProfileIn(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && profileIn.trim()) verPerfil(profileIn); }} placeholder="https://www.instagram.com/fut_sevenn" /></label>
-          <button className="btn pri" disabled={!profileIn.trim() || !!loadingFeed} onClick={() => verPerfil(profileIn)}>{loadingFeed && loadingFeed === profileIn ? <span className="spin" /> : 'Ver posts'}</button>
+          <button className="btn pri" disabled={!profileIn.trim() || !!loadingFeed || ig.data?.configured === false} onClick={() => verPerfil(profileIn)}>{loadingFeed && loadingFeed === profileIn ? <span className="spin" /> : 'Ver posts'}</button>
         </div>
         {profiles.length > 0 && (
           <div className="chips" style={{ marginTop: 10 }}>
             {profiles.map((p) => (
               <span key={p} className="ig-chip">
-                <button className={feed?.username === p ? 'on' : ''} disabled={!!loadingFeed} onClick={() => verPerfil(p)}>{loadingFeed === p ? <span className="spin" /> : `@${p}`}</button>
+                <button className={feed?.username === p ? 'on' : ''} disabled={!!loadingFeed || ig.data?.configured === false} onClick={() => verPerfil(p)}>{loadingFeed === p ? <span className="spin" /> : `@${p}`}</button>
                 <button className="ig-x" aria-label={`Tirar @${p}`} onClick={() => tirarPerfil(p)}>×</button>
               </span>
             ))}
@@ -240,11 +262,19 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
 
       <section className="card">
         <h2 className="h2">Colar post</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Copie a legenda de um post de outra página (ex.: @aupseven, @fut_sevenn) e cole aqui. O GPT reescreve no nosso formato, liga aos clubes da liga quando o jogador citado está num elenco e põe o crédito "via @perfil".</p>
-        <label className="f">Legenda do post<textarea className="in" style={{ minHeight: 140 }} value={paste} maxLength={4000} onChange={(e) => setPaste(e.target.value)} placeholder={'Últimos 10 jogos do Manchester City:\n2 Vitórias ✅\n…'} /></label>
+        <p className="sm muted" style={{ marginTop: 0 }}>Mande o print do post (ou a imagem salva do Instagram) ou cole o texto da legenda. O GPT reescreve no nosso formato, liga aos clubes da liga quando o jogador citado está num elenco e põe o crédito "via @perfil".</p>
+        <div className="cp-shot">
+          <label className="cp-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); lerPrint(e.dataTransfer.files[0]); }}>
+            <input type="file" accept="image/*" hidden onChange={(e) => { lerPrint(e.target.files?.[0]); e.target.value = ''; }} />
+            {shot ? <img src={shot} alt="Print do post" /> : <span><b>Print do post</b><br />Toque para escolher a foto ou o print (o app lê o texto da imagem)</span>}
+          </label>
+          {shot && <button className="btn sm" onClick={() => setShot(null)}>Tirar print</button>}
+        </div>
+        <label className="f">Legenda do post (opcional se mandar o print)<textarea className="in" style={{ minHeight: 120 }} value={paste} maxLength={4000} onChange={(e) => setPaste(e.target.value)} onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); lerPrint(f); } }} placeholder={'Cole aqui o texto do post, ou mande o print acima'} /></label>
+        {isLink && !shot && <p className="sm" style={{ margin: '0 0 8px', color: 'var(--loss)' }}>Isso é um link. Sem a conexão da Meta o app não consegue abrir o Instagram: mande o print do post acima ou cole o texto da legenda.</p>}
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <label className="f" style={{ flex: '1 1 180px', margin: 0 }}>Página de origem<input className="in" value={source} maxLength={40} onChange={(e) => setSource(e.target.value)} placeholder="@aupseven" /></label>
-          <button className="btn pri" disabled={pasting || paste.trim().length < 10} onClick={colar}>{pasting ? <><span className="spin" /> Reescrevendo…</> : 'Transformar em post'}</button>
+          <button className="btn pri" disabled={pasting || (!shot && (paste.trim().length < 10 || isLink))} onClick={colar}>{pasting ? <><span className="spin" /> {shot ? 'Lendo o print…' : 'Reescrevendo…'}</> : 'Transformar em post'}</button>
         </div>
       </section>
       </>

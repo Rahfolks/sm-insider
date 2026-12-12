@@ -546,3 +546,8 @@ img.mp-av { object-fit: cover; padding: 0; }
 .ig-meta { font-size: 12px; color: var(--faint); }
 .ig-cap { margin: 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .ig-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.cp-shot { display: grid; gap: 8px; margin-bottom: 10px; }
+.cp-drop { display: grid; place-items: center; min-height: 120px; border: 2px dashed var(--line); background: var(--surface); cursor: pointer; text-align: center; padding: 12px; color: var(--muted); font-size: 14px; }
+.cp-drop img { max-height: 260px; max-width: 100%; display: block; }
+.cp-shot .btn { justify-self: start; }

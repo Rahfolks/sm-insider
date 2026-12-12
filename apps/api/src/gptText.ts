@@ -58,7 +58,7 @@ export function gptTextReady(): { ok: boolean; reason?: string } {
 }
 
 /** Pede um JSON ao GPT. Lança HttpError com motivo claro. */
-export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instructions: string; input: string; purpose: string; maxTokens?: number }): Promise<{ data: T; model: string; cost: number }> {
+export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instructions: string; input: string; purpose: string; maxTokens?: number; images?: string[] }): Promise<{ data: T; model: string; cost: number }> {
   const c = gptConfig();
   if (!c.key) throw new HttpError(409, 'GPT não configurado (falta a chave da OpenAI no servidor).');
   const spent = await monthSpend(ctx);
@@ -67,7 +67,9 @@ export async function gptJson<T>(ctx: AppContext, leagueId: string, p: { instruc
   const chain = [...new Set([working, pref, ...TEXT_MODELS].filter((m): m is string => !!m && !missing.has(m)))];
   const body: Record<string, unknown> = {
     instructions: p.instructions,
-    input: `${p.input}\n\nResponda somente com o objeto JSON pedido.`,
+    input: p.images?.length
+      ? [{ role: 'user', content: [{ type: 'input_text', text: `${p.input}\n\nResponda somente com o objeto JSON pedido.` }, ...p.images.map((u) => ({ type: 'input_image', image_url: u }))] }]
+      : `${p.input}\n\nResponda somente com o objeto JSON pedido.`,
     max_output_tokens: p.maxTokens ?? 1400,
     // redação curta: pouco raciocínio deixa a resposta bem mais rápida
     reasoning: { effort: 'low' },
