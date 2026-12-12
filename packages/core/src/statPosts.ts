@@ -106,6 +106,8 @@ function fim(view: LeagueView, d: DivisionView): StatIdea[] {
   if (r === null) return out;
   for (const m of d.matches.filter((x) => x.round <= r && x.round >= r - 1 && x.played)) {
     const goals = [...m.goals].filter((g) => g.minute !== null).sort((a, b) => a.minute! - b.minute!);
+    // só conta a história quando todos os gols do placar foram capturados com minuto
+    if (goals.length !== (m.homeGoals ?? 0) + (m.awayGoals ?? 0) || goals.length > 7) continue;
     let h = 0, a = 0;
     const events: Array<{ min: number; text: string; late: boolean; key: boolean }> = [];
     for (const g of goals) {
@@ -115,11 +117,11 @@ function fim(view: LeagueView, d: DivisionView): StatIdea[] {
       const team = home ? m.home : m.away;
       const verb = before === -1 ? 'empata o jogo' : before === 0 ? (h + a === 1 ? 'abre o placar' : 'desempata') : before < -1 ? 'diminui' : 'amplia';
       const virou = before === 0 && h + a > 1 && events.some((e) => e.text.includes(home ? m.away : m.home));
-      events.push({ min: g.minute!, text: `${g.player} ${virou ? 'vira o jogo' : verb} para o ${team}.`, late: g.minute! >= 80, key: before <= 0 });
+      events.push({ min: g.minute!, text: `${g.player} ${virou ? 'vira o jogo' : verb} para o ${team}.`, late: g.minute! >= 80, key: before === 0 || before === -1 });
     }
     const decisive = events.filter((e) => e.late && e.key);
     if (!decisive.length) continue;
-    const shown = events.filter((e) => e.min >= 70 || e.key).slice(-4);
+    const shown = events;
     const loserId = (m.homeGoals ?? 0) > (m.awayGoals ?? 0) ? m.awayId : (m.awayGoals ?? 0) > (m.homeGoals ?? 0) ? m.homeId : null;
     const loserName = loserId === m.homeId ? m.home : m.away;
     const tag = loserId ? who(view, loserId, loserName) : '';
