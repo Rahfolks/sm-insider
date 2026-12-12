@@ -781,4 +781,4 @@ img.mp-av { object-fit: cover; padding: 0; }
 .central .hb-top + .filters, .central .hb-top + .sg-grid { margin-top: 12px; }
 
 .top-logo { display: none; width: 36px; height: 36px; border-radius: 50%; flex: none; }
-@media (max-width: 899px) { .top-logo { display: block; } }
+@media (max-width: 760px) { .top-logo { display: block; } }
