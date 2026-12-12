@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ago, api, useAsync } from '../lib';
 import { Empty, ErrorBox, Icon, Loading, Sheet, UTabs, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
+import { Hub } from './Hub';
 import type { ContentRow } from './Insider';
 
 type Category = 'mercado' | 'futebol_real' | 'comparacao' | 'pre_rodada' | 'pos_rodada' | 'rivalidade' | 'tribunal' | 'real_pre' | 'real_pos' | 'geral';
@@ -57,10 +58,13 @@ function WaPreview({ message, question, options, all }: { message: string; quest
 }
 
 /** Central de Enquetes Inteligentes: notícia real + liga → enquete pronta para aprovar. */
-export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes' | 'tribunal' | 'historico' }) {
+type Tab = 'campeonatos' | 'sugestoes' | 'tribunal' | 'historico';
+const REAL_CATS: Category[] = ['real_pre', 'real_pos'];
+
+export function Central({ initialTab = 'campeonatos' }: { initialTab?: Tab }) {
   const { league } = useApp();
   const toast = useToast();
-  const [tab, setTab] = useState<'sugestoes' | 'tribunal' | 'historico'>(initialTab);
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [division, setDivision] = useState('');
   const [cat, setCat] = useState<Category | ''>('');
   const [aud, setAud] = useState<Audience | ''>('');
@@ -72,8 +76,9 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
   const [caso, setCaso] = useState('');
   const [casoClubs, setCasoClubs] = useState<string[]>([]);
 
-  const items = useMemo(() => (d.data?.items ?? []).filter((s) => (!cat || s.category === cat) && (!aud || (s.audience ?? 'tecnicos') === aud)), [d.data, cat, aud]);
-  const cats = useMemo(() => [...new Set((d.data?.items ?? []).map((s) => s.category))], [d.data]);
+  const items = useMemo(() => (d.data?.items ?? []).filter((s) => !REAL_CATS.includes(s.category) && (!cat || s.category === cat) && (!aud || (s.audience ?? 'tecnicos') === aud)), [d.data, cat, aud]);
+  const cats = useMemo(() => [...new Set((d.data?.items ?? []).filter((s) => !REAL_CATS.includes(s.category)).map((s) => s.category))], [d.data]);
+  const pollFromHub = (key: string, title: string) => montar({ key, category: 'futebol_real', title, why: '', division: null, clubs: [], coaches: [], players: [], source: null, score: 0, scoreWhy: [] });
 
   const montar = async (s: Suggestion, tried: string[] = [], audience?: Audience) => {
     setBusy(s.key);
@@ -121,24 +126,23 @@ export function Central({ initialTab = 'sugestoes' }: { initialTab?: 'sugestoes'
   const divisions = (view.data?.divisions ?? []).map((x) => x.name);
 
   return (
-    <div className="wrap stack">
-      <header className="sec-head">
-        <div>
-          <p className="kicker">Central de Enquetes</p>
-          <h1 className="sec-title">O que o grupo vai discutir hoje</h1>
-          <p className="sm muted" style={{ margin: 0 }}>Notícias reais e lances da liga ligados aos técnicos donos dos jogadores. O potencial é uma estimativa. Nada sai sem você aprovar.</p>
+    <div className="wrap stack central">
+      <header className="hb-top">
+        <div className="hb-brand">
+          <img src="/logo-160.png" alt="Donos da Bola" />
+          <div><b>Central</b><span>de Enquetes</span></div>
         </div>
+        <nav className="hb-tabs" role="tablist">
+          {([['campeonatos', 'Campeonatos'], ['sugestoes', 'Liga'], ['tribunal', 'Tribunal'], ['historico', 'Histórico']] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+          ))}
+        </nav>
       </header>
-      <UTabs value={tab} onChange={setTab} items={[['sugestoes', 'Sugestões'], ['tribunal', 'Tribunal da Bola'], ['historico', 'Histórico']]} />
+
+      {tab === 'campeonatos' && <Hub onPoll={pollFromHub} busy={busy} />}
 
       {tab === 'sugestoes' && (
         <>
-          {d.data && !d.data.real.configured && (
-            <div className="real-note">
-              <b>Campeonatos reais ainda não conectados.</b> Com a chave grátis da football-data.org, a Central passa a sugerir enquetes da rodada e do pós-rodada de {d.data.real.competitions.join(', ')}.
-            </div>
-          )}
-          {d.data?.real.configured && d.data.real.error && <div className="real-note err"><b>Campeonatos reais:</b> {d.data.real.error}.</div>}
           <div className="filters">
             <div className="chips">
               <button className={`chip ${!aud ? 'on' : ''}`} onClick={() => setAud('')}>Tudo</button>

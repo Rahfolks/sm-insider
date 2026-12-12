@@ -693,3 +693,92 @@ img.mp-av { object-fit: cover; padding: 0; }
 
 .wp-at { color: #027eb5; font-weight: 600; }
 .pe-grid .row { flex-wrap: nowrap; } .pe-grid .row .in { flex: 1 1 auto; width: auto; min-width: 0; } .pe-grid .row .btn.auto { flex: none; }
+
+/* ===================== Central no estilo ESPN (dez/2026) ===================== */
+.central { --hb-bg: #f1f1f3; --hb-card: #fff; --hb-ink: #121214; --hb-muted: #6b6b73; --hb-line: #e6e6ea; --hb-link: #0b5bd3; --hb-purple: #9b30ff; --hb-dark: #0c0c10; }
+.hb-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; background: var(--hb-dark); color: #fff; padding: 12px 16px 0; border-radius: 14px 14px 0 0; margin-bottom: 0; }
+.hb-brand { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
+.hb-brand img { width: 46px; height: 46px; border-radius: 50%; box-shadow: 0 0 0 2px var(--hb-purple); }
+.hb-brand div { display: grid; line-height: 1; }
+.hb-brand b { font: 800 26px/1 var(--disp); text-transform: uppercase; letter-spacing: 0.01em; }
+.hb-brand span { font: 700 12px/1.3 var(--disp); text-transform: uppercase; letter-spacing: 0.14em; color: #c9a7ff; }
+.hb-tabs { display: flex; gap: 4px; overflow-x: auto; margin-left: auto; align-self: flex-end; max-width: 100%; }
+.hb-tabs button { background: none; border: 0; color: #b9b9c2; font: 700 15px/1 var(--body); padding: 12px 14px 14px; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+.hb-tabs button.on { color: #fff; border-bottom-color: var(--hb-purple); }
+.hb-tabs button:hover { color: #fff; }
+.central > .hb-top + * { margin-top: 0; }
+.hb { background: var(--hb-bg); border-radius: 0 0 14px 14px; padding: 14px; display: grid; gap: 14px; margin-top: -14px; }
+.hb-follow { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px 2px; scroll-snap-type: x proximity; }
+.hb-follow button { display: grid; justify-items: center; gap: 6px; background: none; border: 0; cursor: pointer; color: var(--hb-ink); scroll-snap-align: start; }
+.hb-follow small { font: 700 12px/1 var(--body); color: var(--hb-muted); white-space: nowrap; }
+.hb-follow button.on small { color: var(--hb-ink); }
+.hb-circ { width: 56px; height: 56px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.1); font-size: 20px; color: var(--hb-purple); }
+.hb-circ.sm { width: 30px; height: 30px; font-size: 16px; box-shadow: none; background: var(--hb-bg); }
+.hb-follow button.on .hb-circ { box-shadow: 0 0 0 3px var(--hb-purple); }
+.hb-crest { object-fit: contain; flex: none; display: inline-block; vertical-align: middle; }
+.hb-crest.ph { display: inline-grid; place-items: center; border-radius: 50%; background: var(--hb-line); color: var(--hb-muted); font: 700 11px/1 var(--body); }
+.hb-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+.hb-sc { flex: 0 0 200px; scroll-snap-align: start; background: var(--hb-card); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.hb-sc-h { display: flex; align-items: center; gap: 6px; font: 700 11px/1 var(--body); color: var(--hb-muted); text-transform: uppercase; }
+.hb-sc-h span:last-child { margin-left: auto; text-transform: none; }
+.hb-sc-t { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; font: 600 14px/1.2 var(--body); color: var(--hb-ink); }
+.hb-sc-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb-sc-t span.is-liga { color: var(--hb-purple); }
+.hb-live { color: #e0182d; font-weight: 800; }
+.hb-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 14px; align-items: start; }
+.hb-main, .hb-side { display: grid; gap: 14px; min-width: 0; }
+.hb-card { background: var(--hb-card); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); overflow: hidden; color: var(--hb-ink); }
+.hb-card-h { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.hb-card-h b { font: 800 17px/1.1 var(--body); text-transform: uppercase; letter-spacing: 0.01em; }
+.hb-all { margin-left: auto; background: none; border: 0; color: var(--hb-link); font: 700 14px var(--body); cursor: pointer; }
+.hb-logo { width: 28px; height: 28px; border-radius: 50%; }
+.hb-hero { display: grid; gap: 0; border-top: 1px solid var(--hb-line); }
+.hb-hero .hb-thumb { aspect-ratio: 16 / 9; display: block; background: #222; overflow: hidden; }
+.hb-hero .hb-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hb-hero .hb-txt { padding: 12px 16px 14px; border-top: 3px solid var(--hb-purple); }
+.hb-hero .hb-title { font: 800 21px/1.25 var(--body); }
+.hb-row { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; padding: 12px 16px; border-top: 1px solid var(--hb-line); }
+.hb-row .hb-thumb { aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: var(--hb-bg); display: block; }
+.hb-row .hb-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hb-thumb-ph { display: grid; place-items: center; width: 100%; height: 100%; font-size: 28px; aspect-ratio: 16 / 9; }
+.hb-txt { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.hb-title { font: 700 16px/1.3 var(--body); color: var(--hb-ink); text-decoration: none; }
+.hb-title:hover { color: var(--hb-link); }
+.hb-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--hb-muted); }
+.hb-liga { display: inline-flex; align-items: center; gap: 3px; font: 700 12px/1 var(--body); color: var(--hb-purple); background: #f4ebff; border-radius: 999px; padding: 4px 8px; white-space: nowrap; }
+.hb-acts { display: flex; gap: 8px; }
+.hb-poll { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--hb-link); color: var(--hb-link); background: #fff; border-radius: 999px; padding: 6px 12px; font: 700 13px/1 var(--body); cursor: pointer; min-height: 32px; }
+.hb-poll:hover { background: var(--hb-link); color: #fff; }
+.hb-poll:disabled { opacity: .5; cursor: default; }
+.hb-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--hb-line); }
+.hb-mt { display: grid; gap: 6px; min-width: 0; }
+.hb-mteam { display: grid; grid-template-columns: 22px minmax(0, auto) auto 1fr; gap: 8px; align-items: center; font: 600 15px/1.2 var(--body); }
+.hb-mteam b { justify-self: end; font-size: 17px; }
+.hb-mname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb-mside { display: grid; gap: 6px; justify-items: end; }
+.hb-tablewrap { overflow-x: auto; }
+.hb-table { width: 100%; border-collapse: collapse; font: 500 13px/1.2 var(--body); }
+.hb-table th { text-align: right; font-weight: 700; color: var(--hb-muted); padding: 8px 6px; border-bottom: 1px solid var(--hb-line); }
+.hb-table th:nth-child(2) { text-align: left; }
+.hb-table td { padding: 7px 6px; border-bottom: 1px solid var(--hb-line); text-align: right; }
+.hb-table td:nth-child(2) { text-align: left; }
+.hb-table tr.is-liga td { background: #faf5ff; }
+.hb-tteam { display: inline-flex; align-items: center; gap: 6px; color: var(--hb-link); font-weight: 600; flex-wrap: wrap; }
+.hb-mine { list-style: none; margin: 0; padding: 0 0 6px; }
+.hb-mine li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--hb-line); }
+.hb-mine-n { display: grid; min-width: 0; }
+.hb-mine-n b { font: 700 14px/1.2 var(--body); }
+.hb-mine-n small { font-size: 12px; color: var(--hb-muted); }
+.hb-mine-r { display: inline-flex; align-items: center; gap: 4px; font: 700 13px var(--body); }
+@media (max-width: 900px) { .hb-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  .hb { padding: 10px; }
+  .hb-row { grid-template-columns: 104px minmax(0, 1fr); padding: 10px 12px; }
+  .hb-hero .hb-title { font-size: 18px; }
+  .hb-tabs { margin-left: 0; width: 100%; }
+}
+/* a aba Liga, Tribunal e Histórico seguem o mesmo fundo */
+.central .hb-top + .filters, .central .hb-top + .sg-grid { margin-top: 12px; }
+
+.top-logo { display: none; width: 36px; height: 36px; border-radius: 50%; flex: none; }
+@media (max-width: 899px) { .top-logo { display: block; } }
