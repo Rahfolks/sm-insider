@@ -171,8 +171,7 @@ function Shell({ me }: { me: Me }) {
         </aside>
         <main>
           <header className="top">
-            <img className="top-logo" src="/logo-160.png" alt="Donos da Bola" width="36" height="36" />
-            <h1>{current.label}</h1>
+            <h1 className="top-h1"><img className="top-logo" src="/logo-160.png" alt="Donos da Bola" width="36" height="36" />{current.label}</h1>
             <InstallButton />
             {me.leagues.length > 1 ? (
               <select

@@ -782,3 +782,4 @@ img.mp-av { object-fit: cover; padding: 0; }
 
 .top-logo { display: none; width: 36px; height: 36px; border-radius: 50%; flex: none; }
 @media (max-width: 760px) { .top-logo { display: block; } }
+.top-h1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
