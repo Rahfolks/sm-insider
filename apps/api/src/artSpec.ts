@@ -174,6 +174,14 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   const capa = await capaSpec();
   if (capa) return capa;
 
+  // Post de estatística (card branco estilo página de futebol, texto com emoji + escudos)
+  if (c.programKey === 'post_stat' && c.data.stat) {
+    const st = c.data.stat as { text: string; clubs: string[] };
+    const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
+    const tiles = await Promise.all(st.clubs.slice(0, 5).map(async (id) => ({ name: names.get(id) ?? '', crest: await crestDataUri(id), colors: await crestColors(id) })));
+    return { kind: 'stat', text: st.text, tiles };
+  }
+
   // Craque da Rodada (votação ou vencedor)
   if ((c.programKey === 'craque_rodada' || c.programKey === 'craque_resultado') && c.data.craque) {
     const k = c.data.craque as { round: number; items: Array<{ player: string; smClubId: string; club: string; reason: string; goals: number }>; winner?: { player: string; votes: number; total: number } };

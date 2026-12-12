@@ -14,3 +14,4 @@ export * from './radar.js';
 export * from './zoeiraFormats.js';
 export * from './news.js';
 export * from './craque.js';
+export * from './statPosts.js';

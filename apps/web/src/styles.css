@@ -517,3 +517,14 @@ body { background: var(--bg); color: var(--text); }
 .cq-rank li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 @media (max-width: 760px) { .cq-made { grid-template-columns: minmax(0, 1fr); } .cq-bar { grid-template-columns: minmax(0, 1fr) 60px 28px auto; } }
 .eq { max-width: 760px; }
+
+/* Posts de estatística */
+.st-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.st-idea { text-align: left; display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; border-radius: 2px; min-width: 0; }
+.st-idea b { font-size: 15px; }
+.st-idea span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-idea.on, .st-idea:hover { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--brand); }
+.st-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 20px; align-items: start; }
+.st-text { min-height: 300px; font: 400 15px/1.45 var(--body); }
+.st-img { width: 100%; display: block; border: 1px solid var(--ink); }
+@media (max-width: 760px) { .st-editor { grid-template-columns: 1fr; } }

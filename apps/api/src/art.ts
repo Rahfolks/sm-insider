@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import opentype from 'opentype.js';
 import sharp from 'sharp';
@@ -257,6 +259,7 @@ export type ArtSpec =
   | { kind: 'coletiva'; footer: string; club?: ClubRef; coach: string; subtitle: string; questions: string[] }
   | { kind: 'players'; kicker: string; title: string; subtitle?: string; footer: string; sections: Array<{ label: string; tone: 'win' | 'loss'; items: Array<{ name: string; club?: ClubRef; badge: string; line: string }> }> }
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
+  | { kind: 'stat'; text: string; tiles: StatTile[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]] }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
@@ -1051,6 +1054,149 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 }
 
+/* ---------- Post de estatística: card branco com emoji (Twemoji) e escudos nas cores dos clubes ---------- */
+export interface StatTile {
+  name: string;
+  crest: string | null;
+  colors: string[];
+}
+const TWEMOJI = (() => {
+  try {
+    return dirname(createRequire(import.meta.url).resolve('@twemoji/svg/package.json'));
+  } catch {
+    return null;
+  }
+})();
+const emojiCache = new Map<string, string | null>();
+const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
+const segmenter = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
+function emojiUri(cluster: string): string | null {
+  if (emojiCache.has(cluster)) return emojiCache.get(cluster)!;
+  let uri: string | null = null;
+  if (TWEMOJI) {
+    const cps = [...cluster].map((c) => c.codePointAt(0)!.toString(16));
+    for (const name of [cps.filter((c) => c !== 'fe0f').join('-'), cps.join('-')]) {
+      const f = join(TWEMOJI, `${name}.svg`);
+      if (existsSync(f)) {
+        uri = `data:image/svg+xml;base64,${readFileSync(f).toString('base64')}`;
+        break;
+      }
+    }
+  }
+  emojiCache.set(cluster, uri);
+  return uri;
+}
+const clusters = (s: string) => [...segmenter.segment(s)].map((x) => x.segment);
+function richWidth(s: string, font: Font, size: number): number {
+  let w = 0;
+  let run = '';
+  for (const c of clusters(s)) {
+    if (EMOJI_RE.test(c)) {
+      if (run) w += width(run, font, size);
+      run = '';
+      w += size * 1.18;
+    } else run += c;
+  }
+  return w + (run ? width(run, font, size) : 0);
+}
+function richWrap(s: string, font: Font, size: number, maxW: number): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (const word of s.split(/\s+/).filter(Boolean)) {
+    const t = line ? `${line} ${word}` : word;
+    if (line && richWidth(t, font, size) > maxW) {
+      out.push(line);
+      line = word;
+    } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+function richText(s: string, x: number, y: number, font: Font, size: number, fill: string): string {
+  let b = '';
+  let cx = x;
+  let run = '';
+  const flush = () => {
+    if (!run) return;
+    b += text(run, cx, y, { font, size, fill });
+    cx += width(run, font, size);
+    run = '';
+  };
+  for (const c of clusters(s)) {
+    if (EMOJI_RE.test(c)) {
+      flush();
+      const uri = emojiUri(c);
+      if (uri) b += `<image href="${uri}" xlink:href="${uri}" x="${(cx + size * 0.06).toFixed(1)}" y="${(y - size * 0.86).toFixed(1)}" width="${size * 1.02}" height="${size * 1.02}"/>`;
+      cx += size * 1.18;
+    } else run += c;
+  }
+  flush();
+  return b;
+}
+
+async function statCard(s: Extract<ArtSpec, { kind: 'stat' }>): Promise<Buffer> {
+  const { pad } = POST;
+  const iw = W - pad * 2;
+  const r = 54;
+  let b = `<circle cx="${pad + r}" cy="${pad + r}" r="${r}" fill="#0A0A0A"/>`;
+  b += text('DDB', pad + r, pad + r + 13, { font: F.popBold, size: 34, anchor: 'middle', fill: '#FFFFFF', tracking: -0.02 });
+  const nx = pad + r * 2 + 26;
+  b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
+  b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
+  b += text('@donosdabola', nx, pad + 92, { font: F.pop, size: 29, fill: POST.handle });
+  const tiles = s.tiles.slice(0, 5);
+  const gap = 12;
+  const tw = tiles.length ? (iw - gap * (tiles.length - 1)) / tiles.length : 0;
+  const ihFor = () => (!tiles.length ? 0 : tiles.length <= 2 ? Math.round(tw * 0.82) : Math.round(tw * 1.3));
+  // texto: encolhe até caber com a imagem num card de no máximo 1350 px
+  const paras = s.text.split('\n').map((x) => x.trim());
+  let size = 42;
+  let lines: Array<string | null> = [];
+  const build = () => {
+    lines = [];
+    paras.forEach((p, i) => {
+      if (!p) {
+        if (lines.length && lines[lines.length - 1] !== null && i < paras.length - 1) lines.push(null);
+        return;
+      }
+      lines.push(...richWrap(p, F.pop, size, iw));
+    });
+  };
+  const top = pad + r * 2 + 40;
+  const heightOf = () => top + lines.reduce<number>((a, l) => a + (l === null ? size * 0.75 : size * 1.42), 0) + (tiles.length ? 30 + ihFor() : 0) + pad;
+  build();
+  while (size > 30 && heightOf() > 1350) {
+    size -= 2;
+    build();
+  }
+  let y = top;
+  for (const l of lines) {
+    if (l === null) {
+      y += size * 0.75;
+      continue;
+    }
+    b += richText(l, pad, y + size * 0.95, F.pop, size, POST.ink);
+    y += size * 1.42;
+  }
+  if (tiles.length) {
+    y += 30;
+    const ih = ihFor();
+    let defs = '';
+    tiles.forEach((t, i) => {
+      const x = pad + i * (tw + gap);
+      const [c1, c2] = [kitHex(t.colors[0] ?? ''), kitHex(t.colors[1] ?? t.colors[0] ?? '')];
+      defs += `<clipPath id="t${i}"><rect x="${x}" y="${y}" width="${tw}" height="${ih}" rx="${POST.radius}"/></clipPath><linearGradient id="g${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+      b += `<g clip-path="url(#t${i})"><rect x="${x}" y="${y}" width="${tw}" height="${ih}" fill="url(#g${i})"/><rect x="${x}" y="${y + ih * 0.55}" width="${tw}" height="${ih * 0.45}" fill="#000" fill-opacity="0.18"/></g>`;
+      b += crest(t.crest, t.name, x + tw / 2, y + ih * 0.46, Math.min(tw * 0.62, ih * 0.62));
+      if (tiles.length >= 3) b += text(up(t.name), x + tw / 2, y + ih - 22, { font: F.bold, size: 22, anchor: 'middle', fill: '#FFFFFF', maxWidth: tw - 16 });
+    });
+    b = `<defs>${defs}</defs>` + b;
+    y += ih;
+  }
+  const h = Math.round(y + pad);
+  return sharp(Buffer.from(svgDoc(h, b))).png({ compressionLevel: 9 }).toBuffer();
+}
+
 /* ---------- Craque da Rodada: votação (4 candidatos) e vencedor ---------- */
 export interface CraqueArtItem {
   player: string;
@@ -1251,6 +1397,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return capaArt(spec);
     case 'craque':
       return craqueArt(spec);
+    case 'stat':
+      return svgDoc(H, '');
     case 'ranking':
       return ranking(spec);
     case 'match':
@@ -1285,6 +1433,7 @@ export function artworkSvg(spec: ArtSpec): string {
 }
 
 export async function renderArtwork(spec: ArtSpec): Promise<Buffer> {
+  if (spec.kind === 'stat') return statCard(spec);
   return sharp(Buffer.from(artworkSvg(spec)), { density: 72 }).png({ compressionLevel: 9 }).toBuffer();
 }
 

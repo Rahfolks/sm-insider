@@ -11,6 +11,7 @@ import { Memes } from './Memes';
 import { ArteJogo } from './ArteJogo';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
+import { Stats } from './Stats';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
 import { Competicoes } from './Competicoes';
@@ -77,6 +78,7 @@ export function Inicio() {
 const TILES: Array<{ key: string; title: string; text: string }> = [
   { key: 'arte', title: 'Arte do jogo', text: 'Capa provocativa de pré ou pós-jogo, com foto e placar, pronta para o grupo.' },
   { key: 'cara_a_cara', title: 'Entrevista', text: 'Pré-jogo, pós-jogo ou direito de resposta, com perguntas para os dois técnicos.' },
+  { key: 'stats', title: 'Posts de estatística', text: 'Card no estilo das páginas de futebol: números da liga em lista e uma provocação no fim.' },
   { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, enquete no grupo, o app conta os votos e anuncia o vencedor.' },
   { key: 'enquete', title: 'Enquete', text: 'Mensagem + enquete do WhatsApp, com os votos contados pelo app.' },
   { key: 'memes', title: 'Meme', text: 'Três memes prontos sobre um jogo, um técnico ou a rodada.' },
@@ -113,6 +115,7 @@ export function Criar() {
   if (k === 'arte') return <>{back}<ArteJogo /></>;
   if (k === 'craque') return <>{back}<Craque /></>;
   if (k === 'enquete') return <>{back}<Enquete /></>;
+  if (k === 'stats') return <>{back}<Stats /></>;
   if (k === 'real') return <>{back}<Tendencias only="real" /></>;
   if (k === 'assunto') return <>{back}<Papo /></>;
   return <>{back}<Editorial section="criar" /></>;
