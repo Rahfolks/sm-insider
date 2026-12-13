@@ -16,6 +16,7 @@ import { Central } from './Central';
 import { Bolao } from './Bolao';
 import { Repost } from './Repost';
 import { Canal } from './Canal';
+import { Interacao } from './Interacao';
 import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
@@ -196,7 +197,17 @@ export function Liga() {
 
 /* ---------- Grupo ---------- */
 export function Grupo() {
-  return <Resenha />;
+  const tabs: Tab[] = [
+    { key: 'resenha', label: 'Resenha' },
+    { key: 'interacao', label: 'Interação dos técnicos' },
+  ];
+  const sub = useSub(tabs);
+  return (
+    <>
+      <SubNav base="grupo" tabs={tabs} current={sub} />
+      {sub === 'interacao' ? <Interacao /> : <Resenha />}
+    </>
+  );
 }
 
 /* ---------- Ajustes ---------- */

@@ -993,3 +993,30 @@ body { background: var(--bg); font-family: var(--body); }
 .bl-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
 
 .bl-div .row > .btn { flex: none; }
+
+/* Termômetro de interação */
+.it-fogo b { color: #e8590c; } .it-sumido b { color: var(--muted); }
+.it-call { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-left: 5px solid var(--brand); }
+.it-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.it-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.it-row { display: grid; grid-template-columns: auto 24px 34px minmax(0, 1fr) auto 44px; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: var(--raised); }
+.it-row img, .it-noimg { width: 34px; height: 34px; object-fit: contain; }
+.it-pos { font-weight: 800; color: var(--muted); text-align: center; }
+.it-who { min-width: 0; display: grid; gap: 2px; }
+.it-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it-who small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.it-bar span { display: block; height: 100%; background: var(--brand); border-radius: 3px; }
+.it-row.it-sumido .it-bar span, .it-row.it-morno .it-bar span { background: #9aa0aa; }
+.it-row.it-sumido { background: #fff4f4; }
+.it-nums { display: flex; gap: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.it-score { font-size: 22px; text-align: right; }
+.linklike { background: none; border: 0; padding: 0; color: var(--info); font: inherit; cursor: pointer; text-decoration: underline; }
+@media (max-width: 700px) {
+  .it-row { grid-template-columns: auto 20px 30px minmax(0, 1fr) 40px; }
+  .it-nums { grid-column: 4 / -1; grid-row: 2; flex-wrap: wrap; white-space: normal; }
+}
+.it-stats, .wrap .ig-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.wrap .ig-stat { background: var(--surface); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); display: grid; gap: 4px; }
+.wrap .ig-stat b { font: 800 30px/1 var(--body); }
+.wrap .ig-stat span { color: var(--muted); font-size: 13px; }
