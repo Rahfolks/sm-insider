@@ -261,6 +261,7 @@ export type ArtSpec =
   | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood }
+  | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
 /** Jogo no placar estilo "ao vivo": placar ou status no centro, palpites do Bolão (1/X/2) e autores dos gols. */
@@ -1435,6 +1436,63 @@ const MOOD_STICKER: Record<CapaMood, [string, string, string]> = {
   neutro: ['⚽', 'RESENHA', '#C9A7FF'],
 };
 
+/** Bolão da rodada no estádio: logo no topo, título provocativo e os jogos com escudos, X e o técnico de cada lado. */
+function bolaoArt(s: Extract<ArtSpec, { kind: 'bolao' }>): string {
+  const games = s.games.slice(0, 6);
+  let b = '';
+  const kw = width(up(s.kicker), F.bold, 28, 0.12) + 40;
+  b += `<rect x="${(W - kw) / 2}" y="222" width="${kw}" height="46" rx="23" fill="url(#brand)"/>`;
+  b += text(up(s.kicker), W / 2, 255, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' });
+  let size = 74;
+  let lines = wrap(up(s.title), F.black, size, W - PAD * 2, 4);
+  while (lines.length > 2 && size > 52) {
+    size -= 6;
+    lines = wrap(up(s.title), F.black, size, W - PAD * 2, 4);
+  }
+  lines = lines.slice(0, 2);
+  lines.forEach((l, i) => (b += text(l, W / 2, 350 + i * size * 0.98, { font: F.black, size, fill: i === lines.length - 1 && lines.length > 1 ? '#FFD23F' : '#FFFFFF', anchor: 'middle' })));
+  const top = 350 + (lines.length - 1) * size * 0.98 + 50;
+  const ctaH = 70;
+  const avail = H - 110 - ctaH - 30 - top;
+  const rowH = Math.min(150, Math.floor(avail / Math.max(games.length, 1)));
+  const cs = Math.min(96, rowH * 0.66);
+  games.forEach((g, i) => {
+    const y = top + i * rowH;
+    const mid = y + rowH / 2;
+    b += `<rect x="${PAD - 20}" y="${y + 6}" width="${W - PAD * 2 + 40}" height="${rowH - 12}" rx="20" fill="#0B0820" fill-opacity="0.72" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2"/>`;
+    const side = (c: (typeof g)['home'], left: boolean) => {
+      const cx = left ? PAD + cs / 2 + 6 : W - PAD - cs / 2 - 6;
+      let o = c.crest ? `<image href="${c.crest}" x="${cx - cs / 2}" y="${mid - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, c.name, cx, mid, cs * 0.8);
+      const tx = left ? PAD + cs + 26 : W - PAD - cs - 26;
+      const anchor = left ? 'start' : 'end';
+      const mw = W / 2 - PAD - cs - 90;
+      o += text(up(c.name), tx, mid + (c.coach ? -4 : 14), { font: F.black, size: Math.min(40, rowH * 0.3), fill: '#FFFFFF', anchor, maxWidth: mw });
+      if (c.coach) o += text(`${c.pos ? `${c.pos}º · ` : ''}@${c.coach}`, tx, mid + 32, { font: F.bold, size: 22, fill: '#C9A7FF', anchor, maxWidth: mw });
+      return o;
+    };
+    b += side(g.home, true) + side(g.away, false);
+    b += text('X', W / 2, mid + 22, { font: F.black, size: 64, anchor: 'middle', fill: '#FFD23F' });
+  });
+  const cy = top + games.length * rowH + 20;
+  b += `<rect x="${PAD}" y="${cy}" width="${W - PAD * 2}" height="${ctaH}" rx="${ctaH / 2}" fill="#FFD23F"/>`;
+  b += text(up(s.cta), W / 2, cy + 47, { font: F.black, size: 32, anchor: 'middle', fill: '#0A0D12', tracking: 0.04, maxWidth: W - PAD * 2 - 40 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0"/></filter>
+    <linearGradient id="bshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.15" stop-color="#05070A" stop-opacity="0"/><stop offset="0.4" stop-color="#05070A" stop-opacity="0.45"/><stop offset="1" stop-color="#05070A" stop-opacity="0.9"/></linearGradient>
+  </defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="url(#bshade)"/>
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+  ${brandLockup(W / 2, 120)}
+  ${b}
+  <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
+  ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
 function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const [c1, c2] = [kitHex(s.colors[0] ?? ''), kitHex(s.colors[1] ?? s.colors[0] ?? '')];
   // sem cara de IA: foto tratada (P&B contrastado + cor do clube + granulação) ou pôster gráfico com escudo e tipografia
@@ -1630,6 +1688,8 @@ export function artworkSvg(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'capa':
       return capaArt(spec);
+    case 'bolao':
+      return bolaoArt(spec);
     case 'craque':
       return craqueArt(spec);
     case 'stat':

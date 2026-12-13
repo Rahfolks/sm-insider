@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, configured, supabase, useAsync, useHash, useSession } from './lib';
 import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, setCrests, useToast, type Me, type Role, type ViewData } from './ui';
 import { Ajustes, Criar, Fila, Grupo, Inicio, LEGACY, Liga } from './pages/Sections';
+import { Palpite } from './pages/Palpite';
 
 type Route = { key: string; label: string; icon: string; min: Role; page: () => JSX.Element | null };
 const ROUTES: Route[] = [
@@ -235,6 +236,13 @@ function Shell({ me }: { me: Me }) {
 }
 
 export default function App() {
+  // link público de palpite do Bolão: abre sem login
+  const [hk, hv] = useHash();
+  if (hk === 'palpite' && hv) return <Palpite token={hv} />;
+  return <AppAuth />;
+}
+
+function AppAuth() {
   const session = useSession();
   const me = useAsync(() => (session ? api<Me>('/me') : Promise.resolve(null)), [session?.user.id]);
   if (!configured)

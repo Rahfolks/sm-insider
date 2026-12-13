@@ -2,7 +2,7 @@ import { registerArteJogo } from './arteJogo.js';
 import { registerPosJogo } from './posJogo.js';
 import { registerCraque } from './craque.js';
 import { registerEnquete } from './enquete.js';
-import { registerBolao } from './bolao.js';
+import { registerBolao, registerBolaoPublic } from './bolao.js';
 import { registerCentral } from './central.js';
 import { registerHub } from './hub.js';
 import { registerMemory } from './memory.js';
@@ -65,6 +65,7 @@ export async function buildApp(ctx: AppContext) {
   registerCentral(app, ctx);
   registerHub(app, ctx);
   registerBolao(app, ctx);
+  registerBolaoPublic(app, ctx);
   registerMemory(app, ctx);
   return app;
 }

@@ -195,6 +195,22 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   }
 
   switch (c.programKey) {
+    case 'bolao_rodada': {
+      const bl = c.data.bolao as { division: string; round: number; title: string; matchIds: string[] } | undefined;
+      if (!bl) break;
+      const games = (await Promise.all(bl.matchIds.map(async (id) => {
+        const f = findMatch(id);
+        if (!f) return null;
+        const pos = (cid: string) => f.d.standings.find((r) => r.smClubId === cid)?.position ?? null;
+        return {
+          home: { ...(await ref(f.m.home, f.m.homeId)), pos: pos(f.m.homeId), coach: coach(f.m.homeId) },
+          away: { ...(await ref(f.m.away, f.m.awayId)), pos: pos(f.m.awayId), coach: coach(f.m.awayId) },
+          when: f.m.date,
+        };
+      }))).filter((g): g is NonNullable<typeof g> => !!g);
+      if (!games.length) break;
+      return { kind: 'bolao', kicker: `Bolão · Rodada ${bl.round} · ${bl.division}`, title: bl.title, footer: `${bl.division} · Temporada ${season}`, games, cta: 'Placar exato 3 pts · resultado 1 pt' };
+    }
     case 'power_ranking': {
       if (!div) break;
       const pr = powerRankingWithDelta(div);
