@@ -1020,3 +1020,6 @@ body { background: var(--bg); font-family: var(--body); }
 .wrap .ig-stat { background: var(--surface); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); display: grid; gap: 4px; }
 .wrap .ig-stat b { font: 800 30px/1 var(--body); }
 .wrap .ig-stat span { color: var(--muted); font-size: 13px; }
+.cv-card { background: var(--surface); border-radius: 14px; padding: 12px; box-shadow: var(--shadow); display: grid; gap: 8px; }
+.cv-head, .cv-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cv-foot small { flex: 1; min-width: 180px; }

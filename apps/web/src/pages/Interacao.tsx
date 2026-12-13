@@ -6,6 +6,7 @@ import type { ContentRow } from './Insider';
 
 type Tier = 'fogo' | 'ativo' | 'morno' | 'sumido' | 'sem_numero';
 type Row = { id: string; name: string; club: string | null; smClubId: string | null; linked: boolean; messages: number; replies: number; votes: number; picks: number; mentions: number; activeDays: number; lastSeen: string | null; score: number; tier: Tier };
+type Msg = { coachId: string; name: string; club: string | null; group: string; dm: string; canDm: boolean; lastDm: string | null; facts: string[] };
 type Data = { days: number; tracking: boolean; rows: Row[]; unknownMsgs: number; unknownPeople: number };
 
 const TIER: Record<Tier, [string, string]> = {
@@ -30,6 +31,10 @@ export function Interacao() {
   const [sel, setSel] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<{ id: string; body: string } | null>(null);
+  const [msgs, setMsgs] = useState<Msg[] | null>(null);
+  const [inc, setInc] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState('');
+  const [sentDm, setSentDm] = useState<string[]>([]);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
 
   const rows = d.data?.rows ?? [];
@@ -41,12 +46,49 @@ export function Interacao() {
     if (!ids.length) return;
     setBusy(true);
     try {
-      const r = await api<{ id: string; body: string }>(`/leagues/${league.id}/engagement/call`, { method: 'POST', body: { coachIds: ids } });
-      setDraft(r);
+      const r = await api<{ items: Msg[] }>(`/leagues/${league.id}/engagement/messages`, { method: 'POST', body: { coachIds: ids, days } });
+      setMsgs(r.items);
+      setInc(r.items.map((m) => m.coachId));
+      setSentDm([]);
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
       setBusy(false);
+    }
+  };
+  const edit = (id: string, k: 'group' | 'dm', v: string) => setMsgs((m) => (m ?? []).map((x) => (x.coachId === id ? { ...x, [k]: v } : x)));
+  const outra = async (id: string) => {
+    try {
+      const r = await api<{ items: Msg[] }>(`/leagues/${league.id}/engagement/messages`, { method: 'POST', body: { coachIds: [id], days } });
+      const n = r.items[0];
+      if (n) setMsgs((m) => (m ?? []).map((x) => (x.coachId === id ? n : x)));
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const privado = async (m: Msg) => {
+    if (confirm !== m.coachId) {
+      setConfirm(m.coachId);
+      return;
+    }
+    setConfirm('');
+    try {
+      await api(`/leagues/${league.id}/engagement/dm`, { method: 'POST', body: { coachId: m.coachId, text: m.dm } });
+      setSentDm((s) => [...s, m.coachId]);
+      toast(`Mensagem enviada no privado de ${m.name}.`);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const postGrupo = async () => {
+    const items = (msgs ?? []).filter((m) => inc.includes(m.coachId) && m.group.trim()).map((m) => ({ coachId: m.coachId, text: m.group.trim() }));
+    if (!items.length) return;
+    try {
+      const r = await api<{ id: string; body: string }>(`/leagues/${league.id}/engagement/group`, { method: 'POST', body: { items } });
+      setMsgs(null);
+      setDraft(r);
+    } catch (e) {
+      toast((e as Error).message, true);
     }
   };
   const enviar = async () => {
@@ -129,6 +171,38 @@ export function Interacao() {
         </>
       )}
 
+      <Sheet open={!!msgs} onClose={() => setMsgs(null)}>
+        {msgs && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}>📢 Uma provocação para cada um</h2>
+            <p className="sm muted" style={{ marginTop: 0 }}>Feitas com os números de cada técnico. Edite à vontade. Marque quem entra no post do grupo e, se quiser, mande a versão do privado.</p>
+            <div className="stack">
+              {msgs.map((m) => (
+                <article key={m.coachId} className="cv-card">
+                  <div className="cv-head">
+                    <label className="check"><input type="checkbox" checked={inc.includes(m.coachId)} onChange={() => setInc(inc.includes(m.coachId) ? inc.filter((x) => x !== m.coachId) : [...inc, m.coachId])} /> <b>{m.name}</b> <span className="muted sm">{m.club ?? ''}</span></label>
+                    <button className="btn sm ghost" onClick={() => outra(m.coachId)}>🎲 Outra</button>
+                  </div>
+                  <label className="f">No grupo<textarea className="in" style={{ minHeight: 72 }} value={m.group} maxLength={400} onChange={(e) => edit(m.coachId, 'group', e.target.value)} /></label>
+                  <label className="f">No privado<textarea className="in" style={{ minHeight: 84 }} value={m.dm} maxLength={600} onChange={(e) => edit(m.coachId, 'dm', e.target.value)} /></label>
+                  <div className="cv-foot">
+                    <small className="faint">Base: {m.facts.slice(0, 2).join(' ')}</small>
+                    {m.canDm ? (
+                      sentDm.includes(m.coachId) ? <span className="tag">✅ Enviado no privado</span> : (
+                        <button className={`btn sm ${confirm === m.coachId ? 'pri' : ''}`} disabled={!m.dm.trim()} onClick={() => privado(m)}>
+                          {confirm === m.coachId ? `Confirmar envio para ${m.name}` : '📲 Mandar no privado'}
+                        </button>
+                      )
+                    ) : <span className="sm faint">Sem número vinculado</span>}
+                  </div>
+                  {m.lastDm && <small className="faint">Último privado: {new Date(m.lastDm).toLocaleDateString('pt-BR')}</small>}
+                </article>
+              ))}
+            </div>
+            <button className="btn pri" style={{ marginTop: 12 }} disabled={!inc.length} onClick={postGrupo}>Montar post do grupo com {inc.length}</button>
+          </>
+        )}
+      </Sheet>
       <Sheet open={!!draft && !publishing} onClose={() => setDraft(null)}>
         {draft && (
           <>
