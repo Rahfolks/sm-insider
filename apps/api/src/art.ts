@@ -260,7 +260,7 @@ export type ArtSpec =
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
   | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
-  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]] }
+  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
 /** Jogo no placar estilo "ao vivo": placar ou status no centro, palpites do Bolão (1/X/2) e autores dos gols. */
@@ -1312,6 +1312,24 @@ const KIT_HEX: Record<string, string> = {
 };
 export const kitHex = (n: string) => KIT_HEX[n] ?? '#1d2633';
 
+export type CapaMood = 'festa' | 'crise' | 'mercado' | 'polemica' | 'neutro';
+/** Clima da manchete pelas palavras (para o selo e para a cena da foto). */
+export function capaMood(t: string): CapaMood {
+  const x = t.toLowerCase();
+  if (/contrat|acert|assina|reforço|reforco|transfer|negocia|propost|milh|venda|vende|empr[eé]st/.test(x)) return 'mercado';
+  if (/pol[eê]mic|critic|detona|rebate|briga|confus|expuls|arbitr|var\b|pol[eê]mica|desabaf|cobra|irrit/.test(x)) return 'polemica';
+  if (/crise|demit|demiss|derrota|perde|vexame|eliminad|lesão|lesao|rebaix|pressão|pressao|queda|tropeç|tropec/.test(x)) return 'crise';
+  if (/vence|vit[oó]ria|goleia|golea|lider|ponta|título|titulo|campe|classific|sorri|elogi|show|brilha|decide|virada|recorde/.test(x)) return 'festa';
+  return 'neutro';
+}
+const MOOD_STICKER: Record<CapaMood, [string, string, string]> = {
+  festa: ['🔥', 'TÁ VOANDO', '#FFD23F'],
+  crise: ['😬', 'CLIMA TENSO', '#FF5A5F'],
+  mercado: ['💰', 'MERCADO', '#2FD07F'],
+  polemica: ['👀', 'POLÊMICA', '#FF9F1C'],
+  neutro: ['⚽', 'RESENHA', '#C9A7FF'],
+};
+
 function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const [c1, c2] = [kitHex(s.colors[0] ?? ''), kitHex(s.colors[1] ?? s.colors[0] ?? '')];
   const bg = s.bg
@@ -1329,14 +1347,43 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 3);
   const lh = size * 0.9;
   const hasStrip = !!(s.home && s.away);
+  const plate = !hasStrip && !!s.liga && !!s.club;
   const stripY = H - 250;
+  const accent = '#FFD23F';
   const subLines = s.sub ? wrap(s.sub, F.body, 32, W - PAD * 2, 2) : [];
-  const bottom = (hasStrip ? stripY - 40 : H - 140) - subLines.length * 42 - (subLines.length ? 36 : 0);
+  const bottom = (hasStrip ? stripY - 40 : plate ? H - 250 : H - 140) - subLines.length * 42 - (subLines.length ? 36 : 0);
   const headTop = bottom - lines.length * lh + size * 0.78;
   let b = '';
-  b += `<rect x="${PAD}" y="${headTop - size * 0.78 - 72}" width="${width(up(s.kicker), F.bold, 30, 0.12) + 40}" height="48" rx="6" fill="${C.red}"/>`;
-  b += text(up(s.kicker), PAD + 20, headTop - size * 0.78 - 37, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12 });
-  lines.forEach((l, i) => (b += text(l, PAD, headTop + i * lh, { font: F.black, size, fill: '#FFFFFF' })));
+  const mood = s.mood ?? capaMood(s.headline);
+  const [emo, stick, stickC] = MOOD_STICKER[mood];
+  const kw = width(up(s.kicker), F.bold, 30, 0.12) + 40;
+  const ky = headTop - size * 0.78 - 72;
+  b += `<rect x="${PAD}" y="${ky}" width="${kw}" height="48" rx="24" fill="url(#brand)"/>`;
+  b += text(up(s.kicker), PAD + 20, ky + 35, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12 });
+  // selo do clima, inclinado, ao lado do chapéu
+  const eu = emojiUri(emo);
+  const sw = width(stick, F.black, 30, 0.06) + (eu ? 74 : 36);
+  const sx = Math.min(PAD + kw + 18, W - PAD - sw);
+  b += `<g transform="rotate(-4 ${sx + sw / 2} ${ky + 24})"><rect x="${sx}" y="${ky - 2}" width="${sw}" height="52" rx="10" fill="${stickC}"/>`;
+  if (eu) b += `<image href="${eu}" x="${sx + 14}" y="${ky + 8}" width="32" height="32"/>`;
+  b += text(stick, sx + (eu ? 56 : 18), ky + 36, { font: F.black, size: 30, fill: '#0A0D12', tracking: 0.06 }) + '</g>';
+  // manchete: a parte depois da vírgula/dois-pontos ganha a cor de destaque
+  const head = up(s.headline);
+  const cut = head.search(/[,:–—]\s/);
+  const tail = cut > 8 ? head.slice(cut + 1).trim() : '';
+  let firstTail = -1;
+  if (tail) {
+    // a primeira linha que começa depois da vírgula vira destaque (se a vírgula cair no meio, a próxima)
+    const before = head.slice(0, cut + 1).split(/\s+/).filter(Boolean).length;
+    let seen = 0;
+    lines.forEach((l, i) => {
+      if (firstTail < 0 && i > 0 && seen >= before) firstTail = i;
+      seen += l.split(/\s+/).filter(Boolean).length;
+    });
+  }
+  lines.forEach((l, i) => (b += text(l, PAD, headTop + i * lh, { font: F.black, size, fill: firstTail >= 0 && i >= firstTail ? accent : '#FFFFFF' })));
+  // barrinha com as cores do clube embaixo da manchete
+  b += `<rect x="${PAD}" y="${headTop + (lines.length - 1) * lh + 26}" width="120" height="8" rx="4" fill="${c1}"/><rect x="${PAD + 128}" y="${headTop + (lines.length - 1) * lh + 26}" width="60" height="8" rx="4" fill="${c2}"/>`;
   subLines.forEach((l, i) => (b += text(l, PAD, bottom + 44 + i * 42, { font: F.body, size: 32, fill: '#D5DBE3' })));
   if (hasStrip) {
     const hs = s.home!, as = s.away!;
@@ -1353,15 +1400,33 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
       : text('VS', W / 2, stripY + 96, { font: F.black, size: 64, anchor: 'middle', fill: C.red });
   } else if (s.club) {
     b += crest(s.club.crest, s.club.name, W - PAD - 70, 170, 130);
+    if (plate) {
+      const L = s.liga!;
+      const py = H - 220;
+      b += `<rect x="${PAD - 16}" y="${py}" width="${W - PAD * 2 + 32}" height="118" rx="22" fill="#0A0D12" fill-opacity="0.86" stroke="url(#brand)" stroke-width="3"/>`;
+      b += crest(s.club.crest, s.club.name, PAD + 50, py + 59, 78);
+      b += text('NA LIGA DONOS DA BOLA', PAD + 110, py + 44, { font: F.bold, size: 24, fill: '#C9A7FF', tracking: 0.14 });
+      const who = L.coach ? `É DO @${up(L.coach)}` : 'SEM TÉCNICO';
+      b += text(`${up(s.club.name)} ${who}`, PAD + 110, py + 88, { font: F.black, size: 36, fill: '#FFFFFF', maxWidth: W - PAD * 2 - 330 });
+      if (L.pos) b += text(`${L.pos}º`, W - PAD - 10, py + 70, { font: F.black, size: 64, anchor: 'end', fill: accent });
+      if (L.division) b += text(up(L.division), W - PAD - 10, py + 100, { font: F.bold, size: 20, anchor: 'end', fill: '#AEB7C2', tracking: 0.1 });
+    }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="kit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="0.5" stop-color="#0A0D12"/><stop offset="1" stop-color="${c2}"/></linearGradient>
     <radialGradient id="pitch" cx="0.5" cy="0.25" r="0.8"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#FFFFFF" fill-opacity="0.07"/></pattern>
+    <linearGradient id="dotfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>
+    <mask id="dotmask"><rect width="${W}" height="${H}" fill="url(#dotfade)"/></mask>
     <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.55"/><stop offset="0.22" stop-color="#05070A" stop-opacity="0"/><stop offset="0.45" stop-color="#05070A" stop-opacity="0.1"/><stop offset="0.72" stop-color="#05070A" stop-opacity="0.88"/><stop offset="1" stop-color="#05070A" stop-opacity="0.97"/></linearGradient>
   </defs>
   ${bg}
   <rect width="${W}" height="${H}" fill="url(#shade)"/>
+  <rect width="${W}" height="${H}" fill="url(#dots)" mask="url(#dotmask)"/>
+  <rect x="0" y="0" width="14" height="${H}" fill="${c1}"/><rect x="14" y="0" width="7" height="${H}" fill="${c2}"/>
+  <path d="M${W - 260} 0 L${W} 0 L${W} 14 L${W - 246} 14 Z" fill="url(#brand)"/>
   <g>
     ${brandAvatar(PAD + 34, 86, 38)}
     ${text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
@@ -1384,8 +1449,42 @@ export function craquePrompt(colors: string[]): string {
   return `${scenes[Math.floor(Math.random() * scenes.length)]}. Photorealistic sports photography, vertical 4:5, subject in the upper two thirds, lower part darker. Generic anonymous player, face partially turned or in shadow, not resembling any real person. No text, no letters, no numbers, no logos, no club crests, no sponsors.`;
 }
 
+/** Cenas de notícia por clima: sempre gente anônima, de costas ou na sombra, com as cores do clube. */
+function newsScenes(mood: CapaMood, a: string[]): string[] {
+  const col = a.length ? a.join(' and ') : 'team';
+  const kit = `${col} kit`;
+  const by: Record<CapaMood, string[]> = {
+    festa: [
+      `A football player in a ${kit} seen from behind, arms spread wide toward a roaring stand full of fans with ${col} flags and red flares, confetti, night`,
+      `Low angle shot of a player in a ${kit} jumping in celebration, fist in the air, motion blur, stadium lights flaring, ecstatic crowd behind`,
+      `Fans in ${col} scarves hugging and screaming in the stands, smoke from flares, joy, close and energetic, night match`,
+    ],
+    crise: [
+      `A lone football player in a ${kit} sitting on the grass with his head down after the final whistle, empty blurred stands, rain, moody blue light`,
+      `Silhouette of a coach in a dark coat standing alone on the touchline under heavy rain, ${col} tones in the floodlights, tense atmosphere`,
+      `Empty dressing room with a ${kit} shirt hanging alone, dim light, dramatic shadows`,
+    ],
+    mercado: [
+      `A football player seen from behind holding up a ${col} scarf over his head in front of a packed stadium, unveiling presentation, camera flashes`,
+      `Close-up of a hand signing a contract on a table with a ${kit} shirt folded beside it, dramatic light, press flashes in the background`,
+      `A player in a ${kit} walking out of a stadium tunnel into bright light for his presentation, fans cheering, silhouette`,
+    ],
+    polemica: [
+      `Players in a ${kit} surrounding the referee and arguing, heated moment, hands up, dramatic floodlights, crowd booing`,
+      `Close-up of a referee's hand raising a red card high, blurred players in a ${kit} protesting behind, tense night stadium`,
+      `Press conference room with microphones pointed at an empty chair, ${col} backdrop, hundreds of camera flashes`,
+    ],
+    neutro: [
+      `A football resting on the penalty spot of a floodlit stadium at night, fans in the stands waving flags in ${col} colors, cinematic`,
+      `Aerial view of a packed stadium at night lit in ${col} tones, giant tifo in the stands, epic`,
+      `Close-up of football boots on wet grass next to the ball, stadium lights bokeh in ${col} tones`,
+    ],
+  };
+  return by[mood];
+}
+
 /** Cena para o GPT desenhar o fundo da capa (sem texto, sem escudo, sem pessoa real). */
-export function capaPrompt(scene: CapaScene, a: string[], b: string[]): string {
+export function capaPrompt(scene: CapaScene, a: string[], b: string[], mood?: CapaMood): string {
   const kit = (c: string[]) => (c.length ? `${c.join(' and ')} kit` : 'dark kit');
   // várias cenas por situação, sorteadas, para a capa não repetir
   const variants: Record<CapaScene, string[]> = {
@@ -1407,10 +1506,7 @@ export function capaPrompt(scene: CapaScene, a: string[], b: string[]): string {
       `Two rival coaches in tracksuits on the touchline both shrugging with frustrated faces, one with ${a.length ? a.join(' and ') : 'team'} colors and one with ${b.length ? b.join(' and ') : 'rival'} colors, rain`,
       `A football sitting exactly on the halfway line, players in a ${kit(a)} and a ${kit(b)} walking away in opposite directions, empty-handed feeling, dusk`,
     ],
-    news: [
-      `A football resting on the penalty spot of a floodlit stadium at night, fans in the stands waving flags in ${a.length ? a.join(' and ') : 'team'} colors, cinematic`,
-      `Press conference room with microphones on a table and an empty chair, team colors ${a.length ? a.join(' and ') : 'team'} on the backdrop, camera flashes`,
-    ],
+    news: newsScenes(mood ?? 'neutro', a),
     generic: [`Packed football stadium at night, fans with flags and scarves in ${a.length ? a.join(' and ') : 'team'} colors, flares, cinematic floodlights`],
   };
   const list = variants[scene];

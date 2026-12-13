@@ -1,3 +1,4 @@
+import { coachIndex } from './central.js';
 import { HttpError } from './auth.js';
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
@@ -116,12 +117,14 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       return `data:image/jpeg;base64,${Buffer.from(await f.data.arrayBuffer()).toString('base64')}`;
     },
   });
+  // capa de futebol real: o técnico da liga dono do clube citado entra na placa
+  if (spec.kind === 'capa' && spec.liga && spec.club?.smId) spec.liga.coach = (await coachIndex(ctx, league.id)).get(spec.club.smId)?.name ?? null;
   // Capa com foto do GPT (só quando pedida na mão: as automáticas usam as cores dos clubes, sem custo)
   let aiNote: string | undefined;
   if (spec.kind === 'capa' && opts.ai && gptConfig().enabled) {
     try {
       const sc = spec.sceneColors ?? [spec.colors, []];
-      const img = await gptImage(ctx, league.id, capaPrompt(spec.scene ?? 'generic', sc[0], sc[1]), 'arte', undefined, '1024x1536');
+      const img = await gptImage(ctx, league.id, capaPrompt(spec.scene ?? 'generic', sc[0], sc[1], spec.mood), 'arte', undefined, '1024x1536');
       const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).jpeg({ quality: 86 }).toBuffer();
       spec.bg = `data:image/jpeg;base64,${jpg.toString('base64')}`;
       aiNote = 'Foto gerada pelo GPT.';

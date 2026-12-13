@@ -16,7 +16,7 @@ import {  bestRated,
   type GenScope,
   type LeagueView,
   type Match, money, premium } from '@sm/core';
-import { crestColors, crestDataUri, type ArtSpec, type CapaScene, type ClubRef, type ScoreGame } from './art.js';
+import { capaMood, crestColors, crestDataUri, type ArtSpec, type CapaScene, type ClubRef, type ScoreGame } from './art.js';
 import type { Bolao } from './leagueView.js';
 
 export interface ContentForArt {
@@ -149,6 +149,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         sub: subOf([]),
         footer: baseFooter,
         club: id && name ? await ref(name, id) : undefined,
+        liga: id ? (() => { const d = view.divisions.find((x) => x.standings.some((r) => r.smClubId === id)); return { coach: null, pos: d?.standings.find((r) => r.smClubId === id)?.position ?? null, division: d?.name ?? null }; })() : undefined,
+        mood: capaMood(`${c.title} ${typeof c.data.headline === 'string' ? c.data.headline : ''}`),
         colors: [cc[0] ?? '', cc[1] ?? cc[0] ?? ''],
         scene: 'news',
         sceneColors: [cc, []],
