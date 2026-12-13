@@ -247,13 +247,14 @@ export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Ar
   if (!rows.length) return { clubs: 0, players: 0 };
   // quem já existe (artilheiros) mantém o nome completo; só os novos entram com o nome curto do elenco
   const ids = rows.map((r) => r.sm_player_id as number);
-  const existing = new Set<number>();
+  const existing = new Map<number, string>();
   for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await ctx.db.from('players').select('sm_player_id').eq('league_id', leagueId).in('sm_player_id', ids.slice(i, i + 300));
-    for (const d of data ?? []) existing.add(Number(d.sm_player_id));
+    const { data } = await ctx.db.from('players').select('sm_player_id,name').eq('league_id', leagueId).in('sm_player_id', ids.slice(i, i + 300));
+    for (const d of data ?? []) existing.set(Number(d.sm_player_id), String(d.name ?? ''));
   }
-  const fresh = rows.filter((r) => !existing.has(r.sm_player_id as number));
-  const old = rows.filter((r) => existing.has(r.sm_player_id as number)).map(({ name: _n, ...r }) => r);
+  const fresh = [...new Map(rows.filter((r) => !existing.has(r.sm_player_id as number)).map((r) => [r.sm_player_id, r])).values()];
+  // o upsert precisa do nome (coluna obrigatória): quem já existe mantém o nome que tinha
+  const old = [...new Map(rows.filter((r) => existing.has(r.sm_player_id as number)).map((r) => [r.sm_player_id, { ...r, name: existing.get(r.sm_player_id as number) || r.name }])).values()];
   for (let i = 0; i < fresh.length; i += 300) must(await ctx.db.from('players').insert(fresh.slice(i, i + 300)), 'elenco novo');
   for (let i = 0; i < old.length; i += 300) must(await ctx.db.from('players').upsert(old.slice(i, i + 300), { onConflict: 'league_id,sm_player_id' }), 'elenco');
   // quem saiu do clube: o vínculo passa para o novo elenco na próxima leitura; os que não aparecem em nenhum elenco ficam sem clube
