@@ -107,7 +107,7 @@ export function Interacao() {
                     {r.smClubId ? <img src={`/crests/${r.smClubId}.png`} alt="" /> : <span className="it-noimg" />}
                     <div className="it-who">
                       <b>{r.name}</b>
-                      <small>{r.club ?? 'sem clube'} · {TIER[r.tier][0]} {TIER[r.tier][1]} · visto {since(r.lastSeen)}</small>
+                      <small>{r.club ?? 'sem clube'} · {TIER[r.tier][0]} {TIER[r.tier][1]} · {r.lastSeen ? `falou ${since(r.lastSeen)}` : r.votes || r.picks ? 'só vota/palpita, não fala' : 'sem sinal no grupo'}</small>
                       <div className="it-bar"><span style={{ width: `${Math.round((r.score / max) * 100)}%` }} /></div>
                     </div>
                     <div className="it-nums">
