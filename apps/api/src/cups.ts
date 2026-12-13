@@ -41,7 +41,8 @@ export function parseCup(data: Any, clubIds: Set<string>): CupMatch[] {
         if (!id || !h || !a || (!clubIds.has(h) && !clubIds.has(a))) continue;
         const played = String(m?.played ?? '0') === '1';
         out.push({
-          sm_fix_id: id, comp_type: type, comp_name: clean(tourn || block.tournName), round_name: clean(block.roundName) || null, match_date: date,
+          // nas copas SMFA a chave é o grupo ("Group A"); o nome da copa vem em tournName
+          sm_fix_id: id, comp_type: type, comp_name: clean(block.tournName) || clean(tourn), round_name: (clean(tourn) && clean(tourn) !== clean(block.tournName) ? [clean(tourn), clean(block.roundName)].filter(Boolean).join(' · ') : clean(block.roundName)) || null, match_date: date,
           home_id: h, away_id: a, home_name: clean(m.homeName), away_name: clean(m.awayName),
           home_score: played ? num(m.homeScore) : null, away_score: played ? num(m.awayScore) : null,
           home_pen: played && (num(m.homePenScore) || num(m.awayPenScore)) ? num(m.homePenScore) : null,
