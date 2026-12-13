@@ -95,6 +95,34 @@ const fmtDate = (d: string | null) => {
   return dt.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 };
 
+/** Fecho provocativo do confronto, chamando os dois técnicos para responder; sorteado a cada geração. */
+const CTA_PRE = [
+  'Microfone aberto: quem amarela primeiro, {h} ou {a}? 🎤',
+  '{h} e {a}, o grupo quer palavra, não figurinha. Quem responde primeiro? 👀',
+  'Quem não responder até o apito tá admitindo medo, hein {h} e {a} 🫣',
+  '{a}, vai deixar {h} falar sozinho? O grupo tá esperando 🍿',
+  'Quem fugir da resposta já perdeu antes de começar. {h}, {a}, a palavra é de vocês 🔥',
+  'Silêncio também é resposta, {h} e {a}. E o grupo sabe ler 😏',
+  '{h}, {a}: promessa feita aqui vira print depois do jogo. Capricha 📸',
+  'Valendo a moral da rodada: {h} e {a}, cadê a resposta? ⏳',
+];
+const CTA_POS = [
+  '{h} e {a}: quem ganhou fala grosso, quem perdeu explica. Microfone liberado 🎤',
+  'Vale desculpa, vale provocação, só não vale sumir. {h}, {a}? 👇',
+  'O placar já falou. Agora é a vez de {h} e {a} 🍿',
+  'Quem perdeu tem direito de resposta, quem ganhou tem dever de zoar. {h}, {a}, bora 😏',
+  'Sumir do grupo depois desse jogo conta como W.O., {h} e {a} 👀',
+  '{h} e {a}, o print da resenha tá pronto. Só falta a defesa de vocês 📸',
+  'Quem responder primeiro ganha a narrativa. {h}, {a}, valendo ⏳',
+];
+export function duelCta(homeTag: string, awayTag: string, mode: 'pre' | 'pos' | string, avoid: string[] = []): string {
+  const list = mode === 'pre' ? CTA_PRE : CTA_POS;
+  const fill = (t: string) => t.replace('{h}', homeTag).replace('{a}', awayTag);
+  const fresh = list.filter((t) => !avoid.some((x) => x.includes(fill(t).slice(0, 30))));
+  const pool = fresh.length ? fresh : list;
+  return fill(pool[Math.floor(Math.random() * pool.length)]!);
+}
+
 export function coachOf(league: LeagueView, smClubId: string): string | null {
   return league.coaches.find((c) => c.smClubId === smClubId)?.name ?? null;
 }
@@ -227,7 +255,7 @@ function caraACara(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
       `⚔️ *CARA A CARA · ${MODE_LABEL[mode]}*\n${OPENERS[tone]}${header}` +
       (facts.length ? `\n${facts.map((f) => `📊 ${f}`).join('\n')}` : '') +
       `\n\n❓ ${q.home}\n\n❓ ${q.away}` +
-      `\n\nResponde aqui no grupo 👇`,
+      `\n\n${duelCta(c.home.tag, c.away.tag, mode === 'pre' ? 'pre' : 'pos')}`,
     questions: { [c.home.tag]: [q.home], [c.away.tag]: [q.away] },
     data: { match: m.smId, mode, kinds: q.kinds, home: c.home.row, away: c.away.row, h2h: c.h2h.map((x) => x.smId), facts: c.facts, quotes: [c.home.quote?.id, c.away.quote?.id].filter(Boolean) },
     missing,
@@ -646,7 +674,7 @@ function posJogo(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
       (gh || ga ? `\n⚽ ${[gh && `${m.home}: ${gh}`, ga && `${m.away}: ${ga}`].filter(Boolean).join(' · ')}` : '') +
       `\n\n💬 ${resultJab(Z, league, div, m)}` +
       `\n\n${duelLines(league, div, m, scope.duelQuotes)}` +
-      `\n\nResponde aqui no grupo 👇`,
+      `\n\n${(() => { const c = matchContext(league, div, m, scope.duelQuotes ?? []); return duelCta(c.home.tag, c.away.tag, 'pos'); })()}`,
     data: { match: m.smId, round: m.round, division: div.name },
     missing: league.coaches.some((c) => c.smClubId === m.homeId) && league.coaches.some((c) => c.smClubId === m.awayId) ? [] : [{ key: 'coach', label: 'Técnico vinculado aos dois clubes' }],
   };

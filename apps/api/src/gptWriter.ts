@@ -1,4 +1,4 @@
-import { cleanHeadline, findMatch, matchContext, who, type DuelMode, type DuelQuote, type GenResult, type LeagueView, type MatchContext, type SideContext } from '@sm/core';
+import { cleanHeadline, duelCta, findMatch, matchContext, who, type DuelMode, type DuelQuote, type GenResult, type LeagueView, type MatchContext, type SideContext } from '@sm/core';
 import type { AppContext } from './context.js';
 import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
 
@@ -81,6 +81,7 @@ const STYLE =
 interface DuelOut {
   headline: string;
   intro: string;
+  cta?: string;
   home: string[] | string;
   away: string[] | string;
 }
@@ -119,8 +120,8 @@ export async function gptDuel(
   let out: DuelOut;
   try {
     const r = await gptJson<DuelOut>(ctx, leagueId, {
-      instructions: `${STYLE}\nFormato: {"headline": string, "intro": string, "home": [string], "away": [string]}`,
-      input: `${task} Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoidTxt}`,
+      instructions: `${STYLE}\nFormato: {"headline": string, "intro": string, "home": [string], "away": [string], "cta": string}`,
+      input: `${task} cta: UMA frase final curta (até 130 caracteres) e provocativa chamando os DOIS técnicos para responder no grupo, citando ${c.home.tag} e ${c.away.tag} exatamente assim, com 1 emoji; ligada a este confronto (posição, sequência, rivalidade ou resultado), nunca genérica como "responde aqui". Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoidTxt}`,
       purpose: mode === 'pos' ? 'entrevista_pos' : 'entrevista_pre',
     });
     out = r.data;
@@ -133,7 +134,10 @@ export async function gptDuel(
   const headline = clean(out.headline).replace(/^\*|\*$/g, '');
   const intro = clean(out.intro);
   if (!headline || !intro || !hq.length || !aq.length) return { note: 'O GPT devolveu a entrevista incompleta; usado o texto das regras.' };
-  const all = [headline, intro, ...hq, ...aq].join('\n');
+  const tagsOk = (t: string) => [c.home.tag, c.away.tag].every((g) => !g.startsWith('@') || t.includes(g));
+  const ctaRaw = clean(out.cta);
+  const cta = ctaRaw && ctaRaw.length <= 180 && tagsOk(ctaRaw) ? ctaRaw : duelCta(c.home.tag, c.away.tag, mode, avoid);
+  const all = [headline, intro, ...hq, ...aq, cta].join('\n');
   const nums = strayNumbers(pack, all);
   if (nums.length) return { note: `O GPT citou números que não estão nos dados (${nums.join(', ')}); usado o texto das regras.` };
   const tags = [c.home.tag, c.away.tag];
@@ -149,7 +153,7 @@ export async function gptDuel(
     `*${headline}*\n${header}\n\n${intro}\n\n` +
     `🎙️ *${m.home}*\n${hq.map((s) => q(c.home.tag, s)).join('\n')}\n\n` +
     `🎙️ *${m.away}*\n${aq.map((s) => q(c.away.tag, s)).join('\n')}\n\n` +
-    `Responde aqui no grupo 👇`;
+    cta;
   return {
     result: {
       ok: true,
