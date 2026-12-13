@@ -55,7 +55,7 @@ async function readYouTube(channelId: string): Promise<{ status: Status; error: 
   const key = process.env.YOUTUBE_API_KEY?.trim();
   if (!key) return { status: 'erro', error: 'Falta a chave YOUTUBE_API_KEY no servidor (grátis no Google Cloud).', items: [] };
   const playlist = `UU${channelId.slice(2)}`;
-  const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=15&playlistId=${playlist}&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(15_000) });
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=25&playlistId=${playlist}&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(15_000) });
   const j = (await r.json().catch(() => ({}))) as { items?: Array<{ snippet?: { title?: string; publishedAt?: string; resourceId?: { videoId?: string }; thumbnails?: Record<string, { url?: string }> } }>; error?: { message?: string } };
   if (!r.ok) return { status: r.status === 403 ? 'bloqueado' : 'erro', error: `YouTube: ${j.error?.message ?? `HTTP ${r.status}`}`, items: [] };
   const items: Headline[] = (j.items ?? [])

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ago, api, useAsync } from '../lib';
 import { Empty, ErrorBox, Icon, Loading, Sheet, UTabs, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
@@ -89,6 +89,18 @@ export function Central({ initialTab = 'campeonatos' }: { initialTab?: Tab }) {
   const items = useMemo(() => (d.data?.items ?? []).filter((s) => !REAL_CATS.includes(s.category) && (!cat || s.category === cat) && (!aud || (s.audience ?? 'tecnicos') === aud)), [d.data, cat, aud]);
   const cats = useMemo(() => [...new Set((d.data?.items ?? []).filter((s) => !REAL_CATS.includes(s.category)).map((s) => s.category))], [d.data]);
   const pollFromHub = (key: string, title: string) => montar({ key, category: 'futebol_real', title, why: '', division: null, clubs: [], coaches: [], players: [], source: null, score: 0, scoreWhy: [] });
+  // vindo de outra seção (ex.: CazéTV): abre direto a enquete daquele item
+  useEffect(() => {
+    let start: { key: string; title: string } | null = null;
+    try {
+      start = JSON.parse(sessionStorage.getItem('central:start') ?? 'null');
+      sessionStorage.removeItem('central:start');
+    } catch {
+      start = null;
+    }
+    if (start?.key) pollFromHub(start.key, start.title);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const montar = async (s: Suggestion, tried: string[] = [], audience?: Audience) => {
     setBusy(s.key);

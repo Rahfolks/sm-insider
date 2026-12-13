@@ -39,5 +39,7 @@ describe('socialRef', () => {
     expect(socialRef('https://www.instagram.com/tntsportsbr/reel/DAbc123xyz/')?.username).toBe('tntsportsbr');
     expect(socialRef('https://x.com/CazeTVOficial')).toBeNull();
     expect(socialRef('https://example.com/p/abc')).toBeNull();
+    expect(socialRef('https://youtu.be/abcDEF12345')?.url).toBe('https://www.youtube.com/watch?v=abcDEF12345');
+    expect(socialRef('https://www.youtube.com/shorts/abcDEF12345')?.platform).toBe('youtube');
   });
 });

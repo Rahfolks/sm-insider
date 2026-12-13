@@ -111,7 +111,7 @@ export function registerInstagram(app: FastifyInstance, ctx: AppContext) {
 }
 
 /** Link de post do X/Twitter ou do Instagram → plataforma, perfil e link limpo. */
-export function socialRef(input: string): { platform: 'x' | 'instagram'; username: string | null; url: string } | null {
+export function socialRef(input: string): { platform: 'x' | 'instagram' | 'youtube'; username: string | null; url: string } | null {
   let u: URL;
   try {
     u = new URL(input.trim());
@@ -126,6 +126,12 @@ export function socialRef(input: string): { platform: 'x' | 'instagram'; usernam
     const user = parts[i - 1]!;
     if (!/^[A-Za-z0-9_]{1,15}$/.test(user)) return null;
     return { platform: 'x', username: user, url: `https://x.com/${user}/status/${parts[i + 1]}` };
+  }
+  if (host === 'youtu.be' && /^[A-Za-z0-9_-]{6,20}$/.test(parts[0] ?? '')) return { platform: 'youtube', username: null, url: `https://www.youtube.com/watch?v=${parts[0]}` };
+  if (host === 'youtube.com' || host === 'm.youtube.com') {
+    const v = u.searchParams.get('v') ?? (parts[0] === 'shorts' ? parts[1] : null);
+    if (v && /^[A-Za-z0-9_-]{6,20}$/.test(v)) return { platform: 'youtube', username: null, url: parts[0] === 'shorts' ? `https://www.youtube.com/shorts/${v}` : `https://www.youtube.com/watch?v=${v}` };
+    return null;
   }
   if (host === 'instagram.com') {
     const i = parts.findIndex((p) => ['p', 'reel', 'reels', 'tv'].includes(p));
@@ -143,7 +149,7 @@ export function registerSocialRepost(app: FastifyInstance, ctx: AppContext) {
     requireRole(await authenticate(ctx, req), id, 'editor');
     const b = z.object({ url: z.string().trim().min(8).max(400), text: z.string().trim().max(2000).default(''), username: z.string().trim().max(40).default('') }).parse(req.body);
     const ref = socialRef(b.url);
-    if (!ref) throw new HttpError(400, 'Cole o link de um post do X (x.com/perfil/status/...) ou do Instagram (instagram.com/p/... ou /reel/...).');
+    if (!ref) throw new HttpError(400, 'Cole o link de um post do X (x.com/perfil/status/...), do Instagram (instagram.com/p/... ou /reel/...) ou de um vídeo do YouTube.');
     const username = (b.username.replace(/^@/, '') || ref.username || '').slice(0, 30) || null;
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
     const view = await loadLeagueView(ctx, league);
@@ -178,7 +184,8 @@ export function registerSocialRepost(app: FastifyInstance, ctx: AppContext) {
     if (!ref) throw new HttpError(400, 'Link inválido.');
     const who = b.username.replace(/^@/, '') || ref.username;
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
-    const credit = who ? `📲 via @${who}${ref.platform === 'x' ? ' no X' : ''}` : `📲 via ${ref.platform === 'x' ? 'X' : 'Instagram'}`;
+    const net = ref.platform === 'x' ? 'X' : ref.platform === 'youtube' ? 'YouTube' : 'Instagram';
+    const credit = who ? (ref.platform === 'youtube' ? `📺 ${who} no YouTube` : `📲 via @${who}${ref.platform === 'x' ? ' no X' : ''}`) : `📲 via ${net}`;
     const body = [b.comment, credit, ref.url].filter(Boolean).join('\n\n');
     const saved = await saveContent(ctx, league, {
       program: 'post_stat',
@@ -191,5 +198,25 @@ export function registerSocialRepost(app: FastifyInstance, ctx: AppContext) {
       actorId: user.id,
     });
     return { id: saved.id, body };
+  });
+}
+
+
+/** Seção de um canal (ex.: CazéTV): vídeos e cortes recentes lidos pelo YouTube, com o técnico da liga ligado ao clube citado. */
+export function registerCanal(app: FastifyInstance, ctx: AppContext) {
+  app.get('/leagues/:id/canal/:name', async (req) => {
+    const { id, name } = req.params as { id: string; name: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const nm = name.slice(0, 40);
+    const src = (await ctx.db.from('trend_sources').select('id,name,last_status,last_error,last_checked_at').eq('league_id', id).ilike('name', `${nm}%`)).data ?? [];
+    const ids = src.map((x) => x.id as string);
+    const items = ids.length ? ((await ctx.db.from('trend_items').select('id,title,url,published_at,created_at,image_url,source_name').eq('league_id', id).in('source_id', ids).order('published_at', { ascending: false, nullsFirst: false }).limit(40)).data ?? []) : [];
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const liga = ligaIndex(await loadLeagueView(ctx, league), await coachIndex(ctx, id));
+    return {
+      configured: !!process.env.YOUTUBE_API_KEY?.trim(),
+      sources: src.map((x) => ({ name: x.name, status: x.last_status, error: x.last_error, checkedAt: x.last_checked_at })),
+      items: items.map((it) => ({ id: it.id, title: it.title, url: it.url, at: it.published_at ?? it.created_at, image: it.image_url, short: /\/shorts\/|#shorts/i.test(`${it.url} ${it.title}`), links: liga.mentioned(it.title as string) })),
+    };
   });
 }
