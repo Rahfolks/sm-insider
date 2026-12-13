@@ -81,7 +81,7 @@ export function Palpite({ token }: { token: string }) {
     setMsg('');
     try {
       const r = await call<{ saved: number; closed: number }>(`/public/bolao/${encodeURIComponent(token)}/picks`, { device: deviceId(), picks });
-      setMsg(`✅ ${r.saved} palpite${r.saved === 1 ? '' : 's'} salvo${r.saved === 1 ? '' : 's'}. Dá para mudar até o dia do jogo.${r.closed ? ` ${r.closed} jogo(s) já tinham fechado.` : ''}`);
+      setMsg(`✅ ${r.saved} palpite${r.saved === 1 ? '' : 's'} salvo${r.saved === 1 ? '' : 's'}. Dá para mudar até sair o resultado.${r.closed ? ` ${r.closed} jogo(s) já tinham fechado.` : ''}`);
       await load();
     } catch (e) {
       setMsg((e as Error).message);
@@ -104,7 +104,7 @@ export function Palpite({ token }: { token: string }) {
           <section className="pp-hero">
             <span className="pp-kicker">Rodada {d.round} · {d.division}</span>
             <h1>{d.title}</h1>
-            <p>Placar exato vale <b>3 pontos</b>, acertar o vencedor ou o empate vale <b>1</b>. Os palpites fecham no dia do jogo, e só aí todo mundo vê o de todo mundo.</p>
+            <p>Placar exato vale <b>3 pontos</b>, acertar o vencedor ou o empate vale <b>1</b>. Os palpites fecham quando sai o resultado, e só aí todo mundo vê o de todo mundo.</p>
           </section>
 
           {!d.me ? (

@@ -283,8 +283,8 @@ export function registerBolao(app: FastifyInstance, ctx: AppContext) {
  * e crava o placar de cada jogo até o dia do jogo. Depois que o jogo fecha, os palpites de todos aparecem.
  */
 const deviceHash = (d: string) => createHash('sha256').update(`bolao:${d}`).digest('hex');
-/** Fecha no dia do jogo (0h de Brasília) ou quando já tem resultado. */
-const isLocked = (m: Match) => m.played || (!!m.date && Date.now() >= new Date(`${m.date.slice(0, 10)}T00:00:00-03:00`).getTime());
+/** Fecha quando o resultado é capturado (ou, sem captura, no fim do dia do jogo, horário de Brasília). */
+const isLocked = (m: Match) => m.played || (!!m.date && Date.now() >= new Date(`${m.date.slice(0, 10)}T23:59:59-03:00`).getTime());
 
 export function registerBolaoPublic(app: FastifyInstance, ctx: AppContext) {
   const load = async (token: string) => {
