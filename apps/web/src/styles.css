@@ -1023,3 +1023,13 @@ body { background: var(--bg); font-family: var(--body); }
 .cv-card { background: var(--surface); border-radius: 14px; padding: 12px; box-shadow: var(--shadow); display: grid; gap: 8px; }
 .cv-head, .cv-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cv-foot small { flex: 1; min-width: 180px; }
+.cp-round { font: 700 12px/1 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; background: var(--raised); border-radius: 12px; padding: 10px; }
+.cp-side { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.cp-side.r { justify-content: flex-end; text-align: right; }
+.cp-side img { width: 30px; height: 30px; object-fit: contain; flex: none; }
+.cp-side span { display: grid; min-width: 0; }
+.cp-side b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-side small { color: var(--brand); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-score { font: 800 20px/1 var(--body); text-align: center; display: grid; gap: 2px; }
+.cp-score small { font: 600 11px/1 var(--body); color: var(--muted); }

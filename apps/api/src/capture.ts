@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
+import { ingestCups } from './cups.js';
 import { syncLeague, type LeagueRow } from './sync.js';
 
 /*
@@ -279,6 +280,8 @@ export async function ingestCapture(ctx: AppContext, league: LeagueRow, response
   if (raw.length) {
     const r = await ingestRaw(ctx, league.id, raw);
     if (r.players) squadNote += ` Outras páginas: ${r.players} jogadores.`;
+    const c = await ingestCups(ctx, league.id, raw);
+    if (c.matches) squadNote += ` Copas: ${c.matches} jogos (${c.comps.join(', ')}).`;
   }
   if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
 
