@@ -1349,6 +1349,74 @@ function heroDuel(a: string | null, b: string | null, an: string, bn: string, c1
     <g transform="translate(${W / 2} ${ay + 10})"><path d="M-30 -80 L22 -80 L2 -12 L40 -12 L-26 92 L-8 16 L-44 16 Z" fill="#FFD23F" stroke="#0A0D12" stroke-width="6" stroke-linejoin="round"/></g>`;
 }
 
+/** Estádio desenhado (vetor, sem foto): céu roxo, refletores, arquibancada em bokeh, gramado listrado e linha do meio. */
+function stadiumBg(): string {
+  const hz = 700; // horizonte do gramado
+  let rnd = 11;
+  const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+  const crowd = Array.from({ length: 420 }, () => {
+    const x = r() * W, y = 300 + r() * (hz - 300);
+    const c = ['#FFFFFF', '#C9A7FF', '#8E7CC3', '#FFD23F'][Math.floor(r() * 4)];
+    return `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(1.5 + r() * 3.5).toFixed(1)}" fill="${c}" fill-opacity="${(0.08 + r() * 0.22).toFixed(2)}"/>`;
+  }).join('');
+  const lamps = (cx: number, cy: number, rot: number) => {
+    let g = '';
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++) g += `<circle cx="${cx + j * 26}" cy="${cy + i * 22}" r="8" fill="#FFFFFF"/>`;
+    return `<g transform="rotate(${rot} ${cx + 65} ${cy + 33})"><ellipse cx="${cx + 65}" cy="${cy + 33}" rx="150" ry="110" fill="#FFFFFF" fill-opacity="0.18" filter="url(#lampGlow)"/><g filter="url(#lampGlow)" opacity="0.9">${g}</g>${g}</g>`;
+  };
+  // faixas do gramado em perspectiva a partir do ponto de fuga
+  const vx = W / 2, vy = hz - 260;
+  const stripes = Array.from({ length: 14 }, (_, i) => {
+    const x0 = -900 + i * 206, x1 = x0 + 206;
+    const at = (x: number, y: number) => vx + (x - vx) * ((y - vy) / (H - vy));
+    return `<path d="M${at(x0, hz).toFixed(0)} ${hz} L${at(x1, hz).toFixed(0)} ${hz} L${x1} ${H} L${x0} ${H} Z" fill="${i % 2 ? '#2E8B3A' : '#3AA046'}"/>`;
+  }).join('');
+  return `<defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B0B3F"/><stop offset="0.55" stop-color="#2A1166"/><stop offset="1" stop-color="#3A1A7A"/></linearGradient>
+      <linearGradient id="grassFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B0B3F" stop-opacity="0.7"/><stop offset="0.35" stop-color="#1B0B3F" stop-opacity="0.1"/><stop offset="1" stop-color="#05070A" stop-opacity="0.2"/></linearGradient>
+      <radialGradient id="lightCone" cx="0.5" cy="0.25" r="0.7"><stop offset="0" stop-color="#B07CFF" stop-opacity="0.45"/><stop offset="1" stop-color="#B07CFF" stop-opacity="0"/></radialGradient>
+      <filter id="lampGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+      <filter id="soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="2.2"/></filter>
+      <filter id="lineGlow" x="-50%" y="-5%" width="200%" height="110%"><feGaussianBlur stdDeviation="6"/></filter>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#sky)"/>
+    <rect width="${W}" height="${hz}" fill="url(#lightCone)"/>
+    <linearGradient id="standFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140834" stop-opacity="0"/><stop offset="0.35" stop-color="#140834" stop-opacity="0.8"/><stop offset="1" stop-color="#0E0626" stop-opacity="0.95"/></linearGradient>
+    <path d="M-40 ${hz - 330} Q${W / 2} ${hz - 470} ${W + 40} ${hz - 330} L${W + 40} ${hz} L-40 ${hz} Z" fill="url(#standFade)"/>
+    <g filter="url(#soft)">${crowd}</g>
+    <rect x="0" y="${hz - 26}" width="${W}" height="26" fill="#0E0626"/>
+    ${lamps(40, 70, -18)}${lamps(W - 200, 70, 18)}
+    ${stripes}
+    <rect x="0" y="${hz}" width="${W}" height="${H - hz}" fill="url(#grassFade)"/>
+    <path d="M${vx - 2} ${hz} L${vx + 2} ${hz} L${vx + 14} ${H} L${vx - 14} ${H} Z" fill="#FFFFFF" filter="url(#lineGlow)" opacity="0.7"/>
+    <path d="M${vx - 2} ${hz} L${vx + 2} ${hz} L${vx + 10} ${H} L${vx - 10} ${H} Z" fill="#F4F4F4"/>
+    <path d="M-60 ${hz - 40} L170 220 L250 220 L20 ${hz - 40} Z" fill="#8E2DE2" opacity="0.92"/>
+    <path d="M${W + 60} ${hz - 60} L${W + 60} ${hz + 40} L${W - 200} ${H} L${W - 300} ${H} Z" fill="#8E2DE2" opacity="0.92"/>`;
+}
+
+/** Logo da liga centralizada no topo, como a marca do campeonato nas artes de TV. */
+function brandLockup(cx: number, cy: number): string {
+  const r = 78, tw = Math.max(width('DONOS', F.black, 66, 0.01), width('DA BOLA', F.black, 66, 0.01));
+  const x0 = cx - (r * 2 + 24 + tw) / 2;
+  return `${brandAvatar(x0 + r, cy, r)}${text('DONOS', x0 + r * 2 + 24, cy - 6, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}${text('DA BOLA', x0 + r * 2 + 24, cy + 58, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}`;
+}
+
+const crestImg = (img: string | null, name: string, cx: number, cy: number, sz: number) =>
+  img ? `<g filter="url(#cshadow)"><image href="${img}" x="${cx - sz / 2}" y="${cy - sz / 2}" width="${sz}" height="${sz}" preserveAspectRatio="xMidYMid meet"/></g>` : crest(null, name, cx, cy, sz * 0.8);
+const cshadow = `<defs><filter id="cshadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.6"/></filter></defs>`;
+
+/** Dois escudos lado a lado com X no meio (arte de jogo de TV). */
+function crestPair(a: string | null, b: string | null, an: string, bn: string): string {
+  const cy = 470, sz = 400;
+  return `${cshadow}${crestImg(a, an, W * 0.27, cy, sz)}${crestImg(b, bn, W * 0.73, cy, sz)}${text('X', W / 2, cy + 58, { font: F.black, size: 170, anchor: 'middle', fill: '#FFFFFF' })}`;
+}
+
+/** Um escudo grande no centro, com brilho na cor do clube. */
+function crestSolo(img: string, c1: string): string {
+  const cy = 460;
+  return `${cshadow}<defs><radialGradient id="soloHalo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c1}" stop-opacity="0.7"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient></defs><circle cx="${W / 2}" cy="${cy}" r="300" fill="url(#soloHalo)"/>${crestImg(img, '', W / 2, cy, 440)}`;
+}
+
 export type CapaMood = 'festa' | 'crise' | 'mercado' | 'polemica' | 'neutro';
 /** Clima da manchete pelas palavras (para o selo e para a cena da foto). */
 export function capaMood(t: string): CapaMood {
@@ -1373,15 +1441,10 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const hi = (x: ClubRef) => (x as { heroCrest?: string }).heroCrest ?? x.crest ?? null;
   const bigCrest = (s.club as { heroCrest?: string } | undefined)?.heroCrest ?? s.club?.crest ?? (s.home as { heroCrest?: string } | undefined)?.heroCrest ?? s.home?.crest ?? null;
   const bigName = up(s.club?.name ?? s.home?.name ?? 'DONOS DA BOLA');
-  const echo = [0, 1, 2, 3, 4]
-    .map((i) => text(bigName, -40 + (i % 2) * 120, 260 + i * 200, { font: F.black, size: 230, fill: 'none' }).replace('fill="none"', 'fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="3"'))
-    .join('');
+  const stad = !s.bg;
   const bg = s.bg
     ? `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${H}" fill="${c1}" fill-opacity="0.26" style="mix-blend-mode:multiply"/>`
-    : `<rect width="${W}" height="${H}" fill="url(#kit)"/>` +
-      `<g transform="rotate(-12 ${W / 2} ${H / 2})" opacity="0.16"><rect x="-300" y="${H * 0.18}" width="${W + 600}" height="120" fill="${c2}"/><rect x="-300" y="${H * 0.18 + 150}" width="${W + 600}" height="40" fill="${c2}"/></g>` +
-      `<g transform="rotate(-8 ${W / 2} ${H / 2})">${echo}</g>` +
-      (s.home && s.away ? heroDuel(hi(s.home), hi(s.away), s.home.name, s.away.name, c1, c2) : bigCrest ? heroCrest(bigCrest, c1, c2) : '');
+    : stadiumBg() + (s.home && s.away ? crestPair(hi(s.home), hi(s.away), s.home.name, s.away.name) : bigCrest ? crestSolo(bigCrest, c1) : '');
   // manchete: até 3 linhas, encolhe se for longa
   let size = 112;
   let lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 6);
@@ -1467,18 +1530,19 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
     <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#FFFFFF" fill-opacity="0.07"/></pattern>
     <linearGradient id="dotfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>
     <mask id="dotmask"><rect width="${W}" height="${H}" fill="url(#dotfade)"/></mask>
+    <linearGradient id="shadeStad" x1="0" y1="0" x2="0" y2="1"><stop offset="0.5" stop-color="#05070A" stop-opacity="0"/><stop offset="0.62" stop-color="#05070A" stop-opacity="0.35"/><stop offset="0.8" stop-color="#05070A" stop-opacity="0.78"/><stop offset="1" stop-color="#05070A" stop-opacity="0.95"/></linearGradient>
     <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.55"/><stop offset="0.22" stop-color="#05070A" stop-opacity="0"/><stop offset="0.45" stop-color="#05070A" stop-opacity="0.1"/><stop offset="0.72" stop-color="#05070A" stop-opacity="0.88"/><stop offset="1" stop-color="#05070A" stop-opacity="0.97"/></linearGradient>
   </defs>
   ${bg}
-  <rect width="${W}" height="${H}" fill="url(#shade)"/>
+  <rect width="${W}" height="${H}" fill="url(#${stad ? 'shadeStad' : 'shade'})"/>
   <rect width="${W}" height="${H}" fill="url(#dots)" mask="url(#dotmask)"/>
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
-  <rect x="0" y="0" width="14" height="${H}" fill="${c1}"/><rect x="14" y="0" width="7" height="${H}" fill="${c2}"/>
-  <path d="M${W - 260} 0 L${W} 0 L${W} 14 L${W - 246} 14 Z" fill="url(#brand)"/>
-  <g>
+  ${stad ? '' : `<rect x="0" y="0" width="14" height="${H}" fill="${c1}"/><rect x="14" y="0" width="7" height="${H}" fill="${c2}"/>`}
+  ${stad ? '' : `<path d="M${W - 260} 0 L${W} 0 L${W} 14 L${W - 246} 14 Z" fill="url(#brand)"/>`}
+  ${stad ? brandLockup(W / 2, 120) : `<g>
     ${brandAvatar(PAD + 34, 86, 38)}
     ${text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
-  </g>
+  </g>`}
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
