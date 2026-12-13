@@ -234,6 +234,7 @@ REGRAS:
 - O FINAL é uma provocação específica: aposta, previsão debochada, comparação, desafio com consequência. PROIBIDO terminar pedindo para "contar/dizer/escrever/cravar no grupo", "deixa teu palpite", "qual é o plano" ou qualquer convite genérico.
 - Proibido: clichês ("sentiu falta", "cadê você", "aparece aí", "sinal de vida", "sumido", "fantasma", "microfone", "bora", "saudade", "não deixa barato", "hora da verdade", "mostra quem manda", "entra na resenha"). Proibido começar com "E aí".
 - Nenhuma estrutura pode se repetir entre os técnicos: abertura e fechamento diferentes em cada um (um abre com número seco, outro com pergunta retórica, outro com uma manchete inventada em CAIXA ALTA, outro narrando como locutor, outro falando como se fosse o adversário).
+- Não repita a mesma imagem, metáfora ou palavra de efeito em dois técnicos (ex.: "catraca", "aposto"), nem a mesma abertura no privado (não comece todos com "Vi que").
 - Zoeira só sobre futebol, a liga e a participação no grupo. Nada de aparência, família, trabalho, dinheiro, política, religião, palavrão ou ofensa pessoal.
 - Não invente fatos. Se o pacote não tem, não use.
 - No máximo 1 emoji por mensagem (pode ser nenhum).
