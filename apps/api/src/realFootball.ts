@@ -130,3 +130,27 @@ export async function refreshReal(ctx: AppContext, force = false) {
   else mem = { ...mem, emblems, error };
   await ctx.db.from('real_football_cache').upsert({ key: 'all', payload: mem, updated_at: new Date().toISOString() }, { onConflict: 'key' });
 }
+
+const hiCrestCache = new Map<string, string | null>();
+/** Escudo em alta (football-data.org) do clube real com o mesmo nome do clube da liga; PNG 640px em data URI. */
+export async function hiResCrest(ctx: AppContext, clubName: string): Promise<string | null> {
+  const k = teamKey(clubName);
+  if (hiCrestCache.has(k)) return hiCrestCache.get(k)!;
+  let out: string | null = null;
+  try {
+    const real = await loadReal(ctx);
+    const url = Object.values(real.tables ?? {}).flat().find((r) => teamKey(r.team) === k)?.crest;
+    if (url && /^https:\/\//.test(url)) {
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const { default: sharp } = await import('sharp');
+        const png = await sharp(Buffer.from(await r.arrayBuffer()), { density: 300 }).resize(640, 640, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+        out = `data:image/png;base64,${png.toString('base64')}`;
+      }
+    }
+  } catch {
+    out = null;
+  }
+  hiCrestCache.set(k, out);
+  return out;
+}

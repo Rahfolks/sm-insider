@@ -1,4 +1,5 @@
 import { coachIndex } from './central.js';
+import { hiResCrest } from './realFootball.js';
 import { HttpError } from './auth.js';
 import { generate, programByKey, type GenResult, type GenScope, type LeagueView, type Tone } from '@sm/core';
 import { rewriteWithAI } from './ai.js';
@@ -117,6 +118,14 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       return `data:image/jpeg;base64,${Buffer.from(await f.data.arrayBuffer()).toString('base64')}`;
     },
   });
+  // escudos em alta para a capa (o do SM é pequeno e fica borrado grande)
+  if (spec.kind === 'capa') {
+    for (const side of [spec.club, spec.home, spec.away]) {
+      if (!side?.name) continue;
+      const hi = await hiResCrest(ctx, side.name);
+      if (hi) (side as { heroCrest?: string }).heroCrest = hi;
+    }
+  }
   // capa de futebol real: o técnico da liga dono do clube citado entra na placa
   if (spec.kind === 'capa' && spec.liga && spec.club?.smId) spec.liga.coach = (await coachIndex(ctx, league.id)).get(spec.club.smId)?.name ?? null;
   // Capa com foto do GPT (só quando pedida na mão: as automáticas usam as cores dos clubes, sem custo)

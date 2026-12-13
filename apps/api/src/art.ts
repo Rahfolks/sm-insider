@@ -1312,6 +1312,43 @@ const KIT_HEX: Record<string, string> = {
 };
 export const kitHex = (n: string) => KIT_HEX[n] ?? '#1d2633';
 
+/** Escudo protagonista: raios e brilho nas cores do clube, sombra colorida, cópia desfocada atrás e leve inclinação. */
+function heroCrest(img: string, c1: string, c2: string): string {
+  const cx = W - 330, cy = 400, sz = 560;
+  const rays = Array.from({ length: 28 }, (_, i) => {
+    const a0 = (i / 28) * Math.PI * 2, a1 = a0 + Math.PI / 28;
+    const R = 1100;
+    return `<path d="M${cx} ${cy} L${(cx + R * Math.cos(a0)).toFixed(0)} ${(cy + R * Math.sin(a0)).toFixed(0)} L${(cx + R * Math.cos(a1)).toFixed(0)} ${(cy + R * Math.sin(a1)).toFixed(0)} Z" fill="${i % 2 ? c2 : c1}"/>`;
+  }).join('');
+  return `<defs>
+      <radialGradient id="raysFade" cx="${cx / W}" cy="${cy / H}" r="0.55"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+      <mask id="raysMask"><rect width="${W}" height="${H}" fill="url(#raysFade)"/></mask>
+      <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c1}" stop-opacity="0.9"/><stop offset="0.55" stop-color="${c1}" stop-opacity="0.35"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>
+      <filter id="crestBlur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+      <filter id="crestShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity="0.65"/></filter>
+    </defs>
+    <g mask="url(#raysMask)" opacity="0.32">${rays}</g>
+    <circle cx="${cx}" cy="${cy}" r="${sz * 0.62}" fill="url(#halo)"/>
+    <circle cx="${cx}" cy="${cy}" r="${sz * 0.56}" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3" stroke-dasharray="6 14"/>
+    <image href="${img}" x="${cx - sz * 0.62}" y="${cy - sz * 0.62}" width="${sz * 1.24}" height="${sz * 1.24}" opacity="0.45" filter="url(#crestBlur)" preserveAspectRatio="xMidYMid meet"/>
+    <g transform="rotate(-7 ${cx} ${cy})" filter="url(#crestShadow)"><image href="${img}" x="${cx - sz / 2}" y="${cy - sz / 2}" width="${sz}" height="${sz}" preserveAspectRatio="xMidYMid meet"/></g>`;
+}
+
+/** Duelo: os dois escudos frente a frente, fundo rachado na diagonal com as cores de cada lado e um raio de VS. */
+function heroDuel(a: string | null, b: string | null, an: string, bn: string, c1: string, c2: string): string {
+  const sz = 400, ay = 380, ax = W * 0.29, bx = W * 0.71;
+  const one = (img: string | null, name: string, cx: number, rot: number, col: string, id: string) => `
+    <radialGradient id="h${id}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${col}" stop-opacity="0.85"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>
+    <circle cx="${cx}" cy="${ay}" r="${sz * 0.62}" fill="url(#h${id})"/>
+    ${img ? `<g transform="rotate(${rot} ${cx} ${ay})" filter="url(#duelShadow)"><image href="${img}" x="${cx - sz / 2}" y="${ay - sz / 2}" width="${sz}" height="${sz}" preserveAspectRatio="xMidYMid meet"/></g>` : crest(null, name, cx, ay, sz * 0.7)}`;
+  return `<defs><filter id="duelShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000" flood-opacity="0.7"/></filter></defs>
+    <path d="M0 0 L${W * 0.62} 0 L${W * 0.38} ${H * 0.62} L0 ${H * 0.62} Z" fill="${c1}" fill-opacity="0.35"/>
+    <path d="M${W * 0.62} 0 L${W} 0 L${W} ${H * 0.62} L${W * 0.38} ${H * 0.62} Z" fill="${c2}" fill-opacity="0.35"/>
+    <path d="M${W * 0.62} 0 L${W * 0.38} ${H * 0.62}" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="4"/>
+    ${one(a, an, ax, -6, c1, 'a')}${one(b, bn, bx, 6, c2, 'b')}
+    <g transform="translate(${W / 2} ${ay + 10})"><path d="M-30 -80 L22 -80 L2 -12 L40 -12 L-26 92 L-8 16 L-44 16 Z" fill="#FFD23F" stroke="#0A0D12" stroke-width="6" stroke-linejoin="round"/></g>`;
+}
+
 export type CapaMood = 'festa' | 'crise' | 'mercado' | 'polemica' | 'neutro';
 /** Clima da manchete pelas palavras (para o selo e para a cena da foto). */
 export function capaMood(t: string): CapaMood {
@@ -1333,7 +1370,8 @@ const MOOD_STICKER: Record<CapaMood, [string, string, string]> = {
 function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const [c1, c2] = [kitHex(s.colors[0] ?? ''), kitHex(s.colors[1] ?? s.colors[0] ?? '')];
   // sem cara de IA: foto tratada (P&B contrastado + cor do clube + granulação) ou pôster gráfico com escudo e tipografia
-  const bigCrest = s.club?.crest ?? s.home?.crest ?? null;
+  const hi = (x: ClubRef) => (x as { heroCrest?: string }).heroCrest ?? x.crest ?? null;
+  const bigCrest = (s.club as { heroCrest?: string } | undefined)?.heroCrest ?? s.club?.crest ?? (s.home as { heroCrest?: string } | undefined)?.heroCrest ?? s.home?.crest ?? null;
   const bigName = up(s.club?.name ?? s.home?.name ?? 'DONOS DA BOLA');
   const echo = [0, 1, 2, 3, 4]
     .map((i) => text(bigName, -40 + (i % 2) * 120, 260 + i * 200, { font: F.black, size: 230, fill: 'none' }).replace('fill="none"', 'fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="3"'))
@@ -1343,7 +1381,7 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
     : `<rect width="${W}" height="${H}" fill="url(#kit)"/>` +
       `<g transform="rotate(-12 ${W / 2} ${H / 2})" opacity="0.16"><rect x="-300" y="${H * 0.18}" width="${W + 600}" height="120" fill="${c2}"/><rect x="-300" y="${H * 0.18 + 150}" width="${W + 600}" height="40" fill="${c2}"/></g>` +
       `<g transform="rotate(-8 ${W / 2} ${H / 2})">${echo}</g>` +
-      (bigCrest ? `<image href="${bigCrest}" x="${W - 700}" y="40" width="860" height="860" opacity="0.16" preserveAspectRatio="xMidYMid meet"/>` : '');
+      (s.home && s.away ? heroDuel(hi(s.home), hi(s.away), s.home.name, s.away.name, c1, c2) : bigCrest ? heroCrest(bigCrest, c1, c2) : '');
   // manchete: até 3 linhas, encolhe se for longa
   let size = 112;
   let lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 6);
@@ -1362,7 +1400,7 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const headTop = bottom - lines.length * lh + size * 0.78;
   let b = '';
   const mood = s.mood ?? capaMood(s.headline);
-  const [emo, stick, stickC] = MOOD_STICKER[mood];
+  const [emo, stick, stickC] = s.scene === 'pre' ? ['⚔️', 'DUELO', '#FFD23F'] : s.scene === 'draw' ? ['🤝', 'EMPATE', '#C9A7FF'] : s.scene === 'win' ? ['🔥', 'PASSOU O RODO', '#FFD23F'] : MOOD_STICKER[mood];
   const kw = width(up(s.kicker), F.bold, 30, 0.12) + 40;
   const ky = headTop - size * 0.78 - 72;
   b += `<rect x="${PAD}" y="${ky}" width="${kw}" height="48" rx="24" fill="url(#brand)"/>`;
@@ -1404,14 +1442,15 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
     b += text(meta(as), W - PAD - 130, stripY + 108, { font: F.bold, size: 28, anchor: 'end', fill: C.muted, tracking: 0.06 });
     b += s.score
       ? text(s.score, W / 2, stripY + 100, { font: F.black, size: 84, anchor: 'middle', fill: '#FFFFFF' })
-      : text('VS', W / 2, stripY + 96, { font: F.black, size: 64, anchor: 'middle', fill: C.red });
+      : text('VS', W / 2, stripY + 96, { font: F.black, size: 64, anchor: 'middle', fill: '#FFD23F' });
   } else if (s.club) {
-    b += crest(s.club.crest, s.club.name, W - PAD - 70, 170, 130);
+    if (s.bg || !s.club.crest) b += crest(s.club.crest, s.club.name, W - PAD - 70, 170, 130);
     if (plate) {
       const L = s.liga!;
       const py = H - 220;
       b += `<rect x="${PAD - 16}" y="${py}" width="${W - PAD * 2 + 32}" height="118" rx="22" fill="#0A0D12" fill-opacity="0.86" stroke="url(#brand)" stroke-width="3"/>`;
-      b += crest(s.club.crest, s.club.name, PAD + 50, py + 59, 78);
+      b += `<circle cx="${PAD + 50}" cy="${py + 59}" r="46" fill="#FFFFFF"/><circle cx="${PAD + 50}" cy="${py + 59}" r="46" fill="none" stroke="${c1}" stroke-width="6"/>`;
+      b += crest(s.club.crest, s.club.name, PAD + 50, py + 59, 66);
       b += text('NA LIGA DONOS DA BOLA', PAD + 110, py + 44, { font: F.bold, size: 24, fill: '#C9A7FF', tracking: 0.14 });
       const who = L.coach ? `É DO @${up(L.coach)}` : 'SEM TÉCNICO';
       b += text(`${up(s.club.name)} ${who}`, PAD + 110, py + 88, { font: F.black, size: 36, fill: '#FFFFFF', maxWidth: W - PAD * 2 - 330 });
