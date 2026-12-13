@@ -991,3 +991,5 @@ body { background: var(--bg); font-family: var(--body); }
 .bl-art { width: 100%; max-width: 420px; border-radius: 12px; box-shadow: var(--shadow); justify-self: center; }
 .bl-link { background: var(--brand-soft); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
 .bl-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+
+.bl-div .row > .btn { flex: none; }

@@ -29,3 +29,7 @@ create table if not exists public.bolao_picks (
 alter table public.bolao_rounds enable row level security;
 alter table public.bolao_claims enable row level security;
 alter table public.bolao_picks enable row level security;
+
+grant all on public.bolao_rounds to service_role;
+grant all on public.bolao_claims to service_role;
+grant all on public.bolao_picks to service_role;
