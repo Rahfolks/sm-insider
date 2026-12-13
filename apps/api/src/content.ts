@@ -125,7 +125,8 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
     try {
       const sc = spec.sceneColors ?? [spec.colors, []];
       const img = await gptImage(ctx, league.id, capaPrompt(spec.scene ?? 'generic', sc[0], sc[1], spec.mood), 'arte', undefined, '1024x1536');
-      const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).jpeg({ quality: 86 }).toBuffer();
+      // tratamento editorial (P&B contrastado, sem o brilho liso de IA); a cor do clube entra por cima na arte
+      const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).modulate({ saturation: 0.12, brightness: 0.95 }).linear(1.28, -30).sharpen({ sigma: 0.8 }).jpeg({ quality: 86 }).toBuffer();
       spec.bg = `data:image/jpeg;base64,${jpg.toString('base64')}`;
       aiNote = 'Foto gerada pelo GPT.';
     } catch (e) {
@@ -137,7 +138,7 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
   if (spec.kind === 'craque' && spec.winner && opts.ai && gptConfig().enabled) {
     try {
       const img = await gptImage(ctx, league.id, craquePrompt(spec.colors ?? []), 'arte', undefined, '1024x1536');
-      const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).jpeg({ quality: 86 }).toBuffer();
+      const jpg = await sharp(img).resize(1080, 1350, { fit: 'cover', position: 'north' }).modulate({ saturation: 0.12, brightness: 0.95 }).linear(1.28, -30).sharpen({ sigma: 0.8 }).jpeg({ quality: 86 }).toBuffer();
       spec.bg = `data:image/jpeg;base64,${jpg.toString('base64')}`;
       aiNote = 'Imagem do craque gerada pelo GPT.';
     } catch (e) {

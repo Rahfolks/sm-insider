@@ -198,7 +198,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const c = await contentLeague(cid);
     requireRole(u, c.league_id, 'editor');
     const league = await getLeague(c.league_id);
-    const ai = (req.body as { ai?: boolean } | null)?.ai ?? true;
+    const ai = (req.body as { ai?: boolean } | null)?.ai ?? false; // padrão: pôster gráfico, sem foto de IA
     return createArtwork(ctx, league, cid, await loadLeagueView(ctx, league), { ai });
   });
 

@@ -1332,11 +1332,18 @@ const MOOD_STICKER: Record<CapaMood, [string, string, string]> = {
 
 function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const [c1, c2] = [kitHex(s.colors[0] ?? ''), kitHex(s.colors[1] ?? s.colors[0] ?? '')];
+  // sem cara de IA: foto tratada (P&B contrastado + cor do clube + granulação) ou pôster gráfico com escudo e tipografia
+  const bigCrest = s.club?.crest ?? s.home?.crest ?? null;
+  const bigName = up(s.club?.name ?? s.home?.name ?? 'DONOS DA BOLA');
+  const echo = [0, 1, 2, 3, 4]
+    .map((i) => text(bigName, -40 + (i % 2) * 120, 260 + i * 200, { font: F.black, size: 230, fill: 'none' }).replace('fill="none"', 'fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="3"'))
+    .join('');
   const bg = s.bg
-    ? `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`
-    : `<rect width="${W}" height="${H}" fill="url(#kit)"/><rect width="${W}" height="${H}" fill="url(#pitch)"/>` +
-      // linhas do campo em perspectiva
-      `<g stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="4" fill="none"><ellipse cx="${W / 2}" cy="${H * 0.36}" rx="300" ry="90"/><line x1="0" y1="${H * 0.36}" x2="${W}" y2="${H * 0.36}"/><path d="M120 ${H * 0.62} L${W / 2 - 160} ${H * 0.2} M${W - 120} ${H * 0.62} L${W / 2 + 160} ${H * 0.2}"/></g>`;
+    ? `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/><rect width="${W}" height="${H}" fill="${c1}" fill-opacity="0.26" style="mix-blend-mode:multiply"/>`
+    : `<rect width="${W}" height="${H}" fill="url(#kit)"/>` +
+      `<g transform="rotate(-12 ${W / 2} ${H / 2})" opacity="0.16"><rect x="-300" y="${H * 0.18}" width="${W + 600}" height="120" fill="${c2}"/><rect x="-300" y="${H * 0.18 + 150}" width="${W + 600}" height="40" fill="${c2}"/></g>` +
+      `<g transform="rotate(-8 ${W / 2} ${H / 2})">${echo}</g>` +
+      (bigCrest ? `<image href="${bigCrest}" x="${W - 700}" y="40" width="860" height="860" opacity="0.16" preserveAspectRatio="xMidYMid meet"/>` : '');
   // manchete: até 3 linhas, encolhe se for longa
   let size = 112;
   let lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 6);
@@ -1416,6 +1423,7 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   <defs>
     <linearGradient id="kit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="0.5" stop-color="#0A0D12"/><stop offset="1" stop-color="${c2}"/></linearGradient>
     <radialGradient id="pitch" cx="0.5" cy="0.25" r="0.8"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0"/></filter>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
     <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#FFFFFF" fill-opacity="0.07"/></pattern>
     <linearGradient id="dotfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>
@@ -1425,6 +1433,7 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   ${bg}
   <rect width="${W}" height="${H}" fill="url(#shade)"/>
   <rect width="${W}" height="${H}" fill="url(#dots)" mask="url(#dotmask)"/>
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="0" y="0" width="14" height="${H}" fill="${c1}"/><rect x="14" y="0" width="7" height="${H}" fill="${c2}"/>
   <path d="M${W - 260} 0 L${W} 0 L${W} 14 L${W - 246} 14 Z" fill="url(#brand)"/>
   <g>

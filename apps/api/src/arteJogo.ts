@@ -81,7 +81,7 @@ export function registerArteJogo(app: FastifyInstance, ctx: AppContext) {
       missing: [],
       actorId: u.id,
     });
-    const art = await createArtwork(ctx, league, saved.id, view, { ai: true });
+    const art = await createArtwork(ctx, league, saved.id, view, { ai: false });
     return { id: saved.id, url: art.signedUrl, headline, caption, mode, note: note ?? art.ai ?? null };
   });
 }
