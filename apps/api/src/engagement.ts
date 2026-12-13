@@ -172,6 +172,7 @@ export const CLICHES = [
   /sentiu (sua |a sua )?falta/i, /cad[eê] (voc[eê]|vc)/i, /aparece a[ií]/i, /d[aá] (um |o )?sinal de vida/i, /sumid[oa]/i, /fantasma/i,
   /microfone/i, /\bbora\b/i, /resenha t[aá] (fria|parada)/i, /o grupo (t[aá]|est[aá]) esperando/i, /n[aã]o deixa(r)? barato/i,
   /vem pro jogo/i, /entra na (conversa|resenha)/i, /saudade/i, /chegou a hora/i, /mostra(r)? quem manda/i, /hora da verdade/i,
+  /(conta|diz|escreve|crava|fala|responde)( a[ií]| l[aá])? no grupo/i, /deixa (o |teu |seu )?palpite/i, /qual (é|e) (o |teu |seu )?plano/i, /d[aá] (teu|seu) palpite/i,
 ];
 export const clicheHits = (t: string) => CLICHES.filter((r) => r.test(t)).map((r) => r.source);
 
@@ -225,17 +226,20 @@ export function coachFacts(view: LeagueView, coach: { id: string; name: string; 
   return { id: coach.id, name: coach.name, lines: L };
 }
 
-const VOICE = `Você é o redator mais afiado de uma liga de Soccer Manager entre amigos no WhatsApp. Escreve como um narrador de rádio debochado misturado com o amigo que zoa no bar: ironia fina, comparação inesperada, frase curta que dá vontade de responder.
+const VOICE = `Você é o redator mais venenoso (e engraçado) de uma liga de Soccer Manager entre amigos no WhatsApp. Escreve como narrador de rádio debochado misturado com o amigo que zoa no bar: ironia afiada, comparação inesperada, exagero cômico, frase curta que dá coceira de responder.
+O OBJETIVO é cutucar o orgulho do técnico até ele não aguentar e vir se defender. Relatório educado não serve.
 REGRAS:
-- Cada mensagem usa pelo menos DOIS fatos concretos do pacote daquele técnico (número, adversário, artilheiro, sequência, contradição no grupo). Nada de frase que serviria para qualquer técnico.
-- Proibido: clichês e frases prontas ("sentiu falta", "cadê você", "aparece aí", "sinal de vida", "sumido", "fantasma", "microfone", "bora", "saudade", "não deixa barato", "hora da verdade", "mostra quem manda", "entra na resenha"). Proibido começar com "E aí".
-- Varie a construção entre os técnicos: um abre com o número, outro com uma pergunta, outro com uma comparação absurda, outro com o adversário falando por ele.
+- Cada mensagem usa pelo menos DOIS fatos concretos do pacote daquele técnico e transforma esses fatos em zoeira (não em resumo). Ex. de transformação: "23 gols sofridos" vira uma imagem absurda sobre a defesa; "votou 10 vezes e não escreveu nada" vira piada sobre o silêncio; "artilheiro com 2 gols" vira ironia sobre o ataque.
+- Pode usar outro técnico do pacote (o adversário, o vizinho de tabela) para provocar: "o @fulano já tá contando os pontos".
+- O FINAL é uma provocação específica: aposta, previsão debochada, comparação, desafio com consequência. PROIBIDO terminar pedindo para "contar/dizer/escrever/cravar no grupo", "deixa teu palpite", "qual é o plano" ou qualquer convite genérico.
+- Proibido: clichês ("sentiu falta", "cadê você", "aparece aí", "sinal de vida", "sumido", "fantasma", "microfone", "bora", "saudade", "não deixa barato", "hora da verdade", "mostra quem manda", "entra na resenha"). Proibido começar com "E aí".
+- Nenhuma estrutura pode se repetir entre os técnicos: abertura e fechamento diferentes em cada um (um abre com número seco, outro com pergunta retórica, outro com uma manchete inventada em CAIXA ALTA, outro narrando como locutor, outro falando como se fosse o adversário).
 - Zoeira só sobre futebol, a liga e a participação no grupo. Nada de aparência, família, trabalho, dinheiro, política, religião, palavrão ou ofensa pessoal.
 - Não invente fatos. Se o pacote não tem, não use.
 - No máximo 1 emoji por mensagem (pode ser nenhum).
 FORMATOS:
-- "group": para o grupo, cita o técnico como @Nome exatamente como no pacote, até 240 caracteres, termina com um desafio direto que ele só responde falando no grupo.
-- "dm": para o privado, fala direto com ele em segunda pessoa (sem @), mais pessoal e cúmplice, até 300 caracteres, termina com um gancho para ele responder lá no grupo.
+- "group": para o grupo, cita o técnico como @Nome exatamente como no pacote, até 260 caracteres, público e afiado (a plateia do grupo tem que rir).
+- "dm": para o privado, segunda pessoa (sem @), tom de cúmplice que entrega a fofoca: "tão falando que...", "vi que...", mais pessoal, até 320 caracteres, terminando com uma provocação que só se resolve ele indo responder no grupo (sem usar as frases proibidas).
 Responda {"items": [{"id": "...", "group": "...", "dm": "..."}]}.`;
 
 export async function writeCallouts(ctx: AppContext, leagueId: string, packs: CoachFacts[]) {
