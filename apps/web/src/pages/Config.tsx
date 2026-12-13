@@ -10,6 +10,22 @@ export function Config() {
   const runs = useAsync(() => api<{ runs: Run[] }>(`/leagues/${league.id}/sync`), [league.id]);
   const [busy, setBusy] = useState(false);
   const [mark, setMark] = useState<string | null>(null);
+  type Inbox = { id: string; status: string; created_at: string; applied_at: string | null; summary: { divisions?: Array<{ name: string; rows: number; played: number }>; raw?: number; squads?: number } };
+  const inbox = useAsync(() => api<{ items: Inbox[] }>(`/leagues/${league.id}/capture/inbox`), [league.id]);
+  const aplicar = async (iid: string) => {
+    setBusy(true);
+    try {
+      const r = await api<{ message?: string }>(`/leagues/${league.id}/capture/inbox/${iid}/apply`, { method: 'POST' });
+      toast(r.message ?? 'Captura aplicada.');
+      inbox.reload();
+      runs.reload();
+      reloadView();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
   const settings = useAsync(() => api<{ auto_pos_jogo: boolean }>(`/leagues/${league.id}/settings`), [league.id]);
   const togglePos = async (v: boolean) => {
     try {
@@ -52,6 +68,25 @@ export function Config() {
   };
   return (
     <div className="wrap grid">
+      {(inbox.data?.items ?? []).some((i) => i.status === 'pending') && (
+        <section className="card c12 stack">
+          <h2 className="h2">Dados recebidos do Soccer Manager</h2>
+          <p className="sm muted" style={{ margin: 0 }}>Chegaram pelo navegador logado no SM. Confira e aplique para atualizar tabela, resultados e elencos.</p>
+          {(inbox.data?.items ?? []).filter((i) => i.status === 'pending').map((i) => (
+            <div key={i.id} className="item">
+              <div style={{ minWidth: 0 }}>
+                <b>{fmtDate(i.created_at)}</b>
+                <div className="sm muted">
+                  {(i.summary.divisions ?? []).map((d) => `${d.name}: ${d.rows} clubes, ${d.played} jogos`).join(' · ') || 'Sem tabela'}
+                  {i.summary.squads ? ` · elencos de ${i.summary.squads} clubes` : ''}
+                  {i.summary.raw ? ` · ${i.summary.raw} outras páginas` : ''}
+                </div>
+              </div>
+              <button className="btn pri sm" disabled={busy} onClick={() => aplicar(i.id)}>Aplicar</button>
+            </div>
+          ))}
+        </section>
+      )}
       <section className="card c5">
         <h2 className="h2">Liga</h2>
         <div className="stack sm">

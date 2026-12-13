@@ -265,6 +265,60 @@ export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Ar
   return { clubs: nClubs, players: rows.length };
 }
 
+
+/** Grava uma captura (tabelas, outras páginas, elencos). Usado pelo favorito e pela caixa de entrada. */
+export async function ingestCapture(ctx: AppContext, league: LeagueRow, responses: Any[], raw: Array<{ url?: unknown; data?: unknown }>, squads: Array<{ club?: unknown; players?: unknown }>) {
+    const gw = String(league.game_world_id);
+
+  // Outras páginas do SM (elenco de clube etc.): guarda o bruto e tenta extrair jogadores
+  let squadNote = '';
+  if (squads.length) {
+    const r = await ingestSquads(ctx, league.id, squads);
+    squadNote = ` Elencos: ${r.clubs} clubes, ${r.players} jogadores.`;
+  }
+  if (raw.length) {
+    const r = await ingestRaw(ctx, league.id, raw);
+    if (r.players) squadNote += ` Outras páginas: ${r.players} jogadores.`;
+  }
+  if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
+
+  // Snapshot que a liga já usa (o mais recente que tem este game world)
+  const heads = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at').order('updated_at', { ascending: false }), 'snapshots') as Array<{ user_id: string }>;
+  let target: { user_id: string; payload: Any } | null = null;
+  for (const h of heads) {
+    const full = must(await ctx.db.from('sm_snapshots').select('user_id,payload').eq('user_id', h.user_id).single(), 'snapshot') as { user_id: string; payload: Any };
+    if (full.payload?.db?.[gw]) {
+      target = full;
+      break;
+    }
+  }
+  if (!target) throw new HttpError(409, 'Nenhum snapshot da liga para atualizar. Faça a primeira captura pela extensão no PC.');
+
+  const world = target.payload.db[gw];
+  const changed = new Set<string>();
+  let used = 0;
+  const importedAt = new Date().toISOString();
+  for (const r of responses) {
+    const p = parseLeagueResponse(r);
+    if (p.world !== gw) continue;
+    used++;
+    for (const n of applyParsed(world, p.divs, importedAt)) changed.add(n);
+  }
+  if (!used) throw new HttpError(400, 'Os dados enviados são de outro game world.');
+
+  must(await ctx.db.from('sm_snapshots').update({ payload: target.payload, updated_at: importedAt }).eq('user_id', target.user_id), 'gravar snapshot');
+  const runs = await syncLeague(ctx, league);
+  const ok = runs.some((x) => x.status === 'success');
+  const rounds = Object.entries(world as Record<string, Any>)
+    .map(([n, d]) => `${n}: ${Math.max(0, ...(d.rows || []).map((x: Any) => x.games ?? 0))} jogos`)
+    .join(' · ');
+  await activity(ctx, { leagueId: league.id, action: 'capture.mobile', entity: 'sm_snapshots', metadata: { responses: used, changed: [...changed] } });
+  return {
+    ok,
+    message: ok ? `Tabela atualizada (${rounds}).${changed.size ? '' : ' Nenhuma rodada nova desde a última captura.'}${squadNote}` : 'Dados recebidos, mas a sincronização falhou. Veja em Configurações.',
+  };
+}
+
 export function registerCapture(app: FastifyInstance, ctx: AppContext) {
   /** Gera (ou troca) o atalho de captura da liga. O token só aparece aqui; no banco fica o hash. */
   app.post('/leagues/:id/capture-token', async (req) => {
@@ -304,54 +358,68 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
       return h.length === hash.length && timingSafeEqual(h, hash);
     });
     if (!league) throw new HttpError(401, 'Atalho inválido. Gere um novo em Configurações.');
-    const gw = String(league.game_world_id);
+    return ingestCapture(ctx, league, responses, raw, squads);
+  });
 
-    // Outras páginas do SM (elenco de clube etc.): guarda o bruto e tenta extrair jogadores
-    let squadNote = '';
-    if (squads.length) {
-      const r = await ingestSquads(ctx, league.id, squads);
-      squadNote = ` Elencos: ${r.clubs} clubes, ${r.players} jogadores.`;
-    }
-    if (raw.length) {
-      const r = await ingestRaw(ctx, league.id, raw);
-      if (r.players) squadNote += ` Outras páginas: ${r.players} jogadores.`;
-    }
-    if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
-
-    // Snapshot que a liga já usa (o mais recente que tem este game world)
-    const heads = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at').order('updated_at', { ascending: false }), 'snapshots') as Array<{ user_id: string }>;
-    let target: { user_id: string; payload: Any } | null = null;
-    for (const h of heads) {
-      const full = must(await ctx.db.from('sm_snapshots').select('user_id,payload').eq('user_id', h.user_id).single(), 'snapshot') as { user_id: string; payload: Any };
-      if (full.payload?.db?.[gw]) {
-        target = full;
-        break;
+  /*
+   * Caixa de entrada (sem token): o SM aberto e logado manda os dados; nada é aplicado até um admin conferir
+   * o resumo no app e tocar em "Aplicar". Serve para sincronizar pelo navegador do app sem copiar atalho.
+   */
+  app.post('/capture/inbox', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
+    reply.header('access-control-allow-origin', SM_ORIGIN);
+    let body: Any = req.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        throw new HttpError(400, 'Corpo inválido.');
       }
     }
-    if (!target) throw new HttpError(409, 'Nenhum snapshot da liga para atualizar. Faça a primeira captura pela extensão no PC.');
-
-    const world = target.payload.db[gw];
-    const changed = new Set<string>();
-    let used = 0;
-    const importedAt = new Date().toISOString();
+    const responses = arr(body?.responses).slice(0, 10);
+    const raw = arr(body?.raw).slice(0, 30);
+    const squads = arr(body?.squads).slice(0, 40);
+    const gw = String(body?.gw ?? responses.map((r: Any) => r?.gwData?.setupID).find(Boolean) ?? '');
+    if (!/^\d{3,12}$/.test(gw) || (!responses.length && !raw.length && !squads.length)) throw new HttpError(400, 'Nada para gravar.');
+    const { data: league } = await ctx.db.from('leagues').select('id').eq('game_world_id', Number(gw)).maybeSingle();
+    if (!league) throw new HttpError(404, 'Nenhuma liga do app com esse game world.');
+    const divs: Array<[string, Any]> = [];
     for (const r of responses) {
-      const p = parseLeagueResponse(r);
-      if (p.world !== gw) continue;
-      used++;
-      for (const n of applyParsed(world, p.divs, importedAt)) changed.add(n);
+      try {
+        const p = parseLeagueResponse(r);
+        if (p.world === gw) divs.push(...Object.entries(p.divs));
+      } catch {
+        /* resposta que não é tabela */
+      }
     }
-    if (!used) throw new HttpError(400, 'Os dados enviados são de outro game world.');
-
-    must(await ctx.db.from('sm_snapshots').update({ payload: target.payload, updated_at: importedAt }).eq('user_id', target.user_id), 'gravar snapshot');
-    const runs = await syncLeague(ctx, league);
-    const ok = runs.some((x) => x.status === 'success');
-    const rounds = Object.entries(world as Record<string, Any>)
-      .map(([n, d]) => `${n}: ${Math.max(0, ...(d.rows || []).map((x: Any) => x.games ?? 0))} jogos`)
-      .join(' · ');
-    await activity(ctx, { leagueId: league.id, action: 'capture.mobile', entity: 'sm_snapshots', metadata: { responses: used, changed: [...changed] } });
-    return {
-      ok,
-      message: ok ? `Tabela atualizada (${rounds}).${changed.size ? '' : ' Nenhuma rodada nova desde a última captura.'}${squadNote}` : 'Dados recebidos, mas a sincronização falhou. Veja em Configurações.',
+    const summary = {
+      divisions: divs.map(([name, d]) => ({ name, rows: (d.rows ?? []).length, played: Math.max(0, ...(d.rows ?? []).map((x: Any) => x.games ?? 0)) })),
+      raw: raw.length,
+      rawUrls: (raw as Array<{ url?: unknown }>).map((x) => String(x.url ?? '').replace(/sid=[^&]+/, 'sid=…').slice(0, 160)).slice(0, 30),
+      squads: squads.length,
     };
+    must(await ctx.db.from('sm_capture_inbox').insert({ league_id: league.id, payload: { responses, raw, squads }, summary }), 'caixa');
+    // guarda só as 5 mais recentes
+    const { data: old } = await ctx.db.from('sm_capture_inbox').select('id').eq('league_id', league.id).order('created_at', { ascending: false }).range(5, 50);
+    if (old?.length) await ctx.db.from('sm_capture_inbox').delete().in('id', old.map((o) => o.id));
+    return { ok: true, message: 'Recebido. Abra o app e toque em Aplicar em Ajustes › Liga.' };
+  });
+
+  app.get('/leagues/:id/capture/inbox', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'league_admin');
+    const { data } = await ctx.db.from('sm_capture_inbox').select('id,summary,status,created_at,applied_at').eq('league_id', id).order('created_at', { ascending: false }).limit(5);
+    return { items: data ?? [] };
+  });
+
+  app.post('/leagues/:id/capture/inbox/:iid/apply', async (req) => {
+    const { id, iid } = req.params as { id: string; iid: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'league_admin');
+    const row = must(await ctx.db.from('sm_capture_inbox').select('payload,status').eq('id', iid).eq('league_id', id).single(), 'captura') as { payload: Any; status: string };
+    const league = must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone').eq('id', id).single(), 'liga') as LeagueRow;
+    const r = await ingestCapture(ctx, league, arr(row.payload.responses), arr(row.payload.raw) as Array<{ url?: unknown; data?: unknown }>, arr(row.payload.squads) as Array<{ club?: unknown; players?: unknown }>);
+    must(await ctx.db.from('sm_capture_inbox').update({ status: 'applied', applied_at: new Date().toISOString() }).eq('id', iid), 'marcar');
+    await activity(ctx, { leagueId: id, actorId: u.id, action: 'capture.inbox_apply', entity: 'sm_capture_inbox', entityId: iid });
+    return r;
   });
 }
