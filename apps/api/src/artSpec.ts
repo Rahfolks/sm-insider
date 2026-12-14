@@ -137,6 +137,27 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         sceneColors: scene === 'win' ? [winC, loseC] : [hc, ac],
       } as ArtSpec;
     }
+    if (c.programKey === 'mercado_do_dia') {
+      const md = (c.data.marketDay ?? {}) as { day?: string; messages?: number; people?: number; clubs?: string[] };
+      const id = md.clubs?.[0];
+      const name = id ? view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === id)?.name : undefined;
+      const cc = id ? await crestColors(id) : [];
+      const [, mo, dd] = (md.day ?? '').split('-');
+      const n = md.messages ?? 0;
+      const p = md.people ?? 0;
+      return {
+        kind: 'capa',
+        kicker: `Mercado do Dia${dd ? ` · ${dd}/${mo}` : ''}`,
+        headline: gptHead ?? `${p} técnico${p === 1 ? '' : 's'} movimenta${p === 1 ? '' : 'm'} o mercado no grupo`,
+        sub: `${n} anúncio${n === 1 ? '' : 's'} de ${p} técnico${p === 1 ? '' : 's'} · nada fechado até sair no jogo`,
+        footer: baseFooter,
+        club: id && name ? await ref(name, id) : undefined,
+        mood: 'mercado',
+        colors: [cc[0] ?? '#2FD07F', cc[1] ?? cc[0] ?? '#0B3D2E'],
+        scene: 'news',
+        sceneColors: [cc, []],
+      } as ArtSpec;
+    }
     if (c.programKey === 'giro_europeu') {
       const clubs = Array.isArray(c.data.clubs) ? (c.data.clubs as string[]) : typeof c.data.club === 'string' ? [c.data.club] : [];
       const id = clubs[0];

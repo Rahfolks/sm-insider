@@ -3,7 +3,8 @@ import { zonedParts } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, HttpError, requireRole } from './auth.js';
-import { saveContent } from './content.js';
+import { createArtwork, saveContent } from './content.js';
+import { loadLeagueView } from './leagueView.js';
 import { must, type AppContext } from './context.js';
 import { gptJson, gptTextReady, strayNumbers } from './gptText.js';
 import type { LeagueRow } from './sync.js';
@@ -61,7 +62,7 @@ export async function captureMarketTalk(ctx: AppContext, group: { id: string; le
 }
 
 type TalkRow = { coach_id: string | null; sender_hash: string; sender_name: string | null; text: string; received_at: string };
-type Person = { key: string; name: string; club: string | null; tag: string | null };
+type Person = { key: string; name: string; club: string | null; clubId?: string | null; tag: string | null };
 
 /** Anúncios do dia (no fuso da liga) e quem falou. */
 async function loadDay(ctx: AppContext, league: LeagueRow, date?: string) {
@@ -72,14 +73,14 @@ async function loadDay(ctx: AppContext, league: LeagueRow, date?: string) {
   );
   const coachIds = [...new Set(rows.map((r) => r.coach_id).filter(Boolean))] as string[];
   const coaches = coachIds.length ? (must(await ctx.db.from('coaches').select('id,name,active').in('id', coachIds), 'técnicos') as Array<{ id: string; name: string; active: boolean | null }>) : [];
-  const tenures = coachIds.length ? (must(await ctx.db.from('club_tenures').select('coach_id,clubs(name)').eq('league_id', league.id).is('ended_at', null).in('coach_id', coachIds), 'clubes') as unknown as Array<{ coach_id: string; clubs: { name: string } | null }>) : [];
+  const tenures = coachIds.length ? (must(await ctx.db.from('club_tenures').select('coach_id,clubs(name,sm_club_id)').eq('league_id', league.id).is('ended_at', null).in('coach_id', coachIds), 'clubes') as unknown as Array<{ coach_id: string; clubs: { name: string; sm_club_id: string | null } | null }>) : [];
   const people = new Map<string, Person>();
   for (const r of rows) {
     const key = r.coach_id ?? r.sender_hash;
     if (people.has(key)) continue;
     const c = r.coach_id ? coaches.find((x) => x.id === r.coach_id) : undefined;
-    const club = r.coach_id ? (tenures.find((t) => t.coach_id === r.coach_id)?.clubs?.name ?? null) : null;
-    people.set(key, { key: `P${people.size + 1}`, name: c?.name ?? r.sender_name ?? 'Alguém do grupo', club, tag: c && c.active !== false ? `@${c.name}` : null });
+    const t = r.coach_id ? tenures.find((x) => x.coach_id === r.coach_id)?.clubs : null;
+    people.set(key, { key: `P${people.size + 1}`, name: c?.name ?? r.sender_name ?? 'Alguém do grupo', club: t?.name ?? null, clubId: t?.sm_club_id ? String(t.sm_club_id) : null, tag: c && c.active !== false ? `@${c.name}` : null });
   }
   return { day, rows, people };
 }
@@ -178,10 +179,11 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
     const facts = rows.map((r) => `${people.get(r.coach_id ?? r.sender_hash)!.key}: ${r.text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
     let items: Item[] = [];
     let closer: string | null = null;
+    let headline: string | null = null;
     let via = 'regras';
     if (gptTextReady().ok) {
       try {
-        const r = await gptJson<{ itens?: Array<{ p?: string; tipo?: string; texto?: string }>; fechamento?: string }>(ctx, id, {
+        const r = await gptJson<{ itens?: Array<{ p?: string; tipo?: string; texto?: string }>; fechamento?: string; manchete?: string }>(ctx, id, {
           purpose: 'mercado_do_dia',
           maxTokens: 1400,
           instructions:
@@ -189,7 +191,7 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
             'Resuma o mercado do dia em itens curtos, em português do Brasil, tom de bastidor com leve zoeira. Regras: use SOMENTE o que está nas mensagens; não invente jogador, valor, clube nem acordo; ' +
             'junte mensagens da mesma pessoa sobre o mesmo assunto; ignore o que não for negociação; cada item com no máximo 140 caracteres e sem @; ' +
             `tipo é um de: ${KINDS.join(', ')} ("fechado" só se a mensagem disser que fechou/aceitou). ` +
-            'Responda só JSON: {"itens":[{"p":"P1","tipo":"vende","texto":"..."}],"fechamento":"uma frase provocando o grupo, sem @ e sem números"}. No máximo 15 itens.',
+            'Responda só JSON: {"manchete":"manchete de capa de jornal esportivo sobre o assunto mais quente do dia, até 70 caracteres, sem @","itens":[{"p":"P1","tipo":"vende","texto":"..."}],"fechamento":"uma frase provocando o grupo, sem @ e sem números"}. No máximo 15 itens.',
           input: `Pessoas: ${list.map((p) => `${p.key} = ${p.name}${p.club ? ` (${p.club})` : ''}`).join('; ')}\n\nAnúncios de hoje:\n${facts}`,
         });
         const keys = new Set(list.map((p) => p.key));
@@ -201,6 +203,8 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
           .slice(0, 15);
         const fc = (r.data.fechamento ?? '').replace(/@/g, '').trim();
         closer = fc && !strayNumbers(facts, fc).length ? fc.slice(0, 200) : null;
+        const mh = (r.data.manchete ?? '').replace(/[@*_]/g, '').trim();
+        headline = mh && mh.length <= 90 && !strayNumbers(facts, mh).length ? mh : null;
         if (items.length) via = r.model;
       } catch (e) {
         ctx.log.warn({ err: (e as Error).message }, 'GPT não montou o Mercado do Dia; usando o resumo simples');
@@ -209,16 +213,30 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
     if (!items.length) items = fallbackItems(rows, people);
 
     const body = composeMarketDay(day, items, list, closer);
+    // clubes por número de anúncios: o mais ativo vira o destaque da capa
+    const count = new Map<string, number>();
+    for (const r of rows) {
+      const id = people.get(r.coach_id ?? r.sender_hash)?.clubId;
+      if (id) count.set(id, (count.get(id) ?? 0) + 1);
+    }
+    const clubs = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
     const saved = await saveContent(ctx, league, {
       program: 'mercado_do_dia',
       scope: {},
       tone: 'provocativo',
       title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`,
       body,
-      data: { plain: true, marketDay: { day, messages: rows.length, people: list.length, via } },
+      data: { plain: true, headline: headline ?? undefined, marketDay: { day, messages: rows.length, people: list.length, via, clubs } },
       missing: [],
       actorId: u.id,
     });
-    return { id: saved.id, title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`, body, messages: rows.length, people: list.length, via };
+    // capa do dia (cores e escudo do clube mais ativo); se falhar, o resumo segue sem imagem
+    let art: string | null = null;
+    try {
+      art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league), { ai: false })).signedUrl;
+    } catch (e) {
+      ctx.log.warn({ err: (e as Error).message }, 'capa do Mercado do Dia falhou');
+    }
+    return { id: saved.id, title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`, body, messages: rows.length, people: list.length, via, art };
   });
 }

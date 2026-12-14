@@ -5,7 +5,7 @@ import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type Status = { enabled: boolean; listening: string[]; day: string; count: number; people: number; items: Array<{ at: string; name: string; club: string | null; text: string }> };
-type Made = { id: string; title: string; body: string; messages: number; people: number; via: string };
+type Made = { id: string; title: string; body: string; messages: number; people: number; via: string; art: string | null };
 
 const AVISO =
   '📢 *Aviso do Donos da Bola*\n\nA partir de hoje, os anúncios de mercado aqui do grupo (vendo, procuro, troco, proposta…) entram no *Mercado do Dia*, o resumo das negociações que sai no fim do dia.\n\nSó as mensagens de negociação entram, e elas são apagadas depois de 7 dias. Quem não quiser aparecer é só avisar a administração.';
@@ -119,7 +119,8 @@ export function MercadoDia() {
           <div className="stack">
             <h2 className="h2" style={{ fontSize: 26, margin: 0 }}>{made.title}</h2>
             <p className="sm muted" style={{ margin: 0 }}>Feito com {made.messages} anúncio{made.messages === 1 ? '' : 's'} de {made.people} técnico{made.people === 1 ? '' : 's'}. Já está na Fila como rascunho; para ajustar o texto, edite por lá.</p>
-            <div className="wp-prev"><div className="wp-bubble">{made.body}</div></div>
+            <div className="wp-prev"><div className="wp-bubble">{made.art && <img className="wp-photo" src={made.art} alt="Capa do Mercado do Dia" />}{made.body}</div></div>
+            {!made.art && <p className="sm faint" style={{ margin: 0 }}>A capa não foi gerada desta vez; o resumo vai só com texto (dá para gerar a arte pela Fila).</p>}
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <a className="btn" href="#fila">Editar na Fila</a>
               <button className="btn" disabled={!!busy} onClick={montar}>{busy === 'make' ? <span className="spin" /> : 'Montar de novo'}</button>
