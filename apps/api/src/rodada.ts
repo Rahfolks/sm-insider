@@ -210,7 +210,7 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
     const tr = {
       round: a.round, formation: a.formation ?? '', craque: `${c.name} · ${clubName(c.sm_club_id)}`,
       coachLine: a.topClub && a.topClub.players >= 2 && coach(a.topClub.smClubId) ? `Técnico da rodada: @${coach(a.topClub.smClubId)} (${a.topClub.players} no time)` : null,
-      players: a.team.map((p) => ({ name: p.name, smClubId: p.sm_club_id, club: clubName(p.sm_club_id), nota: p.nota, rating: p.rating, goals: p.goals, assists: p.assists, group: p.pos_group, craque: p.sm_player_id === c.sm_player_id })),
+      players: a.team.map((p) => ({ name: p.name, smClubId: p.sm_club_id, club: clubName(p.sm_club_id), nota: p.nota, rating: p.rating, goals: p.goals, assists: p.assists, mom: p.mom, group: p.pos_group, craque: p.sm_player_id === c.sm_player_id })),
     };
     const saved = await saveContent(ctx, league, {
       program: 'time_rodada', scope: {}, tone: 'provocativo', title: `Time da Rodada ${a.round}`, body,
