@@ -23,7 +23,7 @@ export const TONE_LABEL: Record<Tone, string> = {
 };
 
 export const PROGRAMS: ProgramDef[] = [
-  { key: 'jornal_da_rodada', name: 'Jornal da Rodada', description: 'Diário da Bola: o jornal da rodada com voz de editor (placar, números, tabela, crônica, classificados e agenda), sem marcar técnico', scope: 'division_or_all', defaultTone: 'jornalistico', art: 'jornal' },
+  { key: 'jornal_da_rodada', name: 'Diário da Bola', description: 'Diário da Bola: o jornal da rodada com voz de editor (placar, números, tabela, crônica, classificados e agenda), sem marcar técnico', scope: 'division_or_all', defaultTone: 'jornalistico', art: 'jornal' },
   { key: 'manchetes', name: 'Manchetes', description: 'Manchetes sensacionalistas de cada resultado, marcando os técnicos', scope: 'division_or_all', defaultTone: 'provocativo', art: 'manchetes' },
   { key: 'memes', name: 'Memes da Rodada', description: 'Memes em texto sobre os derrotados e a tabela', scope: 'division_or_all', defaultTone: 'humoristico', art: 'meme' },
   { key: 'craques_bagres', name: 'Craques e Bagres', description: 'Quem brilhou e quem sumiu na rodada, com zoeira para os técnicos', scope: 'division_or_all', defaultTone: 'humoristico', art: 'craques_bagres' },

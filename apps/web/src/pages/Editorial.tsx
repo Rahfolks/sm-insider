@@ -119,8 +119,8 @@ type Row = ContentRow & { art_url?: string | null };
 
 /** Grupos de programas e o formato de arte de cada um. */
 const GROUPS: Array<{ name: string; hint: string; keys: string[] }> = [
-  { name: 'Zoeira da rodada', hint: 'Zebra, goleada, crise e manchetes da rodada', keys: ['deu_zebra', 'virou_passeio', 'crise_fc', 'craques_bagres', 'estacionou_o_onibus', 'jornal_da_rodada'] },
-  { name: 'Jogo a jogo', hint: 'Antes e depois de cada confronto', keys: ['cara_a_cara', 'pos_jogo', 'previa', 'resultados'] },
+  { name: 'Zoeira da rodada', hint: 'Zebra, goleada, crise e manchetes da rodada', keys: ['deu_zebra', 'virou_passeio', 'crise_fc', 'craques_bagres', 'estacionou_o_onibus'] },
+  { name: 'Jogo a jogo', hint: 'Antes e depois de cada confronto, e o jornal da rodada', keys: ['cara_a_cara', 'pos_jogo', 'previa', 'resultados', 'jornal_da_rodada'] },
   { name: 'Opinião', hint: 'Uma pergunta para o grupo debater', keys: ['opiniao_impopular'] },
   { name: 'Números e mercado', hint: 'Ranking, tabela, transferências e futebol real', keys: ['power_ranking', 'raio_x', 'mercado_da_bola', 'giro_europeu'] },
 ];
