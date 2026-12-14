@@ -20,6 +20,12 @@ export function posGroup(code: number): PosGroup {
   return 'MID';
 }
 
+/** Sigla de posição em português a partir do código do SM. */
+export function posLabel(code: number, g: PosGroup): string {
+  const m: Record<number, string> = { 1: 'GOL', 2: 'LD', 4: 'ZAG', 8: 'LE', 16: 'LE', 64: 'LD', 128: 'ALA', 32: 'VOL', 256: 'MC', 512: 'MC', 2048: 'MEI', 1024: 'PE', 4096: 'PD', 8192: 'SA', 16384: 'ATA' };
+  return m[code] ?? { GK: 'GOL', DEF: 'ZAG', MID: 'MC', ATT: 'ATA' }[g];
+}
+
 export interface Report {
   fix: string; date: string | null; comp: string | null;
   home: { club: string; score: number }; away: { club: string; score: number };
@@ -210,7 +216,7 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
     const tr = {
       round: a.round, formation: a.formation ?? '', craque: `${c.name} · ${clubName(c.sm_club_id)}`,
       coachLine: a.topClub && a.topClub.players >= 2 && coach(a.topClub.smClubId) ? `Técnico da rodada: @${coach(a.topClub.smClubId)} (${a.topClub.players} no time)` : null,
-      players: a.team.map((p) => ({ name: p.name, smClubId: p.sm_club_id, club: clubName(p.sm_club_id), nota: p.nota, rating: p.rating, goals: p.goals, assists: p.assists, mom: p.mom, group: p.pos_group, craque: p.sm_player_id === c.sm_player_id })),
+      players: a.team.map((p) => ({ name: p.name, smClubId: p.sm_club_id, club: clubName(p.sm_club_id), nota: p.nota, rating: p.rating, goals: p.goals, assists: p.assists, mom: p.mom, minutes: p.minutes, pos: posLabel((p as PStat & { pos_code?: number }).pos_code ?? 0, p.pos_group), group: p.pos_group, craque: p.sm_player_id === c.sm_player_id })),
     };
     const saved = await saveContent(ctx, league, {
       program: 'time_rodada', scope: {}, tone: 'provocativo', title: `Time da Rodada ${a.round}`, body,

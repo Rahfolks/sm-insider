@@ -261,7 +261,7 @@ export type ArtSpec =
   | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood }
-  | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
+  | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
@@ -1444,6 +1444,54 @@ const lum = (hex: string) => {
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 };
 
+type CardTier = { from: string; to: string; edge: string; ink: string; sub: string };
+const TIERS: Record<'craque' | 'ouro' | 'prata' | 'bronze', CardTier> = {
+  craque: { from: '#7B2FF7', to: '#24083F', edge: '#FFD23F', ink: '#FFFFFF', sub: '#FFD23F' },
+  ouro: { from: '#F7E08A', to: '#C9972E', edge: '#FFF3C4', ink: '#2B1D05', sub: '#5A3E0A' },
+  prata: { from: '#F1F3F6', to: '#A9B0BA', edge: '#FFFFFF', ink: '#1E232B', sub: '#3F4653' },
+  bronze: { from: '#EDB685', to: '#9A6136', edge: '#FBD9BA', ink: '#2A1508', sub: '#4E2A12' },
+};
+
+/**
+ * Cartinha do Time da Rodada (desenho próprio, não imita carta de jogo nenhum): cor pela nota
+ * (ouro 9-10, prata 7-8, bronze até 6; craque em roxo e dourado), nota e posição no canto,
+ * escudo, camisa do clube no lugar do rosto, nome e a linha do jogo (gols, assistências, minutos).
+ */
+function playerCard(cx: number, cy: number, p: { name: string; crest: string | null; rating: number; goals: number; assists: number; minutes?: number; mom?: boolean; pos?: string; craque: boolean }, c1: string, c2: string): string {
+  const w = 168, h = 196, x = cx - w / 2, y = cy - h / 2, c = 22;
+  const t = p.craque ? TIERS.craque : p.rating >= 9 ? TIERS.ouro : p.rating >= 7 ? TIERS.prata : TIERS.bronze;
+  const id = `cg${Math.round(cx)}_${Math.round(cy)}`;
+  const shape = `M${x + c} ${y} L${x + w - c} ${y} L${x + w} ${y + c} L${x + w} ${y + h - 30} L${cx} ${y + h} L${x} ${y + h - 30} L${x} ${y + c} Z`;
+  let o = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${t.from}"/><stop offset="1" stop-color="${t.to}"/></linearGradient></defs>`;
+  o += `<path d="${shape}" transform="translate(5 8)" fill="#000" fill-opacity="0.4"/>`;
+  o += `<path d="${shape}" fill="url(#${id})" stroke="${t.edge}" stroke-width="${p.craque ? 5 : 3}" stroke-linejoin="round"/>`;
+  // brilho diagonal
+  o += `<path d="M${x + w * 0.55} ${y + 3} L${x + w - c + 2} ${y + 3} L${x + w * 0.2} ${y + h * 0.75} L${x + 3} ${y + h * 0.75} Z" fill="#FFFFFF" fill-opacity="0.12"/>`;
+  // nota e posição
+  o += text(p.rating.toFixed(0), x + 30, y + 54, { font: F.black, size: 46, anchor: 'middle', fill: t.ink });
+  o += text('NOTA', x + 30, y + 72, { font: F.black, size: 13, anchor: 'middle', fill: t.sub, tracking: 0.1 });
+  o += text(p.pos ?? '', x + 30, y + 94, { font: F.black, size: 18, anchor: 'middle', fill: t.ink, tracking: 0.04 });
+  if (p.crest) o += `<image href="${p.crest}" x="${x + w - 50}" y="${y + 16}" width="36" height="36" preserveAspectRatio="xMidYMid meet"/>`;
+  if (p.craque || p.mom) {
+    const eu = emojiUri('⭐');
+    if (eu) o += `<image href="${eu}" x="${x + w - 44}" y="${y + 58}" width="26" height="26"/>`;
+  }
+  // camisa no lugar do rosto
+  o += kitShirt(cx + 6, y + 86, 80, c1, c2, null, p.rating, false, true);
+  // nome
+  const nm = up(p.name.split(' ').slice(-1)[0] ?? p.name);
+  o += `<rect x="${x + 10}" y="${y + 126}" width="${w - 20}" height="2" fill="${t.sub}" fill-opacity="0.45"/>`;
+  o += text(nm, cx, y + 150, { font: F.black, size: 22, anchor: 'middle', fill: t.ink, maxWidth: w - 20 });
+  // linha do jogo
+  const cols: Array<[string, string]> = [['GOL', String(p.goals)], ['AST', String(p.assists)], ['MIN', String(p.minutes ?? 90)]];
+  cols.forEach(([k, v], i) => {
+    const sx = cx + (i - 1) * 42;
+    o += text(v, sx, y + 168, { font: F.black, size: 18, anchor: 'middle', fill: t.ink });
+    o += text(k, sx, y + 181, { font: F.bold, size: 11, anchor: 'middle', fill: t.sub, tracking: 0.08 });
+  });
+  return o;
+}
+
 /** Camisa desenhada (figurinha): cor do clube, gola e mangas na segunda cor, escudo no peito e a nota grande. */
 function kitShirt(cx: number, cy: number, w: number, c1: string, c2: string, crestImg: string | null, rating: number, gold: boolean, plain = false): string {
   const h = w * 0.95, x = cx - w / 2, y = cy - h / 2;
@@ -1471,7 +1519,7 @@ function kitShirt(cx: number, cy: number, w: number, c1: string, c2: string, cre
 /** Time da Rodada: campo visto de cima com os 11 por linha, escudo, nome, nota e o craque destacado em dourado. */
 function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   const top = 300, bot = H - 190, x0 = 50, x1 = W - 50; // legenda da nota fica logo acima do campo
-  const rowsY: Record<string, number> = { ATT: top + 105, MID: top + 315, DEF: top + 525, GK: top + 735 };
+  const rowsY: Record<string, number> = { ATT: top + 112, MID: top + 322, DEF: top + 532, GK: top + 742 };
   let b = '';
   // gramado com faixas e marcações
   for (let i = 0; i < 10; i++) b += `<rect x="${x0}" y="${top + ((bot - top) / 10) * i}" width="${x1 - x0}" height="${(bot - top) / 10}" fill="${i % 2 ? '#2E8B3A' : '#36A043'}"/>`;
@@ -1489,33 +1537,7 @@ function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
       const cy = rowsY[g]!;
       const r = 62;
       const [k1, k2] = p.craque ? ['#FFD23F', '#B8860B'] : (p.colors ?? ['#1d2633', '#FFFFFF']);
-      // ficha redonda como na tela do app: camisa no lugar do rosto, escudo no canto, selo da nota e nome
-      const R = 66, ty = cy - 14;
-      b += `<circle cx="${cx}" cy="${ty + 6}" r="${R + 4}" fill="#000" fill-opacity="0.3"/>`;
-      b += `<circle cx="${cx}" cy="${ty}" r="${R}" fill="#FFFFFF" stroke="${p.craque ? '#FFD23F' : '#FFFFFF'}" stroke-width="${p.craque ? 9 : 5}"/>`;
-      b += kitShirt(cx, ty + 4, 92, k1, k2, null, p.rating, false, true);
-      // escudo no canto
-      b += `<circle cx="${cx + R * 0.72}" cy="${ty + R * 0.68}" r="25" fill="#FFFFFF" stroke="#0A0D12" stroke-opacity="0.15" stroke-width="2"/>`;
-      if (p.crest) b += `<image href="${p.crest}" x="${cx + R * 0.72 - 19}" y="${ty + R * 0.68 - 19}" width="38" height="38" preserveAspectRatio="xMidYMid meet"/>`;
-      // selo da nota
-      const nt = `NOTA ${p.rating.toFixed(0)}`;
-      const bw = width(nt, F.black, 24, 0.04) + 22;
-      b += `<rect x="${cx + R * 0.25}" y="${ty - R - 8}" width="${bw}" height="38" rx="10" fill="${p.craque ? '#FFD23F' : '#8E2DE2'}"/>`;
-      b += text(nt, cx + R * 0.25 + bw / 2, ty - R + 19, { font: F.black, size: 24, anchor: 'middle', fill: p.craque ? '#0A0D12' : '#FFFFFF', tracking: 0.04 });
-      // nome com os ícones do jogo na mesma etiqueta (gols, assistências, craque da partida)
-      const nm = p.name.split(' ').slice(-1)[0] ?? p.name;
-      const ng = Math.min(p.goals, 3), na = Math.min(p.assists, 2);
-      const icons = [...Array(ng).fill('⚽'), ...Array(na).fill('🅰️'), ...(p.mom ? ['⭐'] : [])];
-      const tw = Math.min(width(nm, F.black, 28, 0), 200);
-      const iw = icons.length ? icons.length * 26 + 8 : 0;
-      const nw = tw + iw + 28;
-      const nx = cx - nw / 2;
-      b += `<rect x="${nx}" y="${ty + R + 10}" width="${nw}" height="40" rx="10" fill="#0A0D12" fill-opacity="0.88"/>`;
-      b += text(nm, nx + 14 + tw / 2, ty + R + 39, { font: F.black, size: 28, anchor: 'middle', fill: '#FFFFFF', maxWidth: 200 });
-      icons.forEach((ic, k) => {
-        const u = emojiUri(ic);
-        if (u) b += `<image href="${u}" x="${nx + 14 + tw + 8 + k * 26}" y="${ty + R + 17}" width="24" height="24"/>`;
-      });
+      b += playerCard(cx, cy, p, k1, k2);
     });
   }
   const kw = width(`TIME DA RODADA ${s.round} · ${s.formation}`, F.bold, 28, 0.12) + 40;
@@ -1530,7 +1552,7 @@ function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   ${brandLockup(W / 2, 110)}
   <rect x="${(W - kw) / 2}" y="206" width="${kw}" height="46" rx="23" fill="url(#brand)"/>
   ${text(`TIME DA RODADA ${s.round} · ${s.formation}`, W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
-  ${text('NOTA = DESEMPENHO DO JOGADOR NA PARTIDA, DE 1 A 10 (SOCCER MANAGER)', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
+  ${text('NÚMERO GRANDE = NOTA NA PARTIDA (1 A 10) · OURO 9-10 · PRATA 7-8 · BRONZE ATÉ 6', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="${PAD - 10}" y="${bot + 18}" width="${W - PAD * 2 + 20}" height="${s.coachLine ? 108 : 70}" rx="16" fill="#0A0D12" fill-opacity="0.85"/>
