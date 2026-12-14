@@ -381,6 +381,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         const others = adsData.filter((_, i) => i !== mi).slice(0, 3);
         return {
           kind: 'classifiedMeme',
+          tier: Math.max(0, view.divisions.findIndex((d) => d.name === title)) === 1 ? 2 : 1,
           title,
           edition,
           footer: baseFooter,

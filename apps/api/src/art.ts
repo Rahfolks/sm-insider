@@ -253,7 +253,7 @@ export type ArtSpec =
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
   | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string; masthead?: string; tagline?: string; notesTitle?: string; questionTitle?: string }
   | { kind: 'classifieds'; title: string; edition: string; ads: Array<{ tipo: string; text: string; crest?: string | null; name?: string }>; footer: string }
-  | { kind: 'classifiedMeme'; title: string; edition: string; footer: string; main: { tipo: string; produto: string; detalhe: string; preco: string; aviso: string; coach: string | null; rating: number; crest?: string | null; name: string; colors: string[] }; others: Array<{ tipo: string; produto: string; crest?: string | null; name: string }> }
+  | { kind: 'classifiedMeme'; title: string; edition: string; footer: string; tier?: 1 | 2; main: { tipo: string; produto: string; detalhe: string; preco: string; aviso: string; coach: string | null; rating: number; crest?: string | null; name: string; colors: string[] }; others: Array<{ tipo: string; produto: string; crest?: string | null; name: string }> }
   | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
   | { kind: 'reforcos'; kicker: string; title: string; subtitle?: string; footer: string; club?: ClubRef; players: Array<{ name: string; line1: string; line2: string; status: 'concluida' | 'aceita'; to?: ClubRef }> }
   | { kind: 'facada'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ player: string; to?: ClubRef; paid: string; value: string; pct: number }> }
@@ -706,7 +706,10 @@ const starPath = (cx: number, cy: number, r: number) => {
 };
 
 function classifiedMemeArt(s: Extract<ArtSpec, { kind: 'classifiedMeme' }>): string {
-  const accent = '#FFD23F';
+  // cada divisão com a sua cara: 1ª = folheto branco "elite", 2ª = papel amarelado de jornal de bairro
+  const T = s.tier === 2
+    ? { paper: '#F2E2A4', ink: '#1A1408', soft: '#6B5A2A', line: '#D9C47F', accent: '#FF8A3D', ribbon: '#1A1408', ribbonInk: '#F2E2A4', sticker: 'QUEIMA DE ESTOQUE', emoji: '🧯', price: '#C2185B', cta: '#1A1408', tag: '2ª DIVISÃO · SEGUNDA MÃO' }
+    : { paper: '#F7F4EE', ink: '#0A0D12', soft: '#5B6472', line: '#E3DED3', accent: '#FFD23F', ribbon: '#D32F2F', ribbonInk: '#FFFFFF', sticker: 'OFERTA RELÂMPAGO', emoji: '🔥', price: '#7B2FF7', cta: '#7B2FF7', tag: '1ª DIVISÃO · ARTIGO DE LUXO' };
   const m = s.main;
   const hx = (x: string | undefined, d: string) => (!x ? d : x.startsWith('#') ? x : kitHex(x));
   const [c1, c2] = [hx(m.colors[0], '#8E2DE2'), hx(m.colors[1] ?? m.colors[0], '#0A0D12')];
@@ -714,76 +717,85 @@ function classifiedMemeArt(s: Extract<ArtSpec, { kind: 'classifiedMeme' }>): str
   b += brandAvatar(PAD + 34, 86, 38);
   b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
   b += text(up(s.edition), W - PAD, 102, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
-  // chapéu + selo
   const kicker = up(`Classificados · ${s.title}`);
   const kw = width(kicker, F.bold, 28, 0.12) + 40;
   const ky = 160;
   b += `<rect x="${PAD}" y="${ky}" width="${kw}" height="46" rx="23" fill="url(#brand)"/>`;
   b += text(kicker, PAD + 20, ky + 33, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12 });
-  const eu = emojiUri('🔥');
-  const stick = 'OFERTA RELÂMPAGO';
-  const sw = width(stick, F.black, 28, 0.06) + (eu ? 70 : 34);
+  const eu = emojiUri(T.emoji);
+  const sw = width(T.sticker, F.black, 28, 0.06) + (eu ? 70 : 34);
   const sx = Math.min(PAD + kw + 16, W - PAD - sw);
-  b += `<g transform="rotate(-4 ${sx + sw / 2} ${ky + 23})"><rect x="${sx}" y="${ky - 2}" width="${sw}" height="50" rx="10" fill="${accent}"/>`;
+  b += `<g transform="rotate(-4 ${sx + sw / 2} ${ky + 23})"><rect x="${sx}" y="${ky - 2}" width="${sw}" height="50" rx="6" fill="${T.accent}"/>`;
   if (eu) b += `<image href="${eu}" x="${sx + 13}" y="${ky + 7}" width="30" height="30"/>`;
-  b += text(stick, sx + (eu ? 52 : 17), ky + 34, { font: F.black, size: 28, fill: '#0A0D12', tracking: 0.06 }) + '</g>';
+  b += text(T.sticker, sx + (eu ? 52 : 17), ky + 34, { font: F.black, size: 28, fill: '#0A0D12', tracking: 0.06 }) + '</g>';
 
-  // o anúncio (card branco estilo marketplace)
-  const cx = PAD - 16, cy = 236, cwid = W - PAD * 2 + 32;
-  const cardAt = b.length;
-  // "foto do produto": cores do clube + escudo grande
-  const ph = 320;
-  b += `<clipPath id="ph"><rect x="${cx}" y="${cy}" width="${cwid}" height="${ph}" rx="28"/></clipPath>`;
-  b += `<g clip-path="url(#ph)"><rect x="${cx}" y="${cy}" width="${cwid}" height="${ph + 30}" fill="url(#kitAd)"/><rect x="${cx}" y="${cy}" width="${cwid}" height="${ph + 30}" fill="url(#dots)"/></g>`;
-  b += `<circle cx="${W / 2}" cy="${cy + ph / 2}" r="122" fill="#FFFFFF" fill-opacity="0.94"/>`;
-  b += crest(m.crest ?? null, m.name, W / 2, cy + ph / 2, 180);
-  // faixa diagonal com o tipo do anúncio
-  b += `<g transform="rotate(-12 ${cx + 150} ${cy + 70})"><rect x="${cx - 40}" y="${cy + 42}" width="380" height="60" fill="#E53935"/>`;
-  b += text(up(m.tipo), cx + 150, cy + 86, { font: F.black, size: 42, anchor: 'middle', fill: '#FFFFFF', tracking: 0.08 }) + '</g>';
-  // carimbo com o aviso
+  // ===== o anúncio impresso, colado com fita =====
+  const cx = PAD - 8, cy = 246, cwid = W - PAD * 2 + 16;
+  let card = '';
+  const ph = 300;
+  // "foto": cor sólida do clube com listras de camisa (nada de degradê liso)
+  card += `<clipPath id="ph"><rect x="${cx + 18}" y="${cy + 18}" width="${cwid - 36}" height="${ph}" rx="6"/></clipPath>`;
+  card += `<g clip-path="url(#ph)"><rect x="${cx}" y="${cy}" width="${cwid}" height="${ph + 40}" fill="${c1}"/><rect x="${cx}" y="${cy}" width="${cwid}" height="${ph + 40}" fill="url(#stripes)"/><rect x="${cx}" y="${cy}" width="${cwid}" height="${ph + 40}" fill="url(#vig)"/></g>`;
+  card += crest(m.crest ?? null, m.name, W / 2, cy + 18 + ph / 2, 196);
+  // etiqueta do tipo, recortada torta
+  const tw = width(up(m.tipo), F.black, 46, 0.06) + 44;
+  card += `<g transform="rotate(-7 ${cx + 40 + tw / 2} ${cy + 60})"><rect x="${cx + 36}" y="${cy + 34}" width="${tw}" height="64" fill="${T.ribbon}"/>`;
+  card += text(up(m.tipo), cx + 36 + tw / 2, cy + 82, { font: F.black, size: 46, anchor: 'middle', fill: T.ribbonInk, tracking: 0.06 }) + '</g>';
+  // carimbo da zoeira (contorno, como carimbo de borracha)
   const st = up(m.aviso);
-  const stw = Math.min(width(st, F.black, 30, 0.06) + 36, 520);
-  const stx = cx + cwid - stw - 26, sty = cy + ph - 78;
-  b += `<g transform="rotate(6 ${stx + stw / 2} ${sty + 26})"><rect x="${stx}" y="${sty}" width="${stw}" height="54" rx="8" fill="#0A0D12" fill-opacity="0.82" stroke="${accent}" stroke-width="4"/>`;
-  b += text(st, stx + stw / 2, sty + 38, { font: F.black, size: 30, anchor: 'middle', fill: accent, tracking: 0.06, maxWidth: stw - 28 }) + '</g>';
-  // título, detalhe e preço
-  let y = cy + ph + 72;
-  wrap(up(m.produto), F.black, 60, cwid - 64, 2).forEach((l, i) => (b += text(l, cx + 32, y + i * 58, { font: F.black, size: 60, fill: '#0A0D12' })));
-  y += 58 * Math.min(2, wrap(up(m.produto), F.black, 60, cwid - 64, 2).length) - 6;
-  b += text(m.detalhe, cx + 32, y + 10, { font: F.bodyBold, size: 32, fill: '#5B6472', maxWidth: cwid - 64 });
-  y += 92;
-  b += text('R$ 50 MILHÕES', cx + 32, y - 4, { font: F.bold, size: 30, fill: '#9AA3AF' });
-  const ow = width('R$ 50 MILHÕES', F.bold, 30);
-  b += `<rect x="${cx + 28}" y="${y - 16}" width="${ow + 8}" height="3" fill="#9AA3AF"/>`;
-  b += `<rect x="${cx + 44 + ow}" y="${y - 34}" width="92" height="38" rx="8" fill="#2FD07F"/>`;
-  b += text('-99%', cx + 90 + ow, y - 6, { font: F.black, size: 28, anchor: 'middle', fill: '#0A0D12' });
-  b += text(up(m.preco), cx + 32, y + 62, { font: F.black, size: 66, fill: '#7B2FF7', maxWidth: cwid - 64 });
-  // vendedor e avaliação
-  y += 104;
-  b += `<rect x="${cx + 24}" y="${y}" width="${cwid - 48}" height="2" fill="#E6E8EC"/>`;
-  b += `<circle cx="${cx + 66}" cy="${y + 54}" r="30" fill="#F1F2F5"/>` + crest(m.crest ?? null, m.name, cx + 66, y + 54, 42);
-  b += text(`VENDEDOR: ${m.coach ? `@${up(m.coach)}` : up(m.name)}`, cx + 110, y + 46, { font: F.black, size: 30, fill: '#0A0D12', maxWidth: cwid - 460 });
-  b += text(up(m.name), cx + 110, y + 78, { font: F.bold, size: 22, fill: '#8A93A0', tracking: 0.08 });
-  for (let i = 0; i < 5; i++) b += `<polygon points="${starPath(cx + cwid - 250 + i * 40, y + 44, 17)}" fill="${i < Math.round(m.rating) ? accent : '#E2E5EA'}"/>`;
-  b += text(m.rating.toFixed(1).replace('.', ','), cx + cwid - 30, y + 54, { font: F.black, size: 36, anchor: 'end', fill: '#0A0D12' });
-  b += text(m.rating <= 2 ? 'VENDEDOR NÃO RECOMENDADO' : m.rating >= 4.5 ? 'VENDEDOR TOP DA LIGA' : 'VENDEDOR MEIA BOCA', cx + cwid - 30, y + 84, { font: F.bold, size: 20, anchor: 'end', fill: m.rating <= 2 ? '#E53935' : '#2FD07F', tracking: 0.06 });
-  // botões do "marketplace"
-  const by = y + 116;
-  const bw = (cwid - 64 - 16) / 2;
-  b += `<rect x="${cx + 32}" y="${by}" width="${bw}" height="64" rx="32" fill="url(#brand)"/>`;
-  b += text('COMPRAR AGORA', cx + 32 + bw / 2, by + 43, { font: F.black, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06 });
-  b += `<rect x="${cx + 48 + bw}" y="${by}" width="${bw}" height="64" rx="32" fill="#FFFFFF" stroke="#7B2FF7" stroke-width="3"/>`;
-  b += text('CHAMAR NO GRUPO', cx + 48 + bw * 1.5, by + 43, { font: F.black, size: 30, anchor: 'middle', fill: '#7B2FF7', tracking: 0.06 });
-  const ch = by + 64 + 30 - cy;
-  b = b.slice(0, cardAt) + `<rect x="${cx}" y="${cy}" width="${cwid}" height="${ch}" rx="28" fill="#FFFFFF"/>` + b.slice(cardAt);
-  // outros anúncios
-  const oy = cy + ch + 30;
+  const stw = Math.min(width(st, F.black, 30, 0.06) + 40, 560);
+  const stx = cx + cwid - stw - 40, sty = cy + ph - 64;
+  card += `<g transform="rotate(5 ${stx + stw / 2} ${sty + 26})" opacity="0.95"><rect x="${stx}" y="${sty}" width="${stw}" height="56" rx="4" fill="${T.paper}" stroke="#D32F2F" stroke-width="5"/>`;
+  card += text(st, stx + stw / 2, sty + 39, { font: F.black, size: 30, anchor: 'middle', fill: '#D32F2F', tracking: 0.06, maxWidth: stw - 30 }) + '</g>';
+  // título e detalhe
+  let y = cy + 18 + ph + 70;
+  const tl = wrap(up(m.produto), F.black, 62, cwid - 80, 2);
+  tl.forEach((l, i) => (card += text(l, cx + 40, y + i * 60, { font: F.black, size: 62, fill: T.ink })));
+  y += 60 * tl.length - 6;
+  card += text(m.detalhe, cx + 40, y + 12, { font: F.bodyBold, size: 32, fill: T.soft, maxWidth: cwid - 80 });
+  // preço: etiqueta de papel torta, valor antigo riscado à mão
+  y += 70;
+  card += text('DE R$ 50 MILHÕES', cx + 40, y + 8, { font: F.bold, size: 28, fill: T.soft });
+  const ow = width('DE R$ 50 MILHÕES', F.bold, 28);
+  card += `<path d="M${cx + 36} ${y - 2} L${cx + 44 + ow} ${y - 12}" stroke="#D32F2F" stroke-width="4" stroke-linecap="round"/>`;
+  card += text('-99%', cx + 56 + ow, y + 8, { font: F.black, size: 30, fill: '#D32F2F' });
+  const pw = Math.min(width(up(m.preco), F.black, 58) + 56, cwid - 80);
+  card += `<g transform="rotate(-2.5 ${cx + 40 + pw / 2} ${y + 62})"><path d="M${cx + 40} ${y + 26} h${pw - 24} l24 36 l-24 36 h${-(pw - 24)} Z" fill="${T.accent}"/><circle cx="${cx + 40 + pw - 30}" cy="${y + 62}" r="7" fill="${T.paper}"/>`;
+  card += text(up(m.preco), cx + 62, y + 84, { font: F.black, size: 58, fill: '#0A0D12', maxWidth: pw - 70 }) + '</g>';
+  // vendedor
+  y += 124;
+  card += `<rect x="${cx + 34}" y="${y}" width="${cwid - 68}" height="2" fill="${T.line}"/>`;
+  card += crest(m.crest ?? null, m.name, cx + 72, y + 54, 46);
+  card += text(`VENDEDOR: ${m.coach ? `@${up(m.coach)}` : up(m.name)}`, cx + 112, y + 46, { font: F.black, size: 30, fill: T.ink, maxWidth: cwid - 470 });
+  card += text(up(m.name), cx + 112, y + 78, { font: F.bold, size: 22, fill: T.soft, tracking: 0.08 });
+  for (let i = 0; i < 5; i++) card += `<polygon points="${starPath(cx + cwid - 262 + i * 40, y + 44, 17)}" fill="${i < Math.round(m.rating) ? '#F5B301' : T.line}"/>`;
+  card += text(m.rating.toFixed(1).replace('.', ','), cx + cwid - 40, y + 54, { font: F.black, size: 36, anchor: 'end', fill: T.ink });
+  card += text(m.rating <= 2 ? 'VENDEDOR NÃO RECOMENDADO' : m.rating >= 4.5 ? 'VENDEDOR TOP DA LIGA' : 'VENDEDOR MEIA BOCA', cx + cwid - 40, y + 84, { font: F.bold, size: 20, anchor: 'end', fill: m.rating <= 2 ? '#D32F2F' : '#1B9E5A', tracking: 0.06 });
+  // botões chapados
+  const by = y + 112;
+  const bw = (cwid - 80 - 16) / 2;
+  card += `<rect x="${cx + 40}" y="${by}" width="${bw}" height="62" rx="10" fill="${T.cta}"/>`;
+  card += text('COMPRAR AGORA', cx + 40 + bw / 2, by + 42, { font: F.black, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06 });
+  card += `<rect x="${cx + 56 + bw}" y="${by}" width="${bw}" height="62" rx="10" fill="none" stroke="${T.cta}" stroke-width="3"/>`;
+  card += text('CHAMAR NO GRUPO', cx + 56 + bw * 1.5, by + 42, { font: F.black, size: 30, anchor: 'middle', fill: T.cta, tracking: 0.06 });
+  const ch = by + 62 + 30 - cy;
+  // sombra, papel com textura, fitas
+  const rot = s.tier === 2 ? 1.2 : -1.2;
+  b += `<g transform="rotate(${rot} ${W / 2} ${cy + ch / 2})">`;
+  b += `<rect x="${cx + 8}" y="${cy + 12}" width="${cwid}" height="${ch}" rx="6" fill="#000" opacity="0.35"/><rect x="${cx + 4}" y="${cy + 6}" width="${cwid}" height="${ch}" rx="6" fill="#000" opacity="0.25"/>`;
+  b += `<rect x="${cx}" y="${cy}" width="${cwid}" height="${ch}" rx="6" fill="${T.paper}"/>`;
+  b += card;
+  b += `<rect x="${cx + 70}" y="${cy - 22}" width="150" height="44" fill="#EDE6D3" opacity="0.82" transform="rotate(-8 ${cx + 145} ${cy})"/>`;
+  b += `<rect x="${cx + cwid - 220}" y="${cy - 22}" width="150" height="44" fill="#EDE6D3" opacity="0.82" transform="rotate(7 ${cx + cwid - 145} ${cy})"/>`;
+  b += '</g>';
+  // outros anúncios + selo da divisão
+  const oy = cy + ch + 34;
+  b += text(T.tag, PAD, oy + 8, { font: F.black, size: 24, fill: T.accent, tracking: 0.1 });
   if (s.others.length) {
-    b += text('TAMBÉM NOS CLASSIFICADOS', PAD, oy + 6, { font: F.black, size: 26, fill: accent, tracking: 0.1 });
     const ow2 = (W - PAD * 2 - 24) / 3;
     s.others.slice(0, 3).forEach((o, i) => {
       const x = PAD + i * (ow2 + 12);
-      b += `<rect x="${x}" y="${oy + 22}" width="${ow2}" height="96" rx="18" fill="#0A0D12" fill-opacity="0.84" stroke="#FFFFFF" stroke-opacity="0.1"/>`;
+      b += `<rect x="${x}" y="${oy + 22}" width="${ow2}" height="96" rx="12" fill="#0A0D12" fill-opacity="0.86" stroke="#FFFFFF" stroke-opacity="0.1"/>`;
       b += crest(o.crest ?? null, o.name, x + 44, oy + 70, 50);
       b += text(up(o.tipo), x + 82, oy + 60, { font: F.black, size: 24, fill: adColor(o.tipo), tracking: 0.06, maxWidth: ow2 - 96 });
       wrap(o.produto, F.body, 20, ow2 - 96, 2).forEach((l, k) => (b += text(l, x + 82, oy + 86 + k * 22, { font: F.body, size: 20, fill: '#E6EAF0' })));
@@ -792,15 +804,17 @@ function classifiedMemeArt(s: Extract<ArtSpec, { kind: 'classifiedMeme' }>): str
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
-    <linearGradient id="kitAd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
-    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0"/></filter>
-    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#FFFFFF" fill-opacity="0.09"/></pattern>
+    <pattern id="stripes" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect width="45" height="90" fill="${c2}" fill-opacity="0.55"/></pattern>
+    <radialGradient id="vig" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></radialGradient>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="paper" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" seed="3" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.2  0 0 0 0.16 0"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.11 0"/></filter>
     <linearGradient id="shadeAds" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.62"/><stop offset="0.3" stop-color="#05070A" stop-opacity="0.25"/><stop offset="0.7" stop-color="#05070A" stop-opacity="0.7"/><stop offset="1" stop-color="#05070A" stop-opacity="0.95"/></linearGradient>
   </defs>
   ${stadiumBg()}
   <rect width="${W}" height="${H}" fill="url(#shadeAds)"/>
-  <rect width="${W}" height="${H}" filter="url(#grain)"/>
   ${b}
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
   ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}

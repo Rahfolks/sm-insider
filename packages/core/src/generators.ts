@@ -711,7 +711,7 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
 
   const body =
     `🏷️ *CLASSIFICADOS DA BOLA* · ${div.name} · Rodada ${round}\n_Anúncios pagos com pontos perdidos_\n\n` +
-    ads.map((a) => `📌 ${a.text}`).join('\n\n') +
+    ads.map((a) => `📌 ${a.text.replace(/^([A-ZÁÉÍÓÚÂÊÔÃÕÇ]+(?:-[A-ZÁÉÍÓÚÂÊÔÃÕÇ]+)?(?: [A-ZÁÉÍÓÚÂÊÔÃÕÇ]+)*)/, '*$1*')}`).join('\n\n') +
     `\n\n📞 *Anunciantes*: respondam aqui para negociar, desmentir ou chorar 👇`;
   return {
     ok: true,
