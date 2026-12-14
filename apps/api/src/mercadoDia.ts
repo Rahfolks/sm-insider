@@ -20,13 +20,16 @@ import type { IncomingMessage } from './whatsapp/types.js';
 const KEEP_DAYS = 7;
 
 /** Palavras de negociação. Conversa comum (resultado, zoeira) não entra. */
+/** Palavras de negociação (o texto é comparado sem acento). Conversa comum (resultado, zoeira) não entra. */
 export const MARKET_TALK =
-  /\b(vend[oaei]\w*|compr[oaei]\w*|procur\w*|busc[oa]|troc[oa]\w*|trocar|negoci\w*|propost\w*|ofert\w*|aceit[oa]\w*|interess\w*|libero|liberad[oa]|empr[eé]st\w*|leil[aã]o|dispon[ií]ve(l|is)|[àa] venda|mercado|contrat\w*|fech(ei|ou|ado|amos|ar)|quem quer|algu[eé]m quer|pago|paga|dou|recus\w*|sondag\w*|clausula|cl[aá]usula|multa|refor[cç]o\w*|precis[oa] de)\b/i;
+  /\b(vend[oaei]\w*|compr[oaei]\w*|procur\w*|busc[oa]\w*|troc[oa]\w*|trocar|troquei|negoci\w*|propost\w*|ofert\w*|aceit\w*|interess\w*|libero|liberad[oa]|emprest\w*|leilao|disponive(l|is)|a venda|mercado|contrat\w*|fech(ei|ou|ado|amos|ar)|acert\w*|quem quer|alguem quer|pago|paga|recus\w*|sondag\w*|clausula|multa|reforc\w*|precis[oa] de|chega(ndo|m|ram|ou)?|chegou|saiu|sairam|oficial|e do|pra negocios|para negocios|elenco)\b/i;
+
+const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export function looksLikeMarket(text: string): boolean {
   const t = text.trim();
   if (t.length < 8 || t.length > 1500) return false;
-  return MARKET_TALK.test(t);
+  return MARKET_TALK.test(plain(t));
 }
 
 const leagueFlag = new Map<string, { at: number; on: boolean }>();

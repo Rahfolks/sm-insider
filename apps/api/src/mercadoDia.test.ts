@@ -6,6 +6,8 @@ describe('Mercado do Dia', () => {
     expect(looksLikeMarket('Vendo Palacios, 82 de rating, aceito proposta')).toBe(true);
     expect(looksLikeMarket('Procuro um zagueiro até 30M')).toBe(true);
     expect(looksLikeMarket('Alguém quer trocar um volante por lateral?')).toBe(true);
+    expect(looksLikeMarket('Aston acerta com Ritsu Doan para compor seu elenco.')).toBe(true);
+    expect(looksLikeMarket('Marquinhos tbm está pra negócios!')).toBe(true);
     expect(looksLikeMarket('kkkkk que goleada ontem')).toBe(false);
     expect(looksLikeMarket('bom dia')).toBe(false);
   });
