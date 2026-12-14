@@ -5,13 +5,27 @@ import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type G = 'GK' | 'DEF' | 'MID' | 'ATT';
-type P = { sm_player_id: number; sm_club_id: string; name: string; pos_group: G; rating: number; minutes: number; goals: number; assists: number; mom: boolean; team_goals: number; opp_goals: number; nota: number; club: string; coach: string | null; opp: string };
+type P = { photo?: string | null; sm_player_id: number; sm_club_id: string; name: string; pos_group: G; rating: number; minutes: number; goals: number; assists: number; mom: boolean; team_goals: number; opp_goals: number; nota: number; club: string; coach: string | null; opp: string };
 type Data = { round: number; games: number; formation: string | null; team: P[]; craque: P; bagre: P | null; fiasco: P[]; candidates: P[]; topClub: { smClubId: string; players: number; club: string; coach: string | null } | null; rounds: number[] };
 
 const chip = (p: P, craque = false) => (
   <div key={p.sm_player_id} className={`tr-chip${craque ? ' gold' : ''}`}>
     <span className="tr-n">{p.rating}</span>
-    <img src={`/crests/${p.sm_club_id}.png`} alt="" />
+    <span className="tr-face">
+      <img
+        src={`https://cdn.soccerwiki.org/images/player/${p.photo ?? `${p.sm_player_id}.png`}`}
+        alt={p.name}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={(e) => {
+          const el = e.currentTarget as HTMLImageElement;
+          if (el.dataset.f === '1') el.src = `/crests/${p.sm_club_id}.png`;
+          else if (!p.photo && el.src.endsWith('.png')) { el.dataset.f = '1'; el.src = el.src.replace(/\.png$/, '.jpg'); }
+          else { el.dataset.f = '1'; el.src = `/crests/${p.sm_club_id}.png`; }
+        }}
+      />
+      <img className="tr-crest" src={`/crests/${p.sm_club_id}.png`} alt="" />
+    </span>
     <b>{p.name.split(' ').slice(-1)[0]}</b>
     <small>{p.goals ? `${'⚽'.repeat(Math.min(p.goals, 3))} ` : ''}{p.assists ? `${p.assists}A ` : ''}{p.mom ? '⭐' : ''}</small>
   </div>
@@ -56,7 +70,7 @@ export function TimeRodada() {
         <div>
           <p className="kicker">Time da Rodada</p>
           <h1 className="sec-title">Os 11 que jogaram de verdade</h1>
-          <p className="sm muted" style={{ margin: 0 }}>Notas das partidas no Soccer Manager. Gol (zagueiro vale mais), assistência, craque da partida e jogo sem sofrer gol dão bônus; cartão tira. O app testa as formações e fica com a mais forte.</p>
+          <p className="sm muted" style={{ margin: 0 }}>Fotos do Soccer Manager só aqui na tela; na arte do grupo cada um vira uma camisa nas cores do clube. Notas das partidas no Soccer Manager. Gol (zagueiro vale mais), assistência, craque da partida e jogo sem sofrer gol dão bônus; cartão tira. O app testa as formações e fica com a mais forte.</p>
         </div>
         {d.data && d.data.rounds.length > 1 && (
           <div className="chips">{d.data.rounds.slice(0, 6).map((r) => <button key={r} className={d.data!.round === r ? 'on' : ''} onClick={() => setRound(r)}>R{r}</button>)}</div>

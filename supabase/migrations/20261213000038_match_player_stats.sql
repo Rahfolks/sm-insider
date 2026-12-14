@@ -30,3 +30,6 @@ alter table public.match_player_stats enable row level security;
 grant all on public.match_player_stats to service_role;
 
 insert into programs (key, name, default_tone) values ('time_rodada', 'Time da Rodada', 'provocativo') on conflict (key) do nothing;
+
+-- nome do arquivo da foto no CDN do SM (só para mostrar na tela do app)
+alter table public.match_player_stats add column if not exists photo text;

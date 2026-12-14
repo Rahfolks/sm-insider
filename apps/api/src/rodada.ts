@@ -25,8 +25,8 @@ export interface Report {
   home: { club: string; score: number }; away: { club: string; score: number };
   mom: string; goals: Record<string, number>; assists: Record<string, number>; yc: Record<string, number>; rc: Record<string, number> | null;
   subsOn: string[]; inj: string[];
-  h: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number }>;
-  a: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number }>;
+  h: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number; img?: string }>;
+  a: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number; img?: string }>;
 }
 
 /** "Víctor OSIMHEN" / "M.GIBBS-WHITE" → "Víctor Osimhen" / "M. Gibbs-White". */
@@ -48,6 +48,7 @@ export function reportRows(r: Report) {
         goals: r.goals?.[p.mid] ?? 0, assists: r.assists?.[p.mid] ?? 0, yellow: r.yc?.[p.mid] ?? 0, red: r.rc?.[p.mid] ?? 0,
         mom: r.mom === p.mid, sub_on: (r.subsOn ?? []).includes(p.mid), injured: (r.inj ?? []).includes(p.mid),
         team_goals: Number(team.score), opp_goals: Number(opp.score),
+        photo: p.img && /^[\w-]+\.(png|jpe?g|webp)$/i.test(p.img) ? p.img : null,
       });
     }
   }

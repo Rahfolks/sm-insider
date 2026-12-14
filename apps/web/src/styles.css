@@ -1048,3 +1048,7 @@ body { background: var(--bg); font-family: var(--body); }
 .tr-award b { font: 800 20px/1.15 var(--body); }
 .tr-award small { color: var(--muted); }
 .tr-award.gold { background: #fff8db; } .tr-award.bad { background: #eef6ff; }
+.tr-face { position: relative; display: block; width: 58px; height: 58px; }
+.tr-face > img:first-child { width: 58px; height: 58px; object-fit: cover; border-radius: 50%; background: #fff; border: 3px solid #fff; padding: 0; }
+.tr-chip.gold .tr-face > img:first-child { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
+.tr-face .tr-crest { position: absolute; right: -6px; bottom: -4px; width: 24px !important; height: 24px !important; border: 0 !important; padding: 1px !important; background: #fff; border-radius: 50%; box-shadow: none !important; }

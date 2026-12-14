@@ -16,7 +16,7 @@ import {  bestRated,
   type GenScope,
   type LeagueView,
   type Match, money, premium } from '@sm/core';
-import { capaMood, crestColors, crestDataUri, type ArtSpec, type CapaScene, type ClubRef, type ScoreGame } from './art.js';
+import { capaMood, crestColors, crestDataUri, kitHex, type ArtSpec, type CapaScene, type ClubRef, type ScoreGame } from './art.js';
 import type { Bolao } from './leagueView.js';
 
 export interface ContentForArt {
@@ -198,7 +198,11 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     case 'time_rodada': {
       const tr = c.data.timeRodada as { round: number; formation: string; craque: string; coachLine: string | null; players: Array<{ name: string; smClubId: string; club: string; nota: number; rating: number; goals: number; assists: number; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }> } | undefined;
       if (!tr) break;
-      const players = await Promise.all(tr.players.map(async (p) => ({ ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null })));
+      const players = await Promise.all(tr.players.map(async (p) => {
+        const cc = await crestColors(p.smClubId);
+        const k1 = kitHex(cc[0] ?? ''), k2 = kitHex(cc[1] ?? (cc[0] === 'white' ? 'black' : 'white'));
+        return { ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null, colors: [k1, k2] as [string, string] };
+      }));
       return { kind: 'timeRodada', round: tr.round, formation: tr.formation, footer: `Temporada ${season} · notas do Soccer Manager`, players, craque: tr.craque, coachLine: tr.coachLine };
     }
     case 'bolao_rodada': {
