@@ -626,12 +626,17 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
   const st = div.standings;
   if (st.length < 4) return fail('Tabela incompleta para os Classificados.', [{ key: 'standings', label: 'Classificação' }]);
   const fill = (tpl: string, v: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
-  const ads: Array<{ tipo: string; text: string; club: string }> = [];
+  type Meta = { produto: string; detalhe: string; preco: string; aviso: string };
+  const ads: Array<{ tipo: string; text: string; club: string; coach: string | null; rating: number } & Meta> = [];
   const used = new Set<string>();
-  const add = (tipo: string, r: StandingRow, tpls: string[], v: Record<string, string | number>) => {
+  // nota do "vendedor" (meme de marketplace): 5,0 para o líder, 1,0 para o lanterna
+  const rating = (r: StandingRow) => Math.round((5 - ((r.position - 1) / Math.max(1, st.length - 1)) * 4) * 10) / 10;
+  const add = (tipo: string, r: StandingRow, tpls: string[], v: Record<string, string | number>, meta: Meta) => {
     if (used.has(r.smClubId) || ads.length >= 6) return;
     used.add(r.smClubId);
-    ads.push({ tipo, club: r.smClubId, text: fill(pickOne(tpls), { clube: r.name, tecnico: who(league, r.smClubId, r.name), pos: r.position, pts: r.points, ...v }) });
+    const vars = { clube: r.name, tecnico: who(league, r.smClubId, r.name), pos: r.position, pts: r.points, div: div.name, ...v };
+    const coach = league.coaches.find((c) => c.smClubId === r.smClubId)?.name ?? null;
+    ads.push({ tipo, club: r.smClubId, coach, rating: rating(r), text: fill(pickOne(tpls), vars), produto: fill(meta.produto, vars), detalhe: fill(meta.detalhe, vars), preco: fill(meta.preco, vars), aviso: fill(meta.aviso, vars) });
   };
   // resultado do clube nesta rodada (a forma do SM pode estar atrasada; só usa a forma se bater)
   const thisRound = (id: string): 'V' | 'E' | 'D' | null => {
@@ -653,31 +658,31 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
   add('ALUGA-SE', last, [
     'ALUGA-SE: lanterna da tabela, mobiliada, {pts} pontos de condomínio, vista para todos os outros clubes. Tratar com {tecnico}.',
     'TROCA-SE: último lugar ({pts} pts) por qualquer posição acima. Aceito até a penúltima. Falar com {tecnico}.',
-  ], {});
+  ], {}, { produto: 'Lanterna da {div}', detalhe: '{pts} pontos · {pos}º lugar', preco: pickOne(['Troco por 1 ponto', 'Aceito até a penúltima', 'Dou de graça']), aviso: 'Vista para a tabela inteira' });
   // 2) pior defesa
   const def = [...st].sort((a, b) => b.ga - a.ga).find((r) => !used.has(r.smClubId));
   if (def) add('VENDE-SE', def, [
     'VENDE-SE: zaga do {clube}, {ga} gols sofridos em {j} jogos. Pouco usada, muito furada. Tratar com {tecnico}.',
     'DOA-SE: defesa do {clube} com {ga} gols na conta. Retirar no local com {tecnico}. Não precisa marcar horário, ela nunca marca ninguém.',
-  ], { ga: def.ga, j: def.played });
+  ], { ga: def.ga, j: def.played }, { produto: 'Zaga do {clube}', detalhe: '{ga} gols sofridos em {j} jogos', preco: pickOne(['R$ 0,99', 'R$ 1,99', 'Aceito figurinha']), aviso: 'Pouco usada, muito furada' });
   // 3) pior ataque
   const att = [...st].sort((a, b) => a.gf / Math.max(1, a.played) - b.gf / Math.max(1, b.played)).find((r) => !used.has(r.smClubId));
   if (att) add('PROCURA-SE', att, [
     'PROCURA-SE: atacante que saiba onde fica o gol. O {clube} fez só {gf} em {j} jogos. Currículo com {tecnico}.',
     'RECOMPENSA para quem achar o ataque do {clube}: {gf} gols em {j} jogos. Pistas com {tecnico}.',
-  ], { gf: att.gf, j: att.played });
+  ], { gf: att.gf, j: att.played }, { produto: 'Atacante para o {clube}', detalhe: 'Só {gf} gols em {j} jogos', preco: 'Pago bem (em promessas)', aviso: 'Urgente: o gol fica daquele lado' });
   // 4) jejum de vitórias
   const fasting = st.map((r) => ({ r, n: winless(r) })).filter((x) => x.n >= 3 && !used.has(x.r.smClubId)).sort((a, b) => b.n - a.n)[0];
   if (fasting) add('DESAPARECIDO', fasting.r, [
     'DESAPARECIDA: a vitória do {clube}. Vista pela última vez há {n} jogos. Qualquer informação, falar com {tecnico}.',
     'PROCURA-SE VIVA OU MORTA: a última vitória do {clube}, sumida há {n} rodadas. {tecnico} oferece recompensa.',
-  ], { n: fasting.n });
+  ], { n: fasting.n }, { produto: 'A vitória do {clube}', detalhe: 'Sumida há {n} jogos', preco: 'Recompensa: 3 pontos', aviso: 'Vista pela última vez em campo' });
   // 5) maior queda na tabela
   const drop = st.map((r) => ({ r, d: positionDelta(div, r.smClubId) ?? 0 })).filter((x) => x.d <= -2 && !used.has(x.r.smClubId)).sort((a, b) => a.d - b.d)[0];
   if (drop) add('PERDEU-SE', drop.r, [
     'PERDEU-SE: {n} posições na tabela, caíram da mão do {clube} nesta rodada. Quem achar, devolver para {tecnico}. Agora em {pos}º.',
     'ACHADOS E PERDIDOS: {n} posições do {clube} foram encontradas lá embaixo, em {pos}º. Dono: {tecnico}.',
-  ], { n: -drop.d });
+  ], { n: -drop.d }, { produto: '{n} posições na tabela', detalhe: 'O {clube} caiu para {pos}º', preco: 'Recompensa a combinar', aviso: 'Caíram nesta rodada' });
   // 6) goleada sofrida na rodada
   const beat = games
     .map((m) => ({ m, lid: (m.homeGoals ?? 0) < (m.awayGoals ?? 0) ? m.homeId : (m.awayGoals ?? 0) < (m.homeGoals ?? 0) ? m.awayId : null }))
@@ -689,20 +694,20 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
     add('PRECISA-SE', beatRow, [
       'PRECISA-SE de goleiro com urgência no {clube}: tomou {placar} do {adv} nesta rodada. Entrevista com {tecnico}, levar luvas.',
       'CONTRATA-SE psicólogo esportivo para o {clube} depois do {placar} para o {adv}. Paciente: {tecnico}.',
-    ], { placar: scoreW(beat.m), adv });
+    ], { placar: scoreW(beat.m), adv }, { produto: 'Goleiro para o {clube}', detalhe: 'Levou {placar} do {adv}', preco: 'Paga-se em lágrimas', aviso: 'Trazer luvas e autoestima' });
   }
   // 7) rei do empate
   const draws = st.map((r) => ({ r, d: r.drawn ?? 0 })).filter((x) => x.d >= 3 && !used.has(x.r.smClubId)).sort((a, b) => b.d - a.d)[0];
   if (draws) add('VENDE-SE', draws.r, [
     'VENDE-SE: ônibus seminovo, estacionado {d} vezes na frente da área do {clube}. Aceito empate como parte do pagamento. Tratar com {tecnico}.',
     'OFERECE-SE: curso de "como empatar com qualquer um". {d} empates no currículo. Professor: {tecnico}.',
-  ], { d: draws.d });
+  ], { d: draws.d }, { produto: 'Ônibus seminovo', detalhe: '{d} empates no currículo', preco: 'Aceito empate', aviso: 'Estacionado na frente da área' });
   // 8) o líder (provocação de cima)
   const lead = st[0]!;
   add('OFERECE-SE', lead, [
     'OFERECE-SE: aulas particulares de como liderar a liga. Professor: {tecnico} ({clube}, {pts} pts). Vagas para todos os outros.',
     'ALUGA-SE: camarote no topo da tabela, {pts} pontos, vista para a liga inteira. Proprietário: {tecnico}. Inveja não é aceita como pagamento.',
-  ], {});
+  ], {}, { produto: 'Aulas de como liderar a liga', detalhe: '{pts} pontos no topo', preco: 'Só para quem está abaixo', aviso: 'Vagas para todos os outros' });
 
   const body =
     `🏷️ *CLASSIFICADOS DA BOLA* · ${div.name} · Rodada ${round}\n_Anúncios pagos com pontos perdidos_\n\n` +
@@ -712,7 +717,7 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
     ok: true,
     title: `Classificados da Bola · ${div.name} · Rodada ${round}`,
     body,
-    data: { round, division: div.name, ads: ads.map((a) => ({ tipo: a.tipo, club: a.club })) },
+    data: { round, division: div.name, ads, main: Math.max(0, ['Zaga', 'Goleiro', 'A vitória', 'Lanterna'].map((k) => ads.findIndex((a) => a.produto.startsWith(k))).find((i) => i >= 0) ?? 0) },
     missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],
   };
 }

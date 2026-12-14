@@ -369,17 +369,34 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     }
 
     case 'classificados_da_bola': {
-      const adsData = (Array.isArray(c.data.ads) ? c.data.ads : []) as Array<{ tipo: string; club: string }>;
-      const texts = c.body.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('📌')).map((l) => clean(l).replace(/@/g, ''));
+      type Ad = { tipo: string; club: string; produto?: string; detalhe?: string; preco?: string; aviso?: string; coach?: string | null; rating?: number };
+      const adsData = (Array.isArray(c.data.ads) ? c.data.ads : []) as Ad[];
       const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
+      const title = typeof c.data.division === 'string' ? c.data.division : 'Liga';
+      const edition = `Rodada ${c.data.round ?? ''}`.trim();
+      // edição nova (com dados do "produto"): meme de marketplace
+      if (adsData.length && adsData[0]!.produto) {
+        const mi = Math.min(Number(c.data.main ?? 0) || 0, adsData.length - 1);
+        const m = adsData[mi]!;
+        const others = adsData.filter((_, i) => i !== mi).slice(0, 3);
+        return {
+          kind: 'classifiedMeme',
+          title,
+          edition,
+          footer: baseFooter,
+          main: { tipo: m.tipo, produto: m.produto!, detalhe: m.detalhe ?? '', preco: m.preco ?? '', aviso: m.aviso ?? '', coach: m.coach ?? null, rating: m.rating ?? 3, crest: await crestDataUri(m.club), name: names.get(m.club) ?? '', colors: await crestColors(m.club) },
+          others: await Promise.all(others.map(async (o) => ({ tipo: o.tipo, produto: o.produto ?? '', crest: await crestDataUri(o.club), name: names.get(o.club) ?? '' }))),
+        };
+      }
+      const texts = c.body.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('📌')).map((l) => clean(l).replace(/@/g, ''));
       const ads = await Promise.all(
         texts.map(async (t, i) => {
           const club = adsData[i]?.club;
-          const m = t.match(/^([A-ZÁÉÍÓÚÂÊÔÃÕÇ -]+?):\s*(.*)$/);
-          return { tipo: m ? m[1]!.trim() : adsData[i]?.tipo ?? 'ANÚNCIO', text: (m ? m[2]! : t).replace(/^./, (x) => x.toLocaleUpperCase('pt-BR')), crest: club ? await crestDataUri(club) : null, name: club ? names.get(club) : undefined };
+          const mm = t.match(/^([A-ZÁÉÍÓÚÂÊÔÃÕÇ -]+?):\s*(.*)$/);
+          return { tipo: mm ? mm[1]!.trim() : adsData[i]?.tipo ?? 'ANÚNCIO', text: (mm ? mm[2]! : t).replace(/^./, (x) => x.toLocaleUpperCase('pt-BR')), crest: club ? await crestDataUri(club) : null, name: club ? names.get(club) : undefined };
         }),
       );
-      return { kind: 'classifieds', title: typeof c.data.division === 'string' ? c.data.division : 'Liga', edition: `Rodada ${c.data.round ?? ''}`.trim(), ads, footer: baseFooter };
+      return { kind: 'classifieds', title, edition, ads, footer: baseFooter };
     }
 
     case 'jornal_da_rodada': {
