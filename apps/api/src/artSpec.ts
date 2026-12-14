@@ -370,7 +370,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
 
     case 'jornal_da_rodada': {
       const sec = sections(c.body);
-      const head = (sec['_'] ?? []).filter((l) => !/^(O INSIDER|A CORNETA)/i.test(l) && !/^_?O jornal que/i.test(l));
+      const head = (sec['_'] ?? []).filter((l) => !/^(O INSIDER|A CORNETA|DIÁRIO DA BOLA)/i.test(l) && !/^_?O jornal/i.test(l));
+      const editorial = c.data.style === 'editorial' || !!sec['PLACAR DA RODADA'];
       const mainId = typeof c.data.main === 'string' ? c.data.main : undefined;
       const f = findMatch(mainId);
       const m = f?.m;
@@ -385,10 +386,11 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         win: m ? await ref(homeWon ? m.home : m.away, homeWon ? m.homeId : m.awayId) : undefined,
         lose: m ? await ref(homeWon ? m.away : m.home, homeWon ? m.awayId : m.homeId) : undefined,
         score: m && m.played ? `${Math.max(m.homeGoals ?? 0, m.awayGoals ?? 0)}×${Math.min(m.homeGoals ?? 0, m.awayGoals ?? 0)}` : undefined,
-        notes: sec['GIRO DA RODADA'] ?? [],
+        notes: editorial ? [...(sec['PLACAR DA RODADA'] ?? []), ...(sec['NÚMEROS DA RODADA'] ?? []).slice(0, 2)] : (sec['GIRO DA RODADA'] ?? []),
         ads: sec['CLASSIFICADOS'] ?? [],
-        question: (sec['PERGUNTA DO DIA'] ?? [])[0],
+        question: editorial ? (sec['AGENDA'] ?? []).slice(0, 3).join(' · ') || undefined : (sec['PERGUNTA DO DIA'] ?? [])[0],
         footer: baseFooter,
+        ...(editorial ? { masthead: 'DIÁRIO DA BOLA', tagline: 'O JORNAL DA LIGA', notesTitle: 'PLACAR DA RODADA', questionTitle: 'PRÓXIMA RODADA' } : { masthead: 'A CORNETA', tagline: 'O JORNAL QUE O PERDEDOR NÃO QUER LER' }),
       };
     }
 

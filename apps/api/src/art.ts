@@ -251,7 +251,7 @@ export type ArtSpec =
   | { kind: 'player'; kicker: string; footer: string; name: string; club: ClubRef; stats: Array<{ value: string; label: string }>; others?: Array<{ name: string; value: string }> }
   | { kind: 'headline'; kicker: string; title: string; footer: string; club?: ClubRef; lines?: string[]; stats?: Array<{ value: string; label: string }>; form?: FormResult[] }
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
-  | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string }
+  | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string; masthead?: string; tagline?: string; notesTitle?: string; questionTitle?: string }
   | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
   | { kind: 'reforcos'; kicker: string; title: string; subtitle?: string; footer: string; club?: ClubRef; players: Array<{ name: string; line1: string; line2: string; status: 'concluida' | 'aceita'; to?: ClubRef }> }
   | { kind: 'facada'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ player: string; to?: ClubRef; paid: string; value: string; pct: number }> }
@@ -564,8 +564,8 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   let b = '';
   // cabeçalho
   b += `<rect x="${P}" y="54" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
-  b += text('A CORNETA', W / 2, 176, { font: F.black, size: 140, anchor: 'middle', fill: PAPER.ink, tracking: 0.02 });
-  b += text('O JORNAL QUE O PERDEDOR NÃO QUER LER', W / 2, 204, { font: F.bold, size: 22, anchor: 'middle', fill: C.red, tracking: 0.18 });
+  b += text(s.masthead ?? 'DIÁRIO DA BOLA', W / 2, 176, { font: F.black, size: s.masthead && s.masthead.length <= 10 ? 140 : 112, anchor: 'middle', fill: PAPER.ink, tracking: 0.02 });
+  b += text(s.tagline ?? 'O JORNAL DA LIGA', W / 2, 204, { font: F.bold, size: 22, anchor: 'middle', fill: C.red, tracking: 0.18 });
   b += `<rect x="${P}" y="222" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="270" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
   b += text(up(s.edition), P, 256, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
   b += text(up(s.date), W - P, 256, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
@@ -593,7 +593,7 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   const x2 = P + colW + 40;
   b += `<rect x="${P}" y="${y}" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P + colW + 19}" y="${y + 20}" width="2" height="${H - 120 - y - 20}" fill="${PAPER.rule}" opacity="0.4"/>`;
   y += 48;
-  b += text('GIRO DA RODADA', P, y, { font: F.black, size: 34, fill: C.red, tracking: 0.06 });
+  b += text(s.notesTitle ?? 'GIRO DA RODADA', P, y, { font: F.black, size: 34, fill: C.red, tracking: 0.06 });
   b += text('CLASSIFICADOS', x2, y, { font: F.black, size: 34, fill: C.red, tracking: 0.06 });
   const maxY = H - 130;
   let ly = y + 24;
@@ -613,7 +613,7 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
     ry += h + 12;
   }
   if (s.question && ry + 100 < maxY) {
-    b += text('PERGUNTA DO DIA', x2, ry + 34, { font: F.black, size: 28, fill: PAPER.ink, tracking: 0.06 });
+    b += text(s.questionTitle ?? 'PERGUNTA DO DIA', x2, ry + 34, { font: F.black, size: 28, fill: PAPER.ink, tracking: 0.06 });
     wrap(s.question, F.bodyBold, 24, colW, 3).forEach((l, i) => (b += text(l, x2, ry + 70 + i * 30, { font: F.bodyBold, size: 24, fill: PAPER.ink })));
   }
   b += `<rect x="${P}" y="${H - 98}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
