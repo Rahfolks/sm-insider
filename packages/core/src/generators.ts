@@ -482,11 +482,28 @@ const loserOf = (m: Match) => ((m.homeGoals ?? 0) > (m.awayGoals ?? 0) ? { id: m
 const scoreW = (m: Match) => `${Math.max(m.homeGoals ?? 0, m.awayGoals ?? 0)}×${Math.min(m.homeGoals ?? 0, m.awayGoals ?? 0)}`;
 
 /**
- * Jornal da Rodada (Diário da Bola): voz de editor, narrado em terceira pessoa.
- * Diferente do pré/pós-jogo (repórter que fala com o técnico e cobra resposta):
- * não marca técnico, não faz pergunta, registra a rodada com ironia fina e fecha com a agenda.
+ * Jornal da Rodada (Diário da Bola): o tabloide provocativo da rodada.
+ * Diferente da entrevista (uma pergunta por técnico), aqui é o giro de TODOS os confrontos:
+ * placar e autores dos gols, quem subiu ou caiu, sequências e uma provocação por jogo,
+ * marcando os técnicos, e fecha chamando o grupo inteiro para a resenha.
  */
 const pickOne = <T,>(xs: T[]): T => xs[Math.floor(Z.rand() * xs.length) % xs.length]!;
+
+/** "Palmer 2, Jackson" — autores dos gols de um clube no jogo. */
+const scorersOf = (m: Match, clubId: string) => {
+  const c = new Map<string, number>();
+  for (const g of m.goals) if (g.smClubId === clubId && g.player) c.set(g.player, (c.get(g.player) ?? 0) + 1);
+  return [...c.entries()].map(([p, n]) => (n > 1 ? `${p} ${n}` : p)).join(', ');
+};
+/** Sequência atual (vitórias ou derrotas) a partir da forma. */
+const streakOf = (r: StandingRow | undefined): { kind: 'V' | 'D'; n: number } | null => {
+  if (!r?.form?.length) return null;
+  const last = r.form[r.form.length - 1];
+  if (last !== 'V' && last !== 'D') return null;
+  let n = 0;
+  for (let i = r.form.length - 1; i >= 0 && r.form[i] === last; i--) n++;
+  return { kind: last, n };
+};
 
 function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
   const ds = playedDivs(league, scope);
@@ -495,67 +512,56 @@ function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
   const main = [...all].sort((a, b) => margin(b.m) - margin(a.m) || (b.m.homeGoals ?? 0) + (b.m.awayGoals ?? 0) - ((a.m.homeGoals ?? 0) + (a.m.awayGoals ?? 0)))[0]!;
   const round = Math.max(...ds.map((x) => x.round));
   const multi = ds.length > 1;
-  const tag = (d: DivisionView) => (multi ? `${d.name}: ` : '');
+  const tagged = new Set<string>();
+  const t = (id: string, name: string, date?: string | null) => {
+    const w = who(league, id, name, date);
+    if (w.startsWith('@')) tagged.add(w);
+    return w;
+  };
   const parts: string[] = [];
-  parts.push(`🗞️ *DIÁRIO DA BOLA* · Edição da rodada ${round}\n_O jornal da liga, sem marcar ninguém_`);
+  parts.push(`🗞️ *DIÁRIO DA BOLA* · Edição da rodada ${round}\n_O jornal que ninguém quer estampar_`);
 
-  // manchete + linha fina (fato, terceira pessoa)
-  const ml = loserOf(main.m);
-  const winnerName = ml ? (ml.id === main.m.homeId ? main.m.away : main.m.home) : null;
-  const wRow = winnerName ? rowOf(main.div, ml!.id === main.m.homeId ? main.m.awayId : main.m.homeId) : undefined;
-  const lRow = ml ? rowOf(main.div, ml.id) : undefined;
-  const fina = ml && winnerName
-    ? pickOne([
-        `O ${winnerName} fez o resultado mais largo da rodada e ${wRow ? `chega a ${wRow.points} pontos, em ${wRow.position}º` : 'sobe o tom na tabela'}. Ao ${ml.name}, ${lRow ? `${lRow.position}º colocado` : 'o derrotado'}, resta rever o vídeo.`,
-        `Placar mais elástico da rodada, ${scoreW(main.m)} para o ${winnerName}. O ${ml.name} ${lRow ? `segue em ${lRow.position}º, com ${lRow.points} pontos` : 'sai menor do que entrou'}.`,
-      ])
-    : `Rodada sem vencedor no jogo de destaque: ${main.m.home} e ${main.m.away} dividiram os pontos.`;
-  parts.push(`*${headline(Z, main.div, main.m)}*\n${fina}`);
+  // manchete com a provocação do jogo mais largo
+  parts.push(`*${headline(Z, main.div, main.m)}*\n${resultJab(Z, league, main.div, main.m)}`);
 
-  // placar geral, sem comentário
-  const placar = ds.flatMap(({ div, games }) => games.map((m) => `• ${tag(div)}${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}`));
-  parts.push(`📋 *PLACAR DA RODADA*\n${placar.slice(0, 20).join('\n')}`);
-
-  // números
-  const goals = all.reduce((t, x) => t + (x.m.homeGoals ?? 0) + (x.m.awayGoals ?? 0), 0);
-  const nums = [`• ${plural(goals, 'gol', 'gols')} em ${plural(all.length, 'jogo', 'jogos')} (${(goals / all.length).toFixed(1).replace('.', ',')} por jogo)`];
-  if (margin(main.m) >= 2) nums.push(`• Maior vitória: ${main.m.home} ${main.m.homeGoals}×${main.m.awayGoals} ${main.m.away}`);
-  const scorers = new Map<string, { n: number; club: string }>();
-  for (const { m } of all) for (const g of m.goals) if (g.player) {
-    const k = `${g.player}|${g.smClubId}`;
-    scorers.set(k, { n: (scorers.get(k)?.n ?? 0) + 1, club: g.smClubId === m.homeId ? m.home : m.away });
+  // confronto a confronto: placar, gols, tabela e provocação, marcando os dois técnicos
+  for (const { div, games } of ds) {
+    const lines = games.map((m) => {
+      const sh = scorersOf(m, m.homeId);
+      const sa = scorersOf(m, m.awayId);
+      const gols = [sh && `${m.home}: ${sh}`, sa && `${m.away}: ${sa}`].filter(Boolean).join(' · ');
+      const pos = (id: string, name: string) => {
+        const r = rowOf(div, id);
+        const d = positionDelta(div, id);
+        return `${t(id, name, m.date)} ${r ? `${r.position}º` : ''}${d ? (d > 0 ? ` ⬆️${d}` : ` ⬇️${-d}`) : ''}`.trim();
+      };
+      const jab = m === main.m ? null : resultJab(Z, league, div, m);
+      return [`⚔️ *${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}*`, gols ? `⚽ ${gols}` : null, `📍 ${pos(m.homeId, m.home)} | ${pos(m.awayId, m.away)}`, jab ? `💬 ${jab}` : null].filter(Boolean).join('\n');
+    });
+    parts.push(`🔥 *CONFRONTO A CONFRONTO${multi ? ` · ${div.name.toLocaleUpperCase('pt-BR')}` : ''}*\n\n${lines.join('\n\n')}`);
   }
-  const top = [...scorers.entries()].sort((a, b) => b[1].n - a[1].n)[0];
-  if (top && top[1].n >= 2) nums.push(`• Artilheiro da rodada: ${top[0].split('|')[0]} (${top[1].club}), ${plural(top[1].n, 'gol', 'gols')}`);
-  const draws = all.filter((x) => !loserOf(x.m)).length;
-  if (draws) nums.push(`• ${plural(draws, 'empate', 'empates')}`);
-  parts.push(`📊 *NÚMEROS DA RODADA*\n${nums.join('\n')}`);
 
-  // tabela: líder, lanterna e quem mais subiu
-  const tab: string[] = [];
+  // sequências: quem embalou e quem não para de perder
+  const seq: string[] = [];
   for (const { div } of ds) {
-    const st = div.standings;
-    if (!st.length) continue;
-    const lead = st[0]!;
-    const last = st[st.length - 1]!;
-    const moves = st.map((r) => ({ r, d: positionDelta(div, r.smClubId) })).filter((x) => x.d !== null && x.d !== 0);
-    const upB = [...moves].sort((a, b) => b.d! - a.d!)[0];
-    const downB = [...moves].sort((a, b) => a.d! - b.d!)[0];
-    tab.push(`• ${tag(div)}${lead.name} lidera com ${lead.points} pontos; ${last.name} fecha a tabela com ${last.points}.`);
-    if (upB && upB.d! > 0) tab.push(`• ${tag(div)}sobe: ${upB.r.name} (+${upB.d} posição${upB.d === 1 ? '' : 'ões'}, agora ${upB.r.position}º)`);
-    if (downB && downB.d! < 0) tab.push(`• ${tag(div)}desce: ${downB.r.name} (${downB.d} posição${downB.d === -1 ? '' : 'ões'}, agora ${downB.r.position}º)`);
+    for (const r of div.standings) {
+      const s = streakOf(r);
+      if (!s || s.n < 3) continue;
+      // a forma do SM pode não ter a rodada de hoje: só vale se bater com o resultado desta rodada
+      const g = all.find((x) => x.div === div && (x.m.homeId === r.smClubId || x.m.awayId === r.smClubId))?.m;
+      if (g) {
+        const mine = g.homeId === r.smClubId ? (g.homeGoals ?? 0) - (g.awayGoals ?? 0) : (g.awayGoals ?? 0) - (g.homeGoals ?? 0);
+        if ((mine > 0 ? 'V' : mine < 0 ? 'D' : 'E') !== s.kind) continue;
+      }
+      const w = t(r.smClubId, r.name);
+      seq.push(s.kind === 'V'
+        ? pickOne([`• ${w} emendou ${s.n} vitórias seguidas com o ${r.name}. Alguém segura?`, `• ${s.n} vitórias seguidas do ${r.name}. ${w} já fala em título?`])
+        : pickOne([`• ${w} perdeu ${s.n} seguidas com o ${r.name}. A diretoria já ligou?`, `• ${s.n} derrotas seguidas do ${r.name}. ${w}, o grupo está preocupado (mentira, está rindo).`]));
+    }
   }
-  if (tab.length) parts.push(`🏆 *NA TABELA*\n${tab.join('\n')}`);
+  if (seq.length) parts.push(`📉📈 *SEQUÊNCIAS*\n${seq.slice(0, 6).join('\n')}`);
 
-  // crônica: ironia fina, sem pergunta e sem @
-  const cron = pickOne([
-    `Rodada de ${plural(goals, 'gol', 'gols')} e de poucas desculpas. Quem venceu já fala em arrancada; quem perdeu prefere falar do próximo jogo.`,
-    `A tabela não mente, mas às vezes exagera. Depois desta rodada, tem diretoria que vai dormir mais cedo e outra que nem vai dormir.`,
-    `Rodada que separou quem joga de quem só escala. O resto, como sempre, fica para a resenha.`,
-  ]);
-  parts.push(`✍️ *CRÔNICA*\n${cron}`);
-
-  // classificados: a zoeira "de jornal", sem marcar técnico
+  // classificados, agora marcando o responsável
   const ads: string[] = [];
   for (const { div } of ds) {
     const st = div.standings;
@@ -563,28 +569,43 @@ function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
     const worstDef = [...st].sort((a, b) => b.ga - a.ga)[0]!;
     const worstAtt = [...st].sort((a, b) => a.gf - b.gf)[0]!;
     const last = st[st.length - 1]!;
-    ads.push(Z.line('classificado_defesa', { clube: worstDef.name, ga: worstDef.ga, tecnico: 'a diretoria' }));
-    if (worstAtt.smClubId !== worstDef.smClubId) ads.push(Z.line('classificado_ataque', { clube: worstAtt.name, gf: worstAtt.gf, j: worstAtt.played, tecnico: 'a diretoria' }));
-    if (last.smClubId !== worstDef.smClubId && last.smClubId !== worstAtt.smClubId) ads.push(Z.line('classificado_lanterna', { tecnico: `a diretoria do ${last.name}` }));
+    ads.push(Z.line('classificado_defesa', { clube: worstDef.name, ga: worstDef.ga, tecnico: t(worstDef.smClubId, worstDef.name) }));
+    if (worstAtt.smClubId !== worstDef.smClubId) ads.push(Z.line('classificado_ataque', { clube: worstAtt.name, gf: worstAtt.gf, j: worstAtt.played, tecnico: t(worstAtt.smClubId, worstAtt.name) }));
+    if (last.smClubId !== worstDef.smClubId && last.smClubId !== worstAtt.smClubId) ads.push(Z.line('classificado_lanterna', { tecnico: t(last.smClubId, last.name) }));
   }
-  if (ads.length) parts.push(`🏷️ *CLASSIFICADOS*\n${ads.slice(0, 4).map((a) => `• ${a.replace(/: A diretoria/g, ': a diretoria')}`).join('\n')}`);
+  if (ads.length) parts.push(`🏷️ *CLASSIFICADOS*\n${ads.slice(0, 4).map((a) => `• ${a}`).join('\n')}`);
 
-  // agenda da próxima rodada
+  // próxima rodada: o jogo mais quente com provocação + a lista
   const agenda: string[] = [];
+  let hot: string | null = null;
   for (const { div } of ds) {
     const nr = nextRound(div);
     if (nr === null) continue;
     const games = roundMatches(div, nr).filter((m) => !m.played);
-    agenda.push(...games.slice(0, 10).map((m) => `• ${tag(div)}${m.home} × ${m.away}${m.date ? ` (${fmtDate(m.date)})` : ''}`));
+    if (!hot && games.length) {
+      const g = [...games].sort((x, y) => (rowOf(div, x.homeId)?.position ?? 99) + (rowOf(div, x.awayId)?.position ?? 99) - ((rowOf(div, y.homeId)?.position ?? 99) + (rowOf(div, y.awayId)?.position ?? 99)))[0]!;
+      hot = fixtureJab(Z, league, div, g);
+    }
+    agenda.push(...games.slice(0, 10).map((m) => `• ${multi ? `${div.name}: ` : ''}${m.home} × ${m.away}`));
   }
-  parts.push(agenda.length ? `🗓️ *AGENDA*\n${agenda.slice(0, 12).join('\n')}` : `🗓️ *AGENDA*\nPróxima rodada a confirmar.`);
+  if (agenda.length) parts.push(`🗓️ *PRÓXIMA RODADA*\n${agenda.slice(0, 12).join('\n')}${hot ? `\n\n👀 ${hot}` : ''}`);
+
+  // resenha aberta: chama todo mundo, inclusive quem ficou fora das manchetes
+  const rest = league.coaches.filter((c) => c.smClubId).map((c) => who(league, c.smClubId!, c.club)).filter((w) => w.startsWith('@') && !tagged.has(w));
+  parts.push(
+    `🎙️ *RESENHA ABERTA*\n${pickOne([
+      'Quem levou chocolate vai se esconder ou vai aparecer pra explicar? Quem ganhou vai tirar onda ou fingir humildade?',
+      'Rodada encerrada, desculpas liberadas. Quem venceu tira onda, quem perdeu culpa o juiz. Bora!',
+      'O placar já falou. Agora é a vez de vocês: quem tá blefando e quem realmente brigou por algo nessa rodada?',
+    ])}${rest.length ? `\n\nE não pensem que esqueci de vocês: ${rest.join(', ')}. Respondam aqui 👇` : ' Respondam aqui 👇'}`,
+  );
 
   return {
     ok: true,
     title: `Diário da Bola · Edição da rodada ${round}`,
     body: parts.join('\n\n').trim(),
-    data: { round, main: main.m.smId, divisions: ds.map((x) => x.div.name), style: 'editorial' },
-    missing: [],
+    data: { round, main: main.m.smId, divisions: ds.map((x) => x.div.name), style: 'tabloide' },
+    missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],
   };
 }
 

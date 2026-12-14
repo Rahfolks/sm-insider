@@ -107,7 +107,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
     tiles: [
       { key: 'arte', title: 'Arte do jogo', text: 'Capa provocativa de pré ou pós-jogo, com foto e placar.' },
       { key: 'cara_a_cara', title: 'Entrevista', text: 'Uma pergunta para cada técnico do confronto.' },
-      { key: 'jornal_da_rodada', title: 'Diário da Bola', text: 'O jornal da rodada com voz de editor: placar, números, tabela, crônica e agenda.', hot: true },
+      { key: 'jornal_da_rodada', title: 'Diário da Bola', text: 'O giro provocativo da rodada: todos os confrontos com dados reais, técnicos marcados e resenha aberta.', hot: true },
       { key: 'outros', title: 'Outros formatos', text: 'Zebra, goleada, crise, prévia, resultados, ranking e mercado.' },
     ],
   },
