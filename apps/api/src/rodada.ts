@@ -170,7 +170,7 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
     const view = await loadLeagueView(ctx, league);
     const clubName = (sid: string) => view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === sid)?.name ?? '';
     const coach = (sid: string) => view.coaches.find((c) => c.smClubId === sid)?.name ?? null;
-    const tag = (sid: string) => (coach(sid) ? ` @${coach(sid)}` : '');
+    const tag = (sid: string) => (coach(sid) ? ` · @${coach(sid)}` : '');
     const line = (p: PStat & { nota: number }) => `${p.name} (${clubName(p.sm_club_id)}) ${p.rating}${p.goals ? ` · ${p.goals} gol${p.goals > 1 ? 's' : ''}` : ''}${p.assists ? ` · ${p.assists} assist.` : ''}${p.mom ? ' · ⭐' : ''}`;
     const G: Record<PosGroup, string> = { GK: '🧤', DEF: '🛡️', MID: '🎩', ATT: '🎯' };
     const c = a.craque;
@@ -198,7 +198,7 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
       ...(['GK', 'DEF', 'MID', 'ATT'] as PosGroup[]).map((g) => `${G[g]} ${a.team.filter((p) => p.pos_group === g).map(line).join(' | ')}`),
       '',
       `🏆 *Craque da rodada:* ${c.name} (${clubName(c.sm_club_id)}${tag(c.sm_club_id)}), nota ${c.rating}${c.goals ? `, ${c.goals} gol${c.goals > 1 ? 's' : ''}` : ''}${c.assists ? `, ${c.assists} assist.` : ''}${quips.craque ? `\n${quips.craque}` : ''}`,
-      a.topClub && a.topClub.players >= 2 ? `🧠 *Técnico da rodada:*${tag(a.topClub.smClubId) || ` ${clubName(a.topClub.smClubId)}`} emplacou ${a.topClub.players} no time${quips.tecnico ? `\n${quips.tecnico}` : ''}` : '',
+      a.topClub && a.topClub.players >= 2 ? `🧠 *Técnico da rodada:* ${coach(a.topClub.smClubId) ? `@${coach(a.topClub.smClubId)}` : clubName(a.topClub.smClubId)} emplacou ${a.topClub.players} no time${quips.tecnico ? `\n${quips.tecnico}` : ''}` : '',
       b.bagre && a.bagre ? `🐟 *Bagre da rodada:* ${a.bagre.name} (${clubName(a.bagre.sm_club_id)}${tag(a.bagre.sm_club_id)}), nota ${a.bagre.rating}${quips.bagre ? `\n${quips.bagre}` : ''}` : '',
       '',
       '_Notas do Soccer Manager; gol, assistência, craque da partida e jogo sem sofrer gol dão bônus._',
