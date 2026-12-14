@@ -203,7 +203,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         const k1 = kitHex(cc[0] ?? ''), k2 = kitHex(cc[1] ?? (cc[0] === 'white' ? 'black' : 'white'));
         return { ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null, colors: [k1, k2] as [string, string] };
       }));
-      return { kind: 'timeRodada', round: tr.round, formation: tr.formation, footer: `Temporada ${season} · notas do Soccer Manager`, players, craque: tr.craque, coachLine: tr.coachLine };
+      return { kind: 'timeRodada', round: tr.round, formation: tr.formation, footer: `Temporada ${season} · bolas = gols · A = assistências`, players, craque: tr.craque, coachLine: tr.coachLine };
     }
     case 'bolao_rodada': {
       const bl = c.data.bolao as { division: string; round: number; title: string; matchIds: string[] } | undefined;
