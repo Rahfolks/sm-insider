@@ -613,6 +613,110 @@ function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
   };
 }
 
+/**
+ * Classificados da Bola: uma página de anúncios zoando os números reais de cada clube da divisão,
+ * marcando o técnico responsável. Cada anúncio sai de um dado (gols sofridos, ataque, lanterna,
+ * jejum de vitórias, queda na tabela, goleada sofrida, empates, liderança).
+ */
+function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
+  if ((!scope.division || scope.division === '*') && league.divisions.length > 1) return fail('Escolha a divisão: os Classificados saem um por divisão.');
+  const ds = playedDivs(league, scope);
+  if (!ds.length) return fail('Nenhum resultado capturado para os Classificados.', [{ key: 'results', label: 'Resultados' }]);
+  const { div, round, games } = ds[0]!;
+  const st = div.standings;
+  if (st.length < 4) return fail('Tabela incompleta para os Classificados.', [{ key: 'standings', label: 'Classificação' }]);
+  const fill = (tpl: string, v: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
+  const ads: Array<{ tipo: string; text: string; club: string }> = [];
+  const used = new Set<string>();
+  const add = (tipo: string, r: StandingRow, tpls: string[], v: Record<string, string | number>) => {
+    if (used.has(r.smClubId) || ads.length >= 8) return;
+    used.add(r.smClubId);
+    ads.push({ tipo, club: r.smClubId, text: fill(pickOne(tpls), { clube: r.name, tecnico: who(league, r.smClubId, r.name), pos: r.position, pts: r.points, ...v }) });
+  };
+  // resultado do clube nesta rodada (a forma do SM pode estar atrasada; só usa a forma se bater)
+  const thisRound = (id: string): 'V' | 'E' | 'D' | null => {
+    const m = games.find((x) => x.homeId === id || x.awayId === id);
+    if (!m) return null;
+    const d = m.homeId === id ? (m.homeGoals ?? 0) - (m.awayGoals ?? 0) : (m.awayGoals ?? 0) - (m.homeGoals ?? 0);
+    return d > 0 ? 'V' : d < 0 ? 'D' : 'E';
+  };
+  const formOk = (r: StandingRow) => !r.form?.length || thisRound(r.smClubId) === null || r.form[r.form.length - 1] === thisRound(r.smClubId);
+  const winless = (r: StandingRow) => {
+    if (!formOk(r)) return 0;
+    let n = 0;
+    for (let i = (r.form?.length ?? 0) - 1; i >= 0 && r.form[i] !== 'V'; i--) n++;
+    return n;
+  };
+
+  // 1) lanterna
+  const last = st[st.length - 1]!;
+  add('ALUGA-SE', last, [
+    'ALUGA-SE: lanterna da tabela, mobiliada, {pts} pontos de condomínio, vista para todos os outros clubes. Tratar com {tecnico}.',
+    'TROCA-SE: último lugar ({pts} pts) por qualquer posição acima. Aceito até a penúltima. Falar com {tecnico}.',
+  ], {});
+  // 2) pior defesa
+  const def = [...st].sort((a, b) => b.ga - a.ga).find((r) => !used.has(r.smClubId));
+  if (def) add('VENDE-SE', def, [
+    'VENDE-SE: zaga do {clube}, {ga} gols sofridos em {j} jogos. Pouco usada, muito furada. Tratar com {tecnico}.',
+    'DOA-SE: defesa do {clube} com {ga} gols na conta. Retirar no local com {tecnico}. Não precisa marcar horário, ela nunca marca ninguém.',
+  ], { ga: def.ga, j: def.played });
+  // 3) pior ataque
+  const att = [...st].sort((a, b) => a.gf / Math.max(1, a.played) - b.gf / Math.max(1, b.played)).find((r) => !used.has(r.smClubId));
+  if (att) add('PROCURA-SE', att, [
+    'PROCURA-SE: atacante que saiba onde fica o gol. O {clube} fez só {gf} em {j} jogos. Currículo com {tecnico}.',
+    'RECOMPENSA para quem achar o ataque do {clube}: {gf} gols em {j} jogos. Pistas com {tecnico}.',
+  ], { gf: att.gf, j: att.played });
+  // 4) jejum de vitórias
+  const fasting = st.map((r) => ({ r, n: winless(r) })).filter((x) => x.n >= 3 && !used.has(x.r.smClubId)).sort((a, b) => b.n - a.n)[0];
+  if (fasting) add('DESAPARECIDO', fasting.r, [
+    'DESAPARECIDA: a vitória do {clube}. Vista pela última vez há {n} jogos. Qualquer informação, falar com {tecnico}.',
+    'PROCURA-SE VIVA OU MORTA: a última vitória do {clube}, sumida há {n} rodadas. {tecnico} oferece recompensa.',
+  ], { n: fasting.n });
+  // 5) maior queda na tabela
+  const drop = st.map((r) => ({ r, d: positionDelta(div, r.smClubId) ?? 0 })).filter((x) => x.d <= -2 && !used.has(x.r.smClubId)).sort((a, b) => a.d - b.d)[0];
+  if (drop) add('PERDEU-SE', drop.r, [
+    'PERDEU-SE: {n} posições na tabela, caíram da mão do {clube} nesta rodada. Quem achar, devolver para {tecnico}. Agora em {pos}º.',
+    'ACHADOS E PERDIDOS: {n} posições do {clube} foram encontradas lá embaixo, em {pos}º. Dono: {tecnico}.',
+  ], { n: -drop.d });
+  // 6) goleada sofrida na rodada
+  const beat = games
+    .map((m) => ({ m, lid: (m.homeGoals ?? 0) < (m.awayGoals ?? 0) ? m.homeId : (m.awayGoals ?? 0) < (m.homeGoals ?? 0) ? m.awayId : null }))
+    .filter((x) => x.lid && margin(x.m) >= 3)
+    .sort((a, b) => margin(b.m) - margin(a.m))[0];
+  const beatRow = beat?.lid ? rowOf(div, beat.lid) : undefined;
+  if (beat && beatRow && !used.has(beatRow.smClubId)) {
+    const adv = beat.lid === beat.m.homeId ? beat.m.away : beat.m.home;
+    add('PRECISA-SE', beatRow, [
+      'PRECISA-SE de goleiro com urgência no {clube}: tomou {placar} do {adv} nesta rodada. Entrevista com {tecnico}, levar luvas.',
+      'CONTRATA-SE psicólogo esportivo para o {clube} depois do {placar} para o {adv}. Paciente: {tecnico}.',
+    ], { placar: scoreW(beat.m), adv });
+  }
+  // 7) rei do empate
+  const draws = st.map((r) => ({ r, d: r.drawn ?? 0 })).filter((x) => x.d >= 3 && !used.has(x.r.smClubId)).sort((a, b) => b.d - a.d)[0];
+  if (draws) add('VENDE-SE', draws.r, [
+    'VENDE-SE: ônibus seminovo, estacionado {d} vezes na frente da área do {clube}. Aceito empate como parte do pagamento. Tratar com {tecnico}.',
+    'OFERECE-SE: curso de "como empatar com qualquer um". {d} empates no currículo. Professor: {tecnico}.',
+  ], { d: draws.d });
+  // 8) o líder (provocação de cima)
+  const lead = st[0]!;
+  add('OFERECE-SE', lead, [
+    'OFERECE-SE: aulas particulares de como liderar a liga. Professor: {tecnico} ({clube}, {pts} pts). Vagas para todos os outros.',
+    'ALUGA-SE: camarote no topo da tabela, {pts} pontos, vista para a liga inteira. Proprietário: {tecnico}. Inveja não é aceita como pagamento.',
+  ], {});
+
+  const body =
+    `🏷️ *CLASSIFICADOS DA BOLA* · ${div.name} · Rodada ${round}\n_Anúncios pagos com pontos perdidos_\n\n` +
+    ads.map((a) => `📌 ${a.text}`).join('\n\n') +
+    `\n\n📞 *Anunciantes*: respondam aqui para negociar, desmentir ou chorar 👇`;
+  return {
+    ok: true,
+    title: `Classificados da Bola · ${div.name} · Rodada ${round}`,
+    body,
+    data: { round, division: div.name, ads: ads.map((a) => ({ tipo: a.tipo, club: a.club })) },
+    missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],
+  };
+}
+
 function manchetes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   const ds = playedDivs(league, scope);
   if (!ds.length) return fail('Nenhum resultado capturado para as manchetes.', [{ key: 'results', label: 'Resultados' }]);
@@ -913,6 +1017,8 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return resenha(scope, t);
     case 'jornal_da_rodada':
       return jornal(league, scope, t);
+    case 'classificados_da_bola':
+      return classificados(league, scope, t);
     case 'manchetes':
       return manchetes(league, scope, t);
     case 'memes':

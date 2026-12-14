@@ -368,6 +368,20 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       };
     }
 
+    case 'classificados_da_bola': {
+      const adsData = (Array.isArray(c.data.ads) ? c.data.ads : []) as Array<{ tipo: string; club: string }>;
+      const texts = c.body.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('📌')).map((l) => clean(l).replace(/@/g, ''));
+      const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
+      const ads = await Promise.all(
+        texts.map(async (t, i) => {
+          const club = adsData[i]?.club;
+          const m = t.match(/^([A-ZÁÉÍÓÚÂÊÔÃÕÇ -]+?):\s*(.*)$/);
+          return { tipo: m ? m[1]!.trim() : adsData[i]?.tipo ?? 'ANÚNCIO', text: (m ? m[2]! : t).replace(/^./, (x) => x.toLocaleUpperCase('pt-BR')), crest: club ? await crestDataUri(club) : null, name: club ? names.get(club) : undefined };
+        }),
+      );
+      return { kind: 'classifieds', title: typeof c.data.division === 'string' ? c.data.division : 'Liga', edition: `Rodada ${c.data.round ?? ''}`.trim(), ads, footer: baseFooter };
+    }
+
     case 'jornal_da_rodada': {
       const sec = sections(c.body);
       const head = (sec['_'] ?? []).filter((l) => !/^(O INSIDER|A CORNETA|DIÁRIO DA BOLA)/i.test(l) && !/^_?O jornal/i.test(l));

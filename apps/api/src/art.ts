@@ -252,6 +252,7 @@ export type ArtSpec =
   | { kind: 'headline'; kicker: string; title: string; footer: string; club?: ClubRef; lines?: string[]; stats?: Array<{ value: string; label: string }>; form?: FormResult[] }
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
   | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string; masthead?: string; tagline?: string; notesTitle?: string; questionTitle?: string }
+  | { kind: 'classifieds'; title: string; edition: string; ads: Array<{ tipo: string; text: string; crest?: string | null; name?: string }>; footer: string }
   | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
   | { kind: 'reforcos'; kicker: string; title: string; subtitle?: string; footer: string; club?: ClubRef; players: Array<{ name: string; line1: string; line2: string; status: 'concluida' | 'aceita'; to?: ClubRef }> }
   | { kind: 'facada'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ player: string; to?: ClubRef; paid: string; value: string; pct: number }> }
@@ -619,6 +620,41 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   b += `<rect x="${P}" y="${H - 98}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
   b += text(up(s.footer), P, H - 50, { font: F.bold, size: 24, fill: PAPER.soft, tracking: 0.1, maxWidth: W - P * 2 - 260 });
   b += text('DONOS DA BOLA', W - P, H - 50, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
+}
+
+/* ---------- Classificados da Bola: página de anúncios em papel ---------- */
+function classifiedsArt(s: Extract<ArtSpec, { kind: 'classifieds' }>): string {
+  const P = 48;
+  let b = '';
+  b += `<rect x="${P}" y="48" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text('CLASSIFICADOS', W / 2, 160, { font: F.black, size: 128, anchor: 'middle', fill: PAPER.ink, tracking: 0.02, maxWidth: W - P * 2 });
+  b += text('DA BOLA · ANÚNCIOS PAGOS COM PONTOS PERDIDOS', W / 2, 196, { font: F.bold, size: 24, anchor: 'middle', fill: C.red, tracking: 0.14 });
+  b += `<rect x="${P}" y="214" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="262" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text(up(s.title), P, 248, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 560 });
+  b += text(up(s.edition), W - P, 248, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1 });
+  // duas colunas de anúncios, cada um numa caixa
+  const gap = 24;
+  const colW = (W - P * 2 - gap) / 2;
+  const ys = [292, 292];
+  const maxY = H - 112;
+  for (const a of s.ads.slice(0, 8)) {
+    const col = ys[0]! <= ys[1]! ? 0 : 1;
+    const x = P + col * (colW + gap);
+    const lines = wrap(a.text, F.body, 23, colW - 36 - (a.crest ? 64 : 0), 6);
+    const h = 70 + lines.length * 29 + 18;
+    if (ys[col]! + h > maxY) continue;
+    const y = ys[col]!;
+    b += `<rect x="${x}" y="${y}" width="${colW}" height="${h}" fill="${PAPER.box}" stroke="${PAPER.ink}" stroke-width="2.5"/>`;
+    b += `<rect x="${x}" y="${y}" width="${colW}" height="52" fill="${PAPER.ink}"/>`;
+    b += text(up(a.tipo), x + 18, y + 38, { font: F.black, size: 34, fill: PAPER.bg, tracking: 0.06, maxWidth: colW - 36 });
+    if (a.crest) b += crest(a.crest, a.name ?? '', x + colW - 44, y + 96, 56);
+    lines.forEach((l, i) => (b += text(l, x + 18, y + 86 + i * 29, { font: F.body, size: 23, fill: PAPER.ink })));
+    ys[col] = y + h + gap;
+  }
+  b += `<rect x="${P}" y="${H - 92}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
+  b += text(up(s.footer), P, H - 44, { font: F.bold, size: 24, fill: PAPER.soft, tracking: 0.1, maxWidth: W - P * 2 - 260 });
+  b += text('DONOS DA BOLA', W - P, H - 44, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
 }
 
@@ -1845,6 +1881,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return scoreboard(spec);
     case 'newspaper':
       return newspaper(spec);
+    case 'classifieds':
+      return classifiedsArt(spec);
     case 'headlines':
       return headlinesArt(spec);
     case 'meme':
