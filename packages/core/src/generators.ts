@@ -506,6 +506,8 @@ const streakOf = (r: StandingRow | undefined): { kind: 'V' | 'D'; n: number } | 
 };
 
 function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
+  // uma edição por divisão, para não ficar extenso
+  if ((!scope.division || scope.division === '*') && league.divisions.length > 1) return fail('Escolha a divisão: o Diário da Bola sai uma edição para cada divisão.');
   const ds = playedDivs(league, scope);
   if (!ds.length) return fail('Nenhum resultado capturado para fazer o jornal.', [{ key: 'results', label: 'Resultados' }]);
   const all = ds.flatMap((x) => x.games.map((m) => ({ ...x, m })));
@@ -519,7 +521,8 @@ function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
     return w;
   };
   const parts: string[] = [];
-  parts.push(`🗞️ *DIÁRIO DA BOLA* · Edição da rodada ${round}\n_O jornal que ninguém quer estampar_`);
+  const divName = ds.length === 1 ? ds[0]!.div.name : '';
+  parts.push(`🗞️ *DIÁRIO DA BOLA* · ${divName ? `${divName} · ` : ''}Edição da rodada ${round}\n_O jornal que ninguém quer estampar_`);
 
   // manchete com a provocação do jogo mais largo
   parts.push(`*${headline(Z, main.div, main.m)}*\n${resultJab(Z, league, main.div, main.m)}`);
@@ -591,7 +594,8 @@ function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
   if (agenda.length) parts.push(`🗓️ *PRÓXIMA RODADA*\n${agenda.slice(0, 12).join('\n')}${hot ? `\n\n👀 ${hot}` : ''}`);
 
   // resenha aberta: chama todo mundo, inclusive quem ficou fora das manchetes
-  const rest = league.coaches.filter((c) => c.smClubId).map((c) => who(league, c.smClubId!, c.club)).filter((w) => w.startsWith('@') && !tagged.has(w));
+  const inDivs = new Set(ds.flatMap((x) => x.div.standings.map((r) => r.smClubId)));
+  const rest = league.coaches.filter((c) => c.smClubId && inDivs.has(c.smClubId)).map((c) => who(league, c.smClubId!, c.club)).filter((w) => w.startsWith('@') && !tagged.has(w));
   parts.push(
     `🎙️ *RESENHA ABERTA*\n${pickOne([
       'Quem levou chocolate vai se esconder ou vai aparecer pra explicar? Quem ganhou vai tirar onda ou fingir humildade?',
@@ -602,7 +606,7 @@ function jornal(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
 
   return {
     ok: true,
-    title: `Diário da Bola · Edição da rodada ${round}`,
+    title: `Diário da Bola · ${divName ? `${divName} · ` : ''}Rodada ${round}`,
     body: parts.join('\n\n').trim(),
     data: { round, main: main.m.smId, divisions: ds.map((x) => x.div.name), style: 'tabloide' },
     missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],
