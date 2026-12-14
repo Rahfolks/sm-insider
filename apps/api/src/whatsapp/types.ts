@@ -28,6 +28,8 @@ export interface WaParticipant {
 export interface IncomingMessage {
   groupJid: string;
   senderJid: string;
+  /** Nome que a pessoa usa no WhatsApp (pushName), quando vem. */
+  senderName?: string | null;
   text: string;
   /** id da mensagem citada (resposta), quando houver. */
   quotedId: string | null;

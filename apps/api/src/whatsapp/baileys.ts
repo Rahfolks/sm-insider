@@ -139,6 +139,7 @@ export class BaileysDriver implements WhatsAppDriver {
           groupJid: jid,
           // grupos em modo LID: participantAlt traz o número real (s.whatsapp.net)
           senderJid: (msg.key as { participantAlt?: string }).participantAlt ?? msg.key.participant ?? '',
+          senderName: msg.pushName ?? null,
           text: text.trim(),
           quotedId: m?.extendedTextMessage?.contextInfo?.stanzaId ?? null,
           messageId: msg.key.id ?? '',

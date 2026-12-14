@@ -2,6 +2,7 @@ import { registerArteJogo } from './arteJogo.js';
 import { registerPosJogo } from './posJogo.js';
 import { registerCraque } from './craque.js';
 import { registerEnquete } from './enquete.js';
+import { registerMercadoDia } from './mercadoDia.js';
 import { registerBolao, registerBolaoPublic } from './bolao.js';
 import { registerCallouts, registerEngagement } from './engagement.js';
 import { registerCentral } from './central.js';
@@ -60,6 +61,7 @@ export async function buildApp(ctx: AppContext) {
   registerPosJogo(app, ctx);
   registerCraque(app, ctx);
   registerEnquete(app, ctx);
+  registerMercadoDia(app, ctx);
   registerStatPosts(app, ctx);
   registerInstagram(app, ctx);
   registerSocialRepost(app, ctx);

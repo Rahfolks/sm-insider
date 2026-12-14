@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { AppContext } from './context.js';
 import { decrypt } from './crypto.js';
+import { captureMarketTalk } from './mercadoDia.js';
 import type { IncomingMessage } from './whatsapp/types.js';
 
 /**
  * Ciclo da Resenha: guarda SOMENTE respostas a mensagens do Insider em grupos com listen=true.
  * Conversas comuns do grupo não são armazenadas: delas só se conta quantas mensagens cada pessoa mandou por hora. Treinadores em opt-out são ignorados.
+ * Exceção opcional: com o Mercado do Dia ligado na liga, anúncios de negociação são guardados por 7 dias (mercadoDia.ts).
  */
 export function attachResenhaCapture(ctx: AppContext) {
   let contactCache: { at: number; map: Map<string, { coachId: string; optOut: boolean }> } | null = null;
@@ -45,6 +47,13 @@ export function attachResenhaCapture(ctx: AppContext) {
       }
     } catch (e) {
       ctx.log.warn({ err: (e as Error).message }, 'falha ao contar participação');
+    }
+
+    // Mercado do Dia: só anúncios de negociação, só com a opção ligada na liga (ver mercadoDia.ts)
+    try {
+      await captureMarketTalk(ctx, group as { id: string; league_id: string }, m, (await contacts()).get(m.senderJid.replace(/:\d+@/, '@')));
+    } catch (e) {
+      ctx.log.warn({ err: (e as Error).message }, 'falha ao guardar anúncio de mercado');
     }
 
     if (!m.quotedId) return;

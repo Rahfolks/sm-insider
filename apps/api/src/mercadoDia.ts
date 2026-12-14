@@ -1,0 +1,224 @@
+import { createHash } from 'node:crypto';
+import { zonedParts } from '@sm/core';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { authenticate, HttpError, requireRole } from './auth.js';
+import { saveContent } from './content.js';
+import { must, type AppContext } from './context.js';
+import { gptJson, gptTextReady, strayNumbers } from './gptText.js';
+import type { LeagueRow } from './sync.js';
+import type { IncomingMessage } from './whatsapp/types.js';
+
+/*
+ * Mercado do Dia: no Donos da Bola o mercado anda no grupo antes de fechar no jogo.
+ * Com a opção ligada na liga, o app guarda só as mensagens com cara de negociação
+ * (vendo, procuro, troco, proposta…), ignora quem pediu para não participar e apaga
+ * tudo com mais de 7 dias. No fim do dia, vira um resumo que passa pela Fila.
+ */
+
+const KEEP_DAYS = 7;
+
+/** Palavras de negociação. Conversa comum (resultado, zoeira) não entra. */
+export const MARKET_TALK =
+  /\b(vend[oaei]\w*|compr[oaei]\w*|procur\w*|busc[oa]|troc[oa]\w*|trocar|negoci\w*|propost\w*|ofert\w*|aceit[oa]\w*|interess\w*|libero|liberad[oa]|empr[eé]st\w*|leil[aã]o|dispon[ií]ve(l|is)|[àa] venda|mercado|contrat\w*|fech(ei|ou|ado|amos|ar)|quem quer|algu[eé]m quer|pago|paga|dou|recus\w*|sondag\w*|clausula|cl[aá]usula|multa|refor[cç]o\w*|precis[oa] de)\b/i;
+
+export function looksLikeMarket(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 8 || t.length > 1500) return false;
+  return MARKET_TALK.test(t);
+}
+
+const leagueFlag = new Map<string, { at: number; on: boolean }>();
+async function talkEnabled(ctx: AppContext, leagueId: string): Promise<boolean> {
+  const c = leagueFlag.get(leagueId);
+  if (c && Date.now() - c.at < 60_000) return c.on;
+  const { data } = await ctx.db.from('leagues').select('market_talk').eq('id', leagueId).maybeSingle();
+  const on = Boolean(data?.market_talk);
+  leagueFlag.set(leagueId, { at: Date.now(), on });
+  return on;
+}
+
+/** Chamado pela captura do grupo (resenha.ts) para cada mensagem de um grupo que o app escuta. */
+export async function captureMarketTalk(ctx: AppContext, group: { id: string; league_id: string }, m: IncomingMessage, who: { coachId: string; optOut: boolean } | undefined) {
+  if (who?.optOut || !m.messageId || !looksLikeMarket(m.text)) return;
+  if (!(await talkEnabled(ctx, group.league_id))) return;
+  const jid = m.senderJid.replace(/:\d+@/, '@');
+  const { error } = await ctx.db.from('wa_market_talk').upsert(
+    {
+      league_id: group.league_id,
+      group_id: group.id,
+      coach_id: who?.coachId ?? null,
+      sender_hash: createHash('sha256').update(jid).digest('hex').slice(0, 24),
+      sender_name: (m.senderName ?? '').trim().slice(0, 60) || null,
+      wa_message_id: m.messageId,
+      text: m.text.slice(0, 1500),
+      received_at: m.at.toISOString(),
+    },
+    { onConflict: 'group_id,wa_message_id', ignoreDuplicates: true },
+  );
+  if (error) ctx.log.warn({ err: error.message }, 'falha ao guardar anúncio de mercado');
+  await ctx.db.from('wa_market_talk').delete().eq('league_id', group.league_id).lt('received_at', new Date(Date.now() - KEEP_DAYS * 86400_000).toISOString());
+}
+
+type TalkRow = { coach_id: string | null; sender_hash: string; sender_name: string | null; text: string; received_at: string };
+type Person = { key: string; name: string; club: string | null; tag: string | null };
+
+/** Anúncios do dia (no fuso da liga) e quem falou. */
+async function loadDay(ctx: AppContext, league: LeagueRow, date?: string) {
+  const day = date ?? zonedParts(new Date(), league.timezone).date;
+  const since = new Date(new Date(`${day}T00:00:00Z`).getTime() - 30 * 3600_000).toISOString();
+  const rows = (must(await ctx.db.from('wa_market_talk').select('coach_id,sender_hash,sender_name,text,received_at').eq('league_id', league.id).gte('received_at', since).order('received_at').limit(600), 'anúncios') as TalkRow[]).filter(
+    (r) => zonedParts(new Date(r.received_at), league.timezone).date === day,
+  );
+  const coachIds = [...new Set(rows.map((r) => r.coach_id).filter(Boolean))] as string[];
+  const coaches = coachIds.length ? (must(await ctx.db.from('coaches').select('id,name,active').in('id', coachIds), 'técnicos') as Array<{ id: string; name: string; active: boolean | null }>) : [];
+  const tenures = coachIds.length ? (must(await ctx.db.from('club_tenures').select('coach_id,clubs(name)').eq('league_id', league.id).is('ended_at', null).in('coach_id', coachIds), 'clubes') as unknown as Array<{ coach_id: string; clubs: { name: string } | null }>) : [];
+  const people = new Map<string, Person>();
+  for (const r of rows) {
+    const key = r.coach_id ?? r.sender_hash;
+    if (people.has(key)) continue;
+    const c = r.coach_id ? coaches.find((x) => x.id === r.coach_id) : undefined;
+    const club = r.coach_id ? (tenures.find((t) => t.coach_id === r.coach_id)?.clubs?.name ?? null) : null;
+    people.set(key, { key: `P${people.size + 1}`, name: c?.name ?? r.sender_name ?? 'Alguém do grupo', club, tag: c && c.active !== false ? `@${c.name}` : null });
+  }
+  return { day, rows, people };
+}
+
+const KINDS = ['vende', 'procura', 'troca', 'negociando', 'fechado', 'recusa'] as const;
+type Kind = (typeof KINDS)[number];
+const KIND_HEAD: Record<Kind, string> = {
+  vende: '📤 *NA VITRINE*',
+  procura: '🔎 *PROCURANDO REFORÇO*',
+  troca: '🔄 *TROCA NA MESA*',
+  negociando: '🤝 *NEGOCIANDO*',
+  fechado: '✅ *ACERTADO NO GRUPO* _(falta sair no jogo)_',
+  recusa: '🚫 *PROPOSTA RECUSADA*',
+};
+type Item = { p: string; kind: Kind; text: string };
+
+const dayLabel = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!, 12)).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+};
+
+/** Monta a mensagem a partir dos itens (o texto final é sempre do app, nunca solto do GPT). */
+export function composeMarketDay(day: string, items: Item[], people: Person[], closer: string | null): string {
+  const byKey = new Map(people.map((p) => [p.key, p]));
+  const who = (k: string) => {
+    const p = byKey.get(k);
+    if (!p) return 'Alguém do grupo';
+    return `${p.tag ?? `*${p.name}*`}${p.club ? ` (${p.club})` : ''}`;
+  };
+  const parts = [`💰 *MERCADO DO DIA | DONOS DA BOLA*\n_${dayLabel(day)} · o que rolou de negociação no grupo_`];
+  for (const k of KINDS) {
+    const list = items.filter((i) => i.kind === k);
+    if (list.length) parts.push(`${KIND_HEAD[k]}\n${list.map((i) => `• ${who(i.p)}: ${i.text}`).join('\n')}`);
+  }
+  parts.push(`💬 ${closer || 'E aí, quem vai fechar primeiro? O mercado não dorme no Donos da Bola.'}`);
+  return parts.join('\n\n');
+}
+
+/** Sem GPT: um item por pessoa, com o primeiro anúncio dela (encurtado). */
+function fallbackItems(rows: TalkRow[], people: Map<string, Person>): Item[] {
+  const seen = new Map<string, Item>();
+  for (const r of rows) {
+    const p = people.get(r.coach_id ?? r.sender_hash)!;
+    if (seen.has(p.key)) continue;
+    const t = r.text.replace(/\s+/g, ' ').trim();
+    seen.set(p.key, { p: p.key, kind: 'negociando', text: t.length > 140 ? `${t.slice(0, 137)}…` : t });
+  }
+  return [...seen.values()].slice(0, 15);
+}
+
+export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
+  const leagueOf = async (id: string) => must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow & { market_talk?: boolean };
+
+  /** Situação: opção ligada, grupo escutado e os anúncios de hoje. */
+  app.get('/leagues/:id/mercado-do-dia', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const league = await leagueOf(id);
+    const groups = must(await ctx.db.from('wa_groups').select('name,listen,kind').eq('league_id', id), 'grupos') as Array<{ name: string; listen: boolean | null; kind: string }>;
+    const { day, rows, people } = await loadDay(ctx, league);
+    const byKey = new Map([...people.entries()]);
+    return {
+      enabled: Boolean(league.market_talk),
+      listening: groups.filter((g) => g.listen).map((g) => g.name),
+      day,
+      count: rows.length,
+      people: people.size,
+      items: rows.slice(-40).reverse().map((r) => {
+        const p = byKey.get(r.coach_id ?? r.sender_hash)!;
+        return { at: r.received_at, name: p.name, club: p.club, text: r.text };
+      }),
+    };
+  });
+
+  app.patch('/leagues/:id/mercado-do-dia', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'league_admin');
+    const b = z.object({ enabled: z.boolean() }).parse(req.body);
+    must(await ctx.db.from('leagues').update({ market_talk: b.enabled }).eq('id', id).select('id'), 'liga');
+    leagueFlag.delete(id);
+    if (!b.enabled) await ctx.db.from('wa_market_talk').delete().eq('league_id', id);
+    return { enabled: b.enabled };
+  });
+
+  /** Monta o resumo do dia e salva como rascunho na Fila. */
+  app.post('/leagues/:id/mercado-do-dia', async (req) => {
+    const { id } = req.params as { id: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.body ?? {});
+    const league = await leagueOf(id);
+    const { day, rows, people } = await loadDay(ctx, league, b.date);
+    if (!rows.length) throw new HttpError(400, league.market_talk ? 'Ainda não teve anúncio de mercado no grupo hoje.' : 'Ligue "Ler anúncios de mercado do grupo" para o app começar a juntar as negociações.');
+
+    const list = [...people.values()];
+    const facts = rows.map((r) => `${people.get(r.coach_id ?? r.sender_hash)!.key}: ${r.text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
+    let items: Item[] = [];
+    let closer: string | null = null;
+    let via = 'regras';
+    if (gptTextReady().ok) {
+      try {
+        const r = await gptJson<{ itens?: Array<{ p?: string; tipo?: string; texto?: string }>; fechamento?: string }>(ctx, id, {
+          purpose: 'mercado_do_dia',
+          maxTokens: 1400,
+          instructions:
+            'Você é o setorista de mercado de uma liga de Soccer Manager num grupo de WhatsApp. Recebe os anúncios de negociação que os técnicos fizeram hoje (cada linha começa com o código da pessoa, ex.: P3). ' +
+            'Resuma o mercado do dia em itens curtos, em português do Brasil, tom de bastidor com leve zoeira. Regras: use SOMENTE o que está nas mensagens; não invente jogador, valor, clube nem acordo; ' +
+            'junte mensagens da mesma pessoa sobre o mesmo assunto; ignore o que não for negociação; cada item com no máximo 140 caracteres e sem @; ' +
+            `tipo é um de: ${KINDS.join(', ')} ("fechado" só se a mensagem disser que fechou/aceitou). ` +
+            'Responda só JSON: {"itens":[{"p":"P1","tipo":"vende","texto":"..."}],"fechamento":"uma frase provocando o grupo, sem @ e sem números"}. No máximo 15 itens.',
+          input: `Pessoas: ${list.map((p) => `${p.key} = ${p.name}${p.club ? ` (${p.club})` : ''}`).join('; ')}\n\nAnúncios de hoje:\n${facts}`,
+        });
+        const keys = new Set(list.map((p) => p.key));
+        items = (r.data.itens ?? [])
+          .filter((i): i is { p: string; tipo: string; texto: string } => !!i.p && keys.has(i.p) && typeof i.texto === 'string' && i.texto.trim().length > 3)
+          .map((i) => ({ p: i.p, kind: (KINDS as readonly string[]).includes(i.tipo) ? (i.tipo as Kind) : 'negociando', text: i.texto.replace(/@/g, '').trim().slice(0, 160) }))
+          // número que não está nos anúncios = inventado: fica fora
+          .filter((i) => strayNumbers(facts, i.text).length === 0)
+          .slice(0, 15);
+        const fc = (r.data.fechamento ?? '').replace(/@/g, '').trim();
+        closer = fc && !strayNumbers(facts, fc).length ? fc.slice(0, 200) : null;
+        if (items.length) via = r.model;
+      } catch (e) {
+        ctx.log.warn({ err: (e as Error).message }, 'GPT não montou o Mercado do Dia; usando o resumo simples');
+      }
+    }
+    if (!items.length) items = fallbackItems(rows, people);
+
+    const body = composeMarketDay(day, items, list, closer);
+    const saved = await saveContent(ctx, league, {
+      program: 'mercado_do_dia',
+      scope: {},
+      tone: 'provocativo',
+      title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`,
+      body,
+      data: { plain: true, marketDay: { day, messages: rows.length, people: list.length, via } },
+      missing: [],
+      actorId: u.id,
+    });
+    return { id: saved.id, title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`, body, messages: rows.length, people: list.length, via };
+  });
+}

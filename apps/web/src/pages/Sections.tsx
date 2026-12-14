@@ -11,6 +11,7 @@ import { Memes } from './Memes';
 import { ArteJogo } from './ArteJogo';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
+import { MercadoDia } from './MercadoDia';
 import { Stats } from './Stats';
 import { Central } from './Central';
 import { Bolao } from './Bolao';
@@ -89,6 +90,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
     name: 'Conversa',
     hint: 'Feito para o grupo responder e votar',
     tiles: [
+      { key: 'mercado', title: 'Mercado do Dia', text: 'Os anúncios de negociação do grupo viram o resumo do mercado de hoje, com os técnicos marcados.', hot: true },
       { key: 'central', title: 'Central de Enquetes', text: 'Notícia real ligada ao técnico dono do jogador, virando enquete pronta.', hot: true },
       { key: 'bolao', title: 'Bolão da Rodada', text: 'Uma enquete por jogo, 1 ponto por acerto, ranking da temporada.', hot: true },
       { key: 'tribunal', title: 'Tribunal da Bola', text: 'Negócio ou decisão polêmica a julgamento: acusação, defesa e veredito.' },
@@ -160,6 +162,7 @@ export function Criar() {
   if (k === 'craque') return <>{back}<Craque /></>;
   if (k === 'time') return <>{back}<TimeRodada /></>;
   if (k === 'enquete') return <>{back}<Enquete /></>;
+  if (k === 'mercado') return <>{back}<MercadoDia /></>;
   if (k === 'stats') return <>{back}<Stats /></>;
   if (k === 'curiosidades') return <>{back}<Stats mode="curiosidades" /></>;
   if (k === 'real') return <>{back}<Tendencias only="real" /></>;
