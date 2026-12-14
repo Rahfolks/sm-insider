@@ -1467,17 +1467,20 @@ function playerCard(cx: number, cy: number, p: { name: string; crest: string | n
   o += `<path d="${shape}" fill="url(#${id})" stroke="${t.edge}" stroke-width="${p.craque ? 5 : 3}" stroke-linejoin="round"/>`;
   // brilho diagonal
   o += `<path d="M${x + w * 0.55} ${y + 3} L${x + w - c + 2} ${y + 3} L${x + w * 0.2} ${y + h * 0.75} L${x + 3} ${y + h * 0.75} Z" fill="#FFFFFF" fill-opacity="0.12"/>`;
-  // nota e posição
-  o += text(p.rating.toFixed(0), x + 30, y + 54, { font: F.black, size: 46, anchor: 'middle', fill: t.ink });
-  o += text('NOTA', x + 30, y + 72, { font: F.black, size: 13, anchor: 'middle', fill: t.sub, tracking: 0.1 });
-  o += text(p.pos ?? '', x + 30, y + 94, { font: F.black, size: 18, anchor: 'middle', fill: t.ink, tracking: 0.04 });
-  if (p.crest) o += `<image href="${p.crest}" x="${x + w - 50}" y="${y + 16}" width="36" height="36" preserveAspectRatio="xMidYMid meet"/>`;
+  // nota em destaque, no mesmo canto: selo escuro (dourado no craque) com o número grande
+  const nb = p.craque ? '#FFD23F' : '#0A0D12';
+  const nf = p.craque ? '#0A0D12' : p.rating >= 9 ? '#FFD23F' : '#FFFFFF';
+  o += `<rect x="${x + 8}" y="${y + 12}" width="52" height="64" rx="12" fill="${nb}" stroke="${t.edge}" stroke-width="2"/>`;
+  o += text(p.rating.toFixed(0), x + 34, y + 56, { font: F.black, size: p.rating >= 10 ? 38 : 44, anchor: 'middle', fill: nf });
+  o += text('NOTA', x + 34, y + 71, { font: F.black, size: 11, anchor: 'middle', fill: nf, tracking: 0.12 });
+  o += text(p.pos ?? '', x + 34, y + 96, { font: F.black, size: 18, anchor: 'middle', fill: t.ink, tracking: 0.04 });
   if (p.craque || p.mom) {
     const eu = emojiUri('⭐');
-    if (eu) o += `<image href="${eu}" x="${x + w - 44}" y="${y + 58}" width="26" height="26"/>`;
+    if (eu) o += `<image href="${eu}" x="${x + w - 40}" y="${y + 14}" width="28" height="28"/>`;
   }
-  // camisa no lugar do rosto
-  o += kitShirt(cx + 6, y + 86, 80, c1, c2, null, p.rating, false, true);
+  // escudo grande no centro da carta
+  if (p.crest) o += `<image href="${p.crest}" x="${cx - 34}" y="${y + 30}" width="84" height="84" preserveAspectRatio="xMidYMid meet" filter="url(#cardCrest)"/>`;
+  else o += crest(null, p.name, cx + 8, y + 72, 70);
   // nome
   const nm = up(p.name.split(' ').slice(-1)[0] ?? p.name);
   o += `<rect x="${x + 10}" y="${y + 126}" width="${w - 20}" height="2" fill="${t.sub}" fill-opacity="0.45"/>`;
@@ -1543,6 +1546,7 @@ function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   const kw = width(`TIME DA RODADA ${s.round} · ${s.formation}`, F.bold, 28, 0.12) + 40;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
+    <filter id="cardCrest" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity="0.35"/></filter>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
     <linearGradient id="pitchShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.35"/><stop offset="0.3" stop-color="#05070A" stop-opacity="0"/><stop offset="1" stop-color="#05070A" stop-opacity="0.25"/></linearGradient>
     <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.08 0"/></filter>
@@ -1552,7 +1556,7 @@ function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   ${brandLockup(W / 2, 110)}
   <rect x="${(W - kw) / 2}" y="206" width="${kw}" height="46" rx="23" fill="url(#brand)"/>
   ${text(`TIME DA RODADA ${s.round} · ${s.formation}`, W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
-  ${text('NÚMERO GRANDE = NOTA NA PARTIDA (1 A 10) · OURO 9-10 · PRATA 7-8 · BRONZE ATÉ 6', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
+  ${text('NÚMERO NO CANTO = NOTA NA PARTIDA (1 A 10) · OURO 9-10 · PRATA 7-8 · BRONZE ATÉ 6', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="${PAD - 10}" y="${bot + 18}" width="${W - PAD * 2 + 20}" height="${s.coachLine ? 108 : 70}" rx="16" fill="#0A0D12" fill-opacity="0.85"/>
