@@ -1,6 +1,7 @@
 import { applyMentions, inactiveTags } from './mentions.js';
 import { canPublish, zonedParts } from '@sm/core';
 import { activity, must, type AppContext } from './context.js';
+import { fetchRemoteImage } from './remoteImage.js';
 
 /** Limite de envios reais por grupo por dia (comporta o pós-jogo de uma rodada inteira + extras). */
 const DEFAULT_MAX_PER_DAY = 40;
@@ -95,7 +96,13 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
       messageId = `sim-${pubId}`;
     } else {
       if (ctx.wa.status().state !== 'connected') return fail('failed', 'WhatsApp desconectado no momento do envio.');
-      const img = pub.with_art === false ? null : await artworkBuffer(ctx, pub.content_id);
+      // arte gerada pelo app tem prioridade; sem ela, usa a imagem da notícia escolhida na Central (se houver)
+      const photoUrl = ((pub.content_items.data_snapshot as Record<string, unknown> | null)?.image as { url?: string } | undefined)?.url;
+      let img = pub.with_art === false ? null : await artworkBuffer(ctx, pub.content_id);
+      if (!img && pub.with_art !== false && photoUrl) {
+        img = await fetchRemoteImage(photoUrl);
+        if (!img) ctx.log.warn({ url: photoUrl }, 'não consegui baixar a imagem da notícia; enviando só o texto');
+      }
       messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text, tagged.mentions)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text, tagged.mentions)).messageId;
       // uma ou várias enquetes (o Bolão manda uma por jogo); a chave de cada uma fica guardada para ler os votos
       const snap = pub.content_items.data_snapshot ?? {};

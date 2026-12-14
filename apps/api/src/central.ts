@@ -8,6 +8,7 @@ import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js
 import { loadLeagueView } from './leagueView.js';
 import { topicsFor } from './memory.js';
 import { hubSuggestion } from './hub.js';
+import { safeImageUrl } from './remoteImage.js';
 import { COMPETITIONS, loadReal, realConfigured, teamKey, type RealMatch } from './realFootball.js';
 import type { LeagueRow } from './sync.js';
 
@@ -506,13 +507,17 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
         options: z.array(z.string().trim().min(1).max(100)).min(2).max(12),
         coachIds: z.array(z.string().uuid()).max(6).default([]),
         players: z.array(z.string().max(80)).max(6).default([]),
-        source: z.object({ name: z.string().max(80), url: z.string().max(500).nullable() }).nullable().default(null),
+        source: z.object({ name: z.string().max(80), url: z.string().max(500).nullable(), image: z.string().max(1000).nullable().optional() }).nullable().default(null),
         mentionAll: z.boolean().default(false),
+        /** manda a imagem da notícia como foto, com a mensagem de legenda */
+        withImage: z.boolean().default(false),
       })
       .parse(req.body);
     if (new Set(b.options.map((o) => o.toLowerCase())).size !== b.options.length) throw new HttpError(400, 'Tem opção repetida na enquete.');
     const league = await leagueOf(id);
     const isTribunal = b.category === 'tribunal';
+    const photo = b.withImage && b.source?.image && safeImageUrl(b.source.image) ? b.source.image : null;
+    if (b.withImage && b.source?.image && !photo) throw new HttpError(400, 'A imagem da notícia não tem um endereço https válido. Desmarque "enviar a imagem" e tente de novo.');
     const body = isTribunal ? `⚖️ *TRIBUNAL DA BOLA*\n\n${b.message}` : b.message;
     const saved = await saveContent(ctx, league, {
       program: isTribunal ? 'tribunal' : 'central_enquete',
@@ -525,6 +530,7 @@ export function registerCentral(app: FastifyInstance, ctx: AppContext) {
         mentionAll: b.mentionAll,
         poll: { question: b.question, options: b.options, meta: { kind: 'central', category: b.category } },
         central: { key: b.key, category: b.category, source: b.source },
+        ...(photo ? { image: { url: photo, from: 'source' } } : {}),
         topic: { key: b.players[0] ? `jogador:${b.players[0].toLowerCase()}` : `central:${b.key}`, title: b.players[0] ?? b.title, kind: b.category, coachIds: b.coachIds, players: b.players, line: b.question },
       },
       missing: [],
