@@ -363,7 +363,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     const raw = arr(body?.raw).slice(0, 30) as Array<{ url?: unknown; data?: unknown }>;
     const squads = arr(body?.squads).slice(0, 40) as Array<{ club?: unknown; players?: unknown }>;
     const reports = arr(body?.reports).slice(0, 40) as Report[];
-    if (!token || (!responses.length && !raw.length && !squads.length)) throw new HttpError(400, 'Nada para gravar.');
+    if (!token || (!responses.length && !raw.length && !squads.length && !reports.length)) throw new HttpError(400, 'Nada para gravar.');
 
     const hash = sha(token);
     const leagues = must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone,capture_token_hash').not('capture_token_hash', 'is', null), 'ligas') as Array<
@@ -396,7 +396,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     const squads = arr(body?.squads).slice(0, 40);
     const reports = arr(body?.reports).slice(0, 40);
     const gw = String(body?.gw ?? responses.map((r: Any) => r?.gwData?.setupID).find(Boolean) ?? '');
-    if (!/^\d{3,12}$/.test(gw) || (!responses.length && !raw.length && !squads.length)) throw new HttpError(400, 'Nada para gravar.');
+    if (!/^\d{3,12}$/.test(gw) || (!responses.length && !raw.length && !squads.length && !reports.length)) throw new HttpError(400, 'Nada para gravar.');
     const { data: league } = await ctx.db.from('leagues').select('id').eq('game_world_id', Number(gw)).maybeSingle();
     if (!league) throw new HttpError(404, 'Nenhuma liga do app com esse game world.');
     const divs: Array<[string, Any]> = [];
