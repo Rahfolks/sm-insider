@@ -10,7 +10,7 @@ type Data = { round: number; games: number; formation: string | null; team: P[];
 
 const chip = (p: P, craque = false) => (
   <div key={p.sm_player_id} className={`tr-chip${craque ? ' gold' : ''}`}>
-    <span className="tr-n">{p.rating}</span>
+    <span className="tr-n" title="Nota na partida">nota {p.rating}</span>
     <span className="tr-face">
       <img
         src={`https://cdn.soccerwiki.org/images/player/${p.photo ?? `${p.sm_player_id}.png`}`}

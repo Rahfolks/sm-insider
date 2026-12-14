@@ -1041,7 +1041,7 @@ body { background: var(--bg); font-family: var(--body); }
 .tr-chip.gold img { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
 .tr-chip b { background: rgba(10,13,18,.85); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-chip small { color: #fff; font-size: 11px; min-height: 13px; }
-.tr-n { position: absolute; top: -6px; right: 8px; background: var(--brand); color: #fff; font: 800 12px/1 var(--body); padding: 3px 6px; border-radius: 6px; }
+.tr-n { position: absolute; top: -8px; right: -2px; white-space: nowrap; background: var(--brand); color: #fff; font: 800 12px/1 var(--body); padding: 3px 6px; border-radius: 6px; }
 .tr-chip.gold .tr-n { background: #ffd23f; color: #0a0d12; }
 .tr-award { display: grid; gap: 2px; padding: 12px; border-radius: 12px; background: var(--raised); }
 .tr-award span { font: 700 12px/1 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
