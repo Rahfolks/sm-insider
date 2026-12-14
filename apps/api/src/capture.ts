@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
 import { ingestCups } from './cups.js';
+import { ingestReports, type Report } from './rodada.js';
 import { syncLeague, type LeagueRow } from './sync.js';
 
 /*
@@ -118,7 +119,7 @@ export function applyParsed(world: Record<string, Any>, divs: Record<string, Par
 const sha = (s: string) => createHash('sha256').update(s).digest();
 
 export function bookmarklet(apiUrl: string, token: string, clubs: string[] = []) {
-  const code = `(async()=>{const B=document.createElement('div');B.textContent='Donos da Bola: lendo a tabela…';B.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:12px;background:#FF4D2E;color:#fff;font:600 16px/1.3 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);const alert=m=>{B.textContent=m;setTimeout(()=>B.remove(),8000)};try{const T='${token}',A='${apiUrl}/capture';const ok=u=>{try{const x=new URL(u);return x.origin===location.origin&&x.pathname.endsWith('/competition-ajax.php')&&x.searchParams.get('action')==='league'}catch(e){return false}};const all=[...new Set(performance.getEntriesByType('resource').map(e=>e.name))];const urls=all.filter(ok);const other=all.filter(u=>{try{const x=new URL(u);return x.origin===location.origin&&/-ajax\\.php$/.test(x.pathname)&&!ok(u)}catch(e){return false}}).slice(0,25);const raw=[];for(const u of other){try{const r=await fetch(u,{credentials:'include'});if(!r.ok)continue;const d=await r.json().catch(()=>null);if(d&&typeof d==='object')raw.push({url:u,data:d})}catch(e){}}const C=${JSON.stringify(clubs)};const squads=[];const grab=(h,n)=>{let i=h.indexOf(n+' = ');if(i<0)return null;i=h.indexOf('{',i);let d=0,q=false,e=false;for(let j=i;j<h.length;j++){const c=h[j];if(q){if(e)e=false;else if(c==='\\\\')e=true;else if(c==='"')q=false;continue}if(c==='"')q=true;else if(c==='{')d++;else if(c==='}'){d--;if(!d){try{return JSON.parse(h.slice(i,j+1))}catch(x){return null}}}}return null};if(/soccermanager\\.com$/.test(location.hostname)){for(let k=0;k<C.length;k++){B.textContent='Donos da Bola: lendo elencos '+(k+1)+'/'+C.length+'…';try{const r=await fetch('/multiplayer.php?action=oppclub&clubid='+C[k]+'&xgw=0',{credentials:'include'});if(!r.ok)continue;const o=grab(await r.text(),'g_oppclubinitdata');const L=o&&o.SquadList&&o.SquadList.Players&&o.SquadList.Players.Full;if(!Array.isArray(L))continue;squads.push({club:String(o.clubID||C[k]),players:L.filter(p=>!p.youth).map(p=>({id:String(p.playerdataid),name:String(p.playername||''),surname:String(p.playersurname||''),rating:Number(p.rating)||null,value:Number(p.valueraw)||null,age:Number(p.age)||null,pos:String(p.playerpositionmainpos||'').replace(/<[^>]+>/g,''),apps:Number(p.app)||0,goals:Number(p.gs)||0,loaned:!!p.loaned}))})}catch(x){}}}if(!urls.length&&!raw.length&&!squads.length){alert('SM Insider: abra o Soccer Manager logado e toque no favorito de novo.');return}const got=[],seen=new Set();const get=async u=>{if(seen.has(u)||!ok(u))return null;seen.add(u);const r=await fetch(u,{credentials:'include'});if(!r.ok)return null;const d=await r.json().catch(()=>null);if(d&&d.gwData&&d.gwData.setupID&&d.tables){got.push({gwData:{setupID:d.gwData.setupID},tables:d.tables,fixtures:d.fixtures,results:d.results,playerTables:d.playerTables,compInfo:d.compInfo});return d}return null};for(const u of urls){const d=await get(u);if(!d)continue;const ids=(d.tables._leagueID||[]).map(String);const x=new URL(u);for(const [k,v] of [...x.searchParams]){if(!ids.includes(v))continue;for(const id of ids){if(id===v)continue;const y=new URL(x);y.searchParams.set(k,id);await get(y.href)}}}if(!got.length&&!raw.length&&!squads.length){alert('SM Insider: não achei dados nesta página. Abra a tabela da liga e tente de novo.');return}B.textContent='Donos da Bola: enviando…';const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,responses:got,raw,squads})});const j=await r.json().catch(()=>({}));alert('SM Insider: '+(j.message||j.error||('falha HTTP '+r.status)))}catch(e){alert('SM Insider: '+e.message)}})();`;
+  const code = `(async()=>{const B=document.createElement('div');B.textContent='Donos da Bola: lendo a tabela…';B.style.cssText='position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border-radius:12px;background:#FF4D2E;color:#fff;font:600 16px/1.3 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);const alert=m=>{B.textContent=m;setTimeout(()=>B.remove(),8000)};try{const T='${token}',A='${apiUrl}/capture';const ok=u=>{try{const x=new URL(u);return x.origin===location.origin&&x.pathname.endsWith('/competition-ajax.php')&&x.searchParams.get('action')==='league'}catch(e){return false}};const all=[...new Set(performance.getEntriesByType('resource').map(e=>e.name))];const urls=all.filter(ok);const other=all.filter(u=>{try{const x=new URL(u);return x.origin===location.origin&&/-ajax\\.php$/.test(x.pathname)&&!ok(u)}catch(e){return false}}).slice(0,25);const raw=[];for(const u of other){try{const r=await fetch(u,{credentials:'include'});if(!r.ok)continue;const d=await r.json().catch(()=>null);if(d&&typeof d==='object')raw.push({url:u,data:d})}catch(e){}}const C=${JSON.stringify(clubs)};const squads=[];const grab=(h,n)=>{let i=h.indexOf(n+' = ');if(i<0)return null;i=h.indexOf('{',i);let d=0,q=false,e=false;for(let j=i;j<h.length;j++){const c=h[j];if(q){if(e)e=false;else if(c==='\\\\')e=true;else if(c==='"')q=false;continue}if(c==='"')q=true;else if(c==='{')d++;else if(c==='}'){d--;if(!d){try{return JSON.parse(h.slice(i,j+1))}catch(x){return null}}}}return null};if(/soccermanager\\.com$/.test(location.hostname)){for(let k=0;k<C.length;k++){B.textContent='Donos da Bola: lendo elencos '+(k+1)+'/'+C.length+'…';try{const r=await fetch('/multiplayer.php?action=oppclub&clubid='+C[k]+'&xgw=0',{credentials:'include'});if(!r.ok)continue;const o=grab(await r.text(),'g_oppclubinitdata');const L=o&&o.SquadList&&o.SquadList.Players&&o.SquadList.Players.Full;if(!Array.isArray(L))continue;squads.push({club:String(o.clubID||C[k]),players:L.filter(p=>!p.youth).map(p=>({id:String(p.playerdataid),name:String(p.playername||''),surname:String(p.playersurname||''),rating:Number(p.rating)||null,value:Number(p.valueraw)||null,age:Number(p.age)||null,pos:String(p.playerpositionmainpos||'').replace(/<[^>]+>/g,''),apps:Number(p.app)||0,goals:Number(p.gs)||0,loaned:!!p.loaned}))})}catch(x){}}}if(!urls.length&&!raw.length&&!squads.length){alert('SM Insider: abra o Soccer Manager logado e toque no favorito de novo.');return}const got=[],seen=new Set();const get=async u=>{if(seen.has(u)||!ok(u))return null;seen.add(u);const r=await fetch(u,{credentials:'include'});if(!r.ok)return null;const d=await r.json().catch(()=>null);if(d&&d.gwData&&d.gwData.setupID&&d.tables){got.push({gwData:{setupID:d.gwData.setupID},tables:d.tables,fixtures:d.fixtures,results:d.results,playerTables:d.playerTables,compInfo:d.compInfo});return d}return null};for(const u of urls){const d=await get(u);if(!d)continue;const ids=(d.tables._leagueID||[]).map(String);const x=new URL(u);for(const [k,v] of [...x.searchParams]){if(!ids.includes(v))continue;for(const id of ids){if(id===v)continue;const y=new URL(x);y.searchParams.set(k,id);await get(y.href)}}}if(!got.length&&!raw.length&&!squads.length){alert('SM Insider: não achei dados nesta página. Abra a tabela da liga e tente de novo.');return}const fixes=[...new Set(got.flatMap(g=>Object.values((g.results&&g.results._data)||{}).flat().filter(m=>m&&String(m.played)==='1').map(m=>String(m.fixID))))].slice(0,30);const reports=[];const MR=(typeof MATCH_REPORT_SET_URL!=='undefined'&&MATCH_REPORT_SET_URL)||'matchreport-ajax-mobile.php';const side=(d,p)=>(d[p+'_playerid']||[]).map((mid,i)=>({mid:String(mid),pid:String((d[p+'_playerdataid']||[])[i]??''),name:String((d[p+'_playerSurname']||{})[i]||''),pos:Number((d[p+'_playerPos']||{})[i])||0,rating:Number((d[p+'_rating']||[])[i]),min:Number((d[p+'_timefinished']||[])[i])||0}));for(let k=0;k<fixes.length;k++){B.textContent='Donos da Bola: lendo notas '+(k+1)+'/'+fixes.length+'…';try{const r=await fetch('/'+MR.replace(/^\\//,'')+'?fixtureid='+fixes[k]+'&action=mr&ajx=y&scorecentre=1&as=0&cc=0&gettemplate=0',{credentials:'include'});if(!r.ok)continue;const d=await r.json().catch(()=>null);if(!d||!d.fixtureID)continue;reports.push({fix:String(d.fixtureID),date:d.TurnDate||null,comp:d.CompType||null,home:{club:String(d.HomeClubID),score:Number(d.HomeTeamScore)},away:{club:String(d.AwayClubID),score:Number(d.AwayTeamScore)},mom:String(d.ManOfMatch||''),goals:d.GoalScorers||{},assists:d.Assists||{},yc:d.YellowCards||{},rc:d.RedCards||{},subsOn:(d.SubsOn||[]).map(String),inj:(d.Injuries||[]).map(String),h:side(d,'h'),a:side(d,'a')})}catch(x){}}B.textContent='Donos da Bola: enviando…';const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,responses:got,raw,squads,reports})});const j=await r.json().catch(()=>({}));alert('SM Insider: '+(j.message||j.error||('falha HTTP '+r.status)))}catch(e){alert('SM Insider: '+e.message)}})();`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 
@@ -269,7 +270,7 @@ export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Ar
 
 
 /** Grava uma captura (tabelas, outras páginas, elencos). Usado pelo favorito e pela caixa de entrada. */
-export async function ingestCapture(ctx: AppContext, league: LeagueRow, responses: Any[], raw: Array<{ url?: unknown; data?: unknown }>, squads: Array<{ club?: unknown; players?: unknown }>) {
+export async function ingestCapture(ctx: AppContext, league: LeagueRow, responses: Any[], raw: Array<{ url?: unknown; data?: unknown }>, squads: Array<{ club?: unknown; players?: unknown }>, reports: Report[] = []) {
     const gw = String(league.game_world_id);
 
   // Outras páginas do SM (elenco de clube etc.): guarda o bruto e tenta extrair jogadores
@@ -284,7 +285,13 @@ export async function ingestCapture(ctx: AppContext, league: LeagueRow, response
     const c = await ingestCups(ctx, league.id, raw);
     if (c.matches) squadNote += ` Copas: ${c.matches} jogos (${c.comps.join(', ')}).`;
   }
-  if (!responses.length) return { ok: true, message: `Recebido.${squadNote}` };
+  if (!responses.length) {
+    if (reports.length) {
+      const rp = await ingestReports(ctx, league.id, reports);
+      squadNote += ` Notas: ${rp.players} jogadores em ${rp.matches} partidas.`;
+    }
+    return { ok: true, message: `Recebido.${squadNote}` };
+  }
 
   // Snapshot que a liga já usa (o mais recente que tem este game world)
   const heads = must(await ctx.db.from('sm_snapshots').select('user_id,updated_at').order('updated_at', { ascending: false }), 'snapshots') as Array<{ user_id: string }>;
@@ -313,6 +320,10 @@ export async function ingestCapture(ctx: AppContext, league: LeagueRow, response
   must(await ctx.db.from('sm_snapshots').update({ payload: target.payload, updated_at: importedAt }).eq('user_id', target.user_id), 'gravar snapshot');
   const runs = await syncLeague(ctx, league);
   const ok = runs.some((x) => x.status === 'success');
+  if (reports.length) {
+    const rp = await ingestReports(ctx, league.id, reports);
+    squadNote += ` Notas: ${rp.players} jogadores em ${rp.matches} partidas.`;
+  }
   const rounds = Object.entries(world as Record<string, Any>)
     .map(([n, d]) => `${n}: ${Math.max(0, ...(d.rows || []).map((x: Any) => x.games ?? 0))} jogos`)
     .join(' · ');
@@ -351,6 +362,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     const responses = arr(body?.responses).slice(0, 10);
     const raw = arr(body?.raw).slice(0, 30) as Array<{ url?: unknown; data?: unknown }>;
     const squads = arr(body?.squads).slice(0, 40) as Array<{ club?: unknown; players?: unknown }>;
+    const reports = arr(body?.reports).slice(0, 40) as Report[];
     if (!token || (!responses.length && !raw.length && !squads.length)) throw new HttpError(400, 'Nada para gravar.');
 
     const hash = sha(token);
@@ -362,7 +374,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
       return h.length === hash.length && timingSafeEqual(h, hash);
     });
     if (!league) throw new HttpError(401, 'Atalho inválido. Gere um novo em Configurações.');
-    return ingestCapture(ctx, league, responses, raw, squads);
+    return ingestCapture(ctx, league, responses, raw, squads, reports);
   });
 
   /*
@@ -382,6 +394,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     const responses = arr(body?.responses).slice(0, 10);
     const raw = arr(body?.raw).slice(0, 30);
     const squads = arr(body?.squads).slice(0, 40);
+    const reports = arr(body?.reports).slice(0, 40);
     const gw = String(body?.gw ?? responses.map((r: Any) => r?.gwData?.setupID).find(Boolean) ?? '');
     if (!/^\d{3,12}$/.test(gw) || (!responses.length && !raw.length && !squads.length)) throw new HttpError(400, 'Nada para gravar.');
     const { data: league } = await ctx.db.from('leagues').select('id').eq('game_world_id', Number(gw)).maybeSingle();
@@ -400,8 +413,9 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
       raw: raw.length,
       rawUrls: (raw as Array<{ url?: unknown }>).map((x) => String(x.url ?? '').replace(/sid=[^&]+/, 'sid=…').slice(0, 160)).slice(0, 30),
       squads: squads.length,
+      reports: reports.length,
     };
-    must(await ctx.db.from('sm_capture_inbox').insert({ league_id: league.id, payload: { responses, raw, squads }, summary }), 'caixa');
+    must(await ctx.db.from('sm_capture_inbox').insert({ league_id: league.id, payload: { responses, raw, squads, reports }, summary }), 'caixa');
     // guarda só as 5 mais recentes
     const { data: old } = await ctx.db.from('sm_capture_inbox').select('id').eq('league_id', league.id).order('created_at', { ascending: false }).range(5, 50);
     if (old?.length) await ctx.db.from('sm_capture_inbox').delete().in('id', old.map((o) => o.id));
@@ -421,7 +435,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     requireRole(u, id, 'league_admin');
     const row = must(await ctx.db.from('sm_capture_inbox').select('payload,status').eq('id', iid).eq('league_id', id).single(), 'captura') as { payload: Any; status: string };
     const league = must(await ctx.db.from('leagues').select('id,name,game_world_id,season,timezone').eq('id', id).single(), 'liga') as LeagueRow;
-    const r = await ingestCapture(ctx, league, arr(row.payload.responses), arr(row.payload.raw) as Array<{ url?: unknown; data?: unknown }>, arr(row.payload.squads) as Array<{ club?: unknown; players?: unknown }>);
+    const r = await ingestCapture(ctx, league, arr(row.payload.responses), arr(row.payload.raw) as Array<{ url?: unknown; data?: unknown }>, arr(row.payload.squads) as Array<{ club?: unknown; players?: unknown }>, arr(row.payload.reports) as Report[]);
     must(await ctx.db.from('sm_capture_inbox').update({ status: 'applied', applied_at: new Date().toISOString() }).eq('id', iid), 'marcar');
     await activity(ctx, { leagueId: id, actorId: u.id, action: 'capture.inbox_apply', entity: 'sm_capture_inbox', entityId: iid });
     return r;

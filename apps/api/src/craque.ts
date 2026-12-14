@@ -6,6 +6,7 @@ import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
 import { loadLeagueView } from './leagueView.js';
 import { pollResults } from './polls.js';
+import { notaDonos, roundAwards } from './rodada.js';
 import type { LeagueRow } from './sync.js';
 
 /*
@@ -27,6 +28,21 @@ export function registerCraque(app: FastifyInstance, ctx: AppContext) {
     const view = await loadLeagueView(ctx, league);
     const sug = craqueCandidates(view);
     const round = Math.max(0, ...Object.values(sug.rounds));
+    // com as notas dos relatórios, os 4 candidatos saem da Nota Donos (nota do SM + gols, assistências, craque da partida)
+    const aw = await roundAwards(ctx, id, round || undefined).catch(() => null);
+    if (aw && aw.round === round && aw.candidates.length >= 2) {
+      const clubOf = (sid: string) => view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === sid)?.name ?? '';
+      sug.candidates = aw.candidates.map((p) => {
+        const d = view.divisions.find((x) => x.standings.some((r) => r.smClubId === p.sm_club_id));
+        return {
+          player: p.name, smClubId: p.sm_club_id, club: clubOf(p.sm_club_id), division: d?.name ?? '', round, goals: p.goals,
+          matchId: String((p as unknown as { sm_fix_id?: number }).sm_fix_id ?? ''), score: `${p.team_goals}x${p.opp_goals}`,
+          coach: view.coaches.find((c) => c.smClubId === p.sm_club_id)?.name ?? '',
+          reasons: [`nota ${p.rating}`, p.goals ? `${p.goals} gol${p.goals > 1 ? 's' : ''}` : '', p.assists ? `${p.assists} assist.` : '', p.mom ? 'craque da partida' : ''].filter(Boolean),
+          points: notaDonos(p),
+        };
+      });
+    }
     const clubs = view.divisions.flatMap((d) => d.standings.map((r) => ({ smClubId: r.smClubId, club: r.name, division: d.name }))).sort((a, b) => a.club.localeCompare(b.club));
     const votes = must(await ctx.db.from('content_items').select('id,title,status,created_at,data_snapshot,programs!inner(key)').eq('league_id', id).eq('programs.key', 'craque_rodada').order('created_at', { ascending: false }).limit(6), 'votações') as Array<{ id: string; title: string; status: string; created_at: string; data_snapshot: { craque?: { round: number }; resultId?: string } }>;
     const open = await Promise.all(votes.map(async (v) => ({ id: v.id, title: v.title, status: v.status, created_at: v.created_at, round: v.data_snapshot?.craque?.round ?? null, resultId: v.data_snapshot?.resultId ?? null, results: await pollResults(ctx, v.id) })));

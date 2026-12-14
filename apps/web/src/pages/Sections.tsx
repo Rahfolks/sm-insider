@@ -18,6 +18,7 @@ import { Repost } from './Repost';
 import { Canal } from './Canal';
 import { Interacao } from './Interacao';
 import { Copas } from './Copas';
+import { TimeRodada } from './TimeRodada';
 import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
@@ -94,6 +95,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
       { key: 'cazetv', title: 'CazéTV', text: 'Cortes, memes e manchetes do canal virando enquete com o técnico ou repost marcando.', hot: true },
       { key: 'repost', title: 'Repassar do X / Instagram', text: 'Post da CazéTV, TNT e outras páginas com crédito, marcando o técnico do clube citado.', hot: true },
       { key: 'enquete', title: 'Enquete livre', text: 'Você escreve a pergunta e as opções; o app conta os votos.' },
+      { key: 'time', title: 'Time da Rodada', text: 'Melhor 11 pelas notas do SM, craque, técnico e bagre da rodada.', hot: true },
       { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, votação no grupo e arte do vencedor.' },
     ],
   },
@@ -156,6 +158,7 @@ export function Criar() {
   if (k === 'memes') return <>{back}<Memes /></>;
   if (k === 'arte') return <>{back}<ArteJogo /></>;
   if (k === 'craque') return <>{back}<Craque /></>;
+  if (k === 'time') return <>{back}<TimeRodada /></>;
   if (k === 'enquete') return <>{back}<Enquete /></>;
   if (k === 'stats') return <>{back}<Stats /></>;
   if (k === 'curiosidades') return <>{back}<Stats mode="curiosidades" /></>;

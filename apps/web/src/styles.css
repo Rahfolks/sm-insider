@@ -1033,3 +1033,18 @@ body { background: var(--bg); font-family: var(--body); }
 .cp-side small { color: var(--brand); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-score { font: 800 20px/1 var(--body); text-align: center; display: grid; gap: 2px; }
 .cp-score small { font: 600 11px/1 var(--body); color: var(--muted); }
+/* Time da Rodada */
+.tr-pitch { background: repeating-linear-gradient(180deg, #36a043 0 44px, #2e8b3a 44px 88px); border-radius: 14px; padding: 18px 8px; display: grid; gap: 18px; border: 3px solid rgba(255,255,255,.6); }
+.tr-line { display: flex; justify-content: space-around; gap: 6px; }
+.tr-chip { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; width: 84px; }
+.tr-chip img { width: 46px; height: 46px; object-fit: contain; background: #fff; border-radius: 50%; padding: 4px; border: 3px solid #fff; }
+.tr-chip.gold img { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
+.tr-chip b { background: rgba(10,13,18,.85); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-chip small { color: #fff; font-size: 11px; min-height: 13px; }
+.tr-n { position: absolute; top: -6px; right: 8px; background: var(--brand); color: #fff; font: 800 12px/1 var(--body); padding: 3px 6px; border-radius: 6px; }
+.tr-chip.gold .tr-n { background: #ffd23f; color: #0a0d12; }
+.tr-award { display: grid; gap: 2px; padding: 12px; border-radius: 12px; background: var(--raised); }
+.tr-award span { font: 700 12px/1 var(--body); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tr-award b { font: 800 20px/1.15 var(--body); }
+.tr-award small { color: var(--muted); }
+.tr-award.gold { background: #fff8db; } .tr-award.bad { background: #eef6ff; }

@@ -19,6 +19,7 @@ import { HttpError } from './auth.js';
 import { registerRoutes } from './routes.js';
 import { registerCapture } from './capture.js';
 import { registerCups } from './cups.js';
+import { registerRodada } from './rodada.js';
 import { registerMentions } from './mentions.js';
 import { registerPapo, runPapo } from './papo.js';
 import { registerMemeFactory } from './memefab.js';
@@ -69,6 +70,7 @@ export async function buildApp(ctx: AppContext) {
   registerBolao(app, ctx);
   registerBolaoPublic(app, ctx);
   registerCups(app, ctx);
+  registerRodada(app, ctx);
   registerEngagement(app, ctx);
   registerCallouts(app, ctx);
   registerMemory(app, ctx);

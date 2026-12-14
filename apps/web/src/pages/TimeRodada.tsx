@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { api, go, useAsync } from '../lib';
+import { Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
+import { PublishPanel } from './Editorial';
+import type { ContentRow } from './Insider';
+
+type G = 'GK' | 'DEF' | 'MID' | 'ATT';
+type P = { sm_player_id: number; sm_club_id: string; name: string; pos_group: G; rating: number; minutes: number; goals: number; assists: number; mom: boolean; team_goals: number; opp_goals: number; nota: number; club: string; coach: string | null; opp: string };
+type Data = { round: number; games: number; formation: string | null; team: P[]; craque: P; bagre: P | null; fiasco: P[]; candidates: P[]; topClub: { smClubId: string; players: number; club: string; coach: string | null } | null; rounds: number[] };
+
+const chip = (p: P, craque = false) => (
+  <div key={p.sm_player_id} className={`tr-chip${craque ? ' gold' : ''}`}>
+    <span className="tr-n">{p.rating}</span>
+    <img src={`/crests/${p.sm_club_id}.png`} alt="" />
+    <b>{p.name.split(' ').slice(-1)[0]}</b>
+    <small>{p.goals ? `${'⚽'.repeat(Math.min(p.goals, 3))} ` : ''}{p.assists ? `${p.assists}A ` : ''}{p.mom ? '⭐' : ''}</small>
+  </div>
+);
+const stat = (p: P) => `${p.club}${p.coach ? ` · @${p.coach}` : ''} · nota ${p.rating}${p.goals ? ` · ${p.goals} gol${p.goals > 1 ? 's' : ''}` : ''}${p.assists ? ` · ${p.assists} assist.` : ''}${p.mom ? ' · craque da partida' : ''} · ${p.team_goals}×${p.opp_goals} vs ${p.opp}`;
+
+/** Time da Rodada: melhor 11 pelas notas do SM com bônus, craque, técnico da rodada e o bagre. */
+export function TimeRodada() {
+  const { league } = useApp();
+  const toast = useToast();
+  const [round, setRound] = useState<number | undefined>(undefined);
+  const d = useAsync(() => api<Data>(`/leagues/${league.id}/rodada-awards${round ? `?round=${round}` : ''}`), [league.id, round]);
+  const [bagre, setBagre] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ id: string; body: string; art: string | null } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+
+  const montar = async () => {
+    if (!d.data) return;
+    setBusy(true);
+    try {
+      setOut(await api(`/leagues/${league.id}/rodada-awards/post`, { method: 'POST', body: { round: d.data.round, bagre, art: true } }));
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await api(`/content/${out.id}/approve`, { method: 'POST' });
+      setPublishing({ id: out.id, status: 'approved', title: 'Time da Rodada', body: out.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'time_rodada', name: 'Time da Rodada' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+
+  return (
+    <div className="wrap stack">
+      <header className="sec-head">
+        <div>
+          <p className="kicker">Time da Rodada</p>
+          <h1 className="sec-title">Os 11 que jogaram de verdade</h1>
+          <p className="sm muted" style={{ margin: 0 }}>Notas das partidas no Soccer Manager. Gol (zagueiro vale mais), assistência, craque da partida e jogo sem sofrer gol dão bônus; cartão tira. O app testa as formações e fica com a mais forte.</p>
+        </div>
+        {d.data && d.data.rounds.length > 1 && (
+          <div className="chips">{d.data.rounds.slice(0, 6).map((r) => <button key={r} className={d.data!.round === r ? 'on' : ''} onClick={() => setRound(r)}>R{r}</button>)}</div>
+        )}
+      </header>
+      {d.error && <ErrorBox error={d.error} retry={d.reload} />}
+      {d.loading && !d.data ? <Loading lines={6} /> : d.data && (
+        <div className="grid">
+          <section className="card c7">
+            <h2 className="h2">Rodada {d.data.round} · {d.data.formation} <span className="muted sm">({d.data.games} jogos)</span></h2>
+            <div className="tr-pitch">
+              {(['ATT', 'MID', 'DEF', 'GK'] as G[]).map((g) => <div key={g} className="tr-line">{d.data!.team.filter((p) => p.pos_group === g).map((p) => chip(p, p.sm_player_id === d.data!.craque.sm_player_id))}</div>)}
+            </div>
+          </section>
+          <section className="card c5 stack">
+            <div className="tr-award gold"><span>🏆 Craque da rodada</span><b>{d.data.craque.name}</b><small>{stat(d.data.craque)}</small></div>
+            {d.data.topClub && d.data.topClub.players >= 2 && <div className="tr-award"><span>🧠 Técnico da rodada</span><b>{d.data.topClub.coach ? `@${d.data.topClub.coach}` : d.data.topClub.club}</b><small>{d.data.topClub.club} emplacou {d.data.topClub.players} no time</small></div>}
+            {d.data.bagre && <div className="tr-award bad"><span>🐟 Bagre da rodada</span><b>{d.data.bagre.name}</b><small>{stat(d.data.bagre)}</small></div>}
+            <label className="check"><input type="checkbox" checked={bagre} onChange={(e) => setBagre(e.target.checked)} /> Incluir o Bagre no post</label>
+            <button className="btn pri" disabled={busy} onClick={montar}>{busy ? <span className="spin" /> : '⭐ Montar post do Time da Rodada'}</button>
+            <div className="sm muted">Candidatos ao Craque (votação): {d.data.candidates.map((c) => `${c.name} (${c.rating})`).join(', ')}</div>
+            <button className="btn" onClick={() => go('criar/craque')}>🗳️ Abrir votação do Craque com esses 4</button>
+          </section>
+        </div>
+      )}
+      {!d.loading && !d.data && !d.error && <Empty title="Sem notas ainda">Sincronize com o Soccer Manager: os relatórios das partidas vêm junto.</Empty>}
+
+      <Sheet open={!!out && !publishing} onClose={() => setOut(null)}>
+        {out && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}>⭐ Time da Rodada</h2>
+            {out.art && <img className="bl-art" src={out.art} alt="Arte do Time da Rodada" />}
+            <pre className="cq-body">{out.body}</pre>
+            <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+          </>
+        )}
+      </Sheet>
+      <Sheet open={!!publishing} onClose={() => { setPublishing(null); setOut(null); }}>
+        {publishing && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar Time da Rodada</h2>
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setOut(null); toast('Time da Rodada enviado.'); }} />
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}

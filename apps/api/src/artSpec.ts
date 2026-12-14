@@ -195,6 +195,12 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   }
 
   switch (c.programKey) {
+    case 'time_rodada': {
+      const tr = c.data.timeRodada as { round: number; formation: string; craque: string; coachLine: string | null; players: Array<{ name: string; smClubId: string; club: string; nota: number; rating: number; goals: number; assists: number; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }> } | undefined;
+      if (!tr) break;
+      const players = await Promise.all(tr.players.map(async (p) => ({ ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null })));
+      return { kind: 'timeRodada', round: tr.round, formation: tr.formation, footer: `Temporada ${season} · notas do Soccer Manager`, players, craque: tr.craque, coachLine: tr.coachLine };
+    }
     case 'bolao_rodada': {
       const bl = c.data.bolao as { division: string; round: number; title: string; matchIds: string[] } | undefined;
       if (!bl) break;
