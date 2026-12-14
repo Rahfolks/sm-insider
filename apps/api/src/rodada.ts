@@ -201,7 +201,7 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
       ...(['GK', 'DEF', 'MID', 'ATT'] as PosGroup[]).map((g) => `${G[g]} *${GN[g]}*\n${a.team.filter((p) => p.pos_group === g).map(line).join('\n')}`),
       `🏆 *CRAQUE DA RODADA*\n*${c.name}* · ${clubName(c.sm_club_id)}${tag(c.sm_club_id)}\nnota ${c.rating}${icons(c) ? `  ${icons(c)}` : ''} · ${c.team_goals}×${c.opp_goals} contra ${clubName(c.opp_club_id)}${quips.craque ? `\n${quips.craque}` : ''}`,
     ];
-    if (a.topClub && a.topClub.players >= 2) blocks.push(`🧠 *TÉCNICO DA RODADA*\n${coach(a.topClub.smClubId) ? `@${coach(a.topClub.smClubId)}` : clubName(a.topClub.smClubId)} · ${a.topClub.players} do ${clubName(a.topClub.smClubId)} no time${quips.tecnico ? `\n${quips.tecnico}` : ''}`);
+    if (a.topClub && a.topClub.players >= 2) blocks.push(`🧠 *TÉCNICO DA RODADA*\n${coach(a.topClub.smClubId) ? `@${coach(a.topClub.smClubId)}` : clubName(a.topClub.smClubId)} · emplacou ${a.topClub.players} jogadores no time${quips.tecnico ? `\n${quips.tecnico}` : ''}`);
     if (b.bagre && a.bagre) blocks.push(`🐟 *BAGRE DA RODADA*\n*${a.bagre.name}* · ${clubName(a.bagre.sm_club_id)}${tag(a.bagre.sm_club_id)}\nnota ${a.bagre.rating} · ${a.bagre.team_goals}×${a.bagre.opp_goals} contra ${clubName(a.bagre.opp_club_id)}${quips.bagre ? `\n${quips.bagre}` : ''}`);
     blocks.push('_⚽ gol · 🅰️ assistência · ⭐ craque da partida_\n_Nota do Soccer Manager; gol, assistência, craque da partida e jogo sem sofrer gol dão bônus na escalação._');
     // linha em branco entre os blocos para ler fácil no WhatsApp
