@@ -29,6 +29,9 @@ export interface Report {
   a: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number }>;
 }
 
+/** "Víctor OSIMHEN" / "M.GIBBS-WHITE" → "Víctor Osimhen" / "M. Gibbs-White". */
+export const prettyName = (n: string) =>
+  n.replace(/\.(?=\S)/g, '. ').split(/\s+/).map((w) => (w.length > 1 && w === w.toUpperCase() ? w.toLowerCase().replace(/(^|[-'])([a-zà-ú])/g, (_m, a: string, b: string) => a + b.toUpperCase()) : w)).join(' ').trim();
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])([a-zà-ú])/g, (_m, a: string, b: string) => a + b.toUpperCase());
 
 /** Linhas de nota por jogador de um relatório do SM (só quem entrou em campo). */
@@ -117,7 +120,7 @@ export async function roundAwards(ctx: AppContext, leagueId: string, round?: num
   }
   if (!r) return null;
   const { data } = await ctx.db.from('match_player_stats').select('*').eq('league_id', leagueId).eq('comp', 'league').eq('round_number', r);
-  const stats = ((data ?? []) as Any[]).map((x) => ({ ...x, rating: Number(x.rating) })) as PStat[];
+  const stats = ((data ?? []) as Any[]).map((x) => ({ ...x, rating: Number(x.rating), name: prettyName(String(x.name)) })) as PStat[];
   if (!stats.length) return null;
   const { best, scored } = bestEleven(stats);
   const craque = scored[0]!;

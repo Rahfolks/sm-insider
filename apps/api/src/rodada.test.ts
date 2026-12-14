@@ -25,3 +25,11 @@ describe('time da rodada', () => {
     expect(rows[1]).toMatchObject({ assists: 1, name: 'De Bruyne' });
   });
 });
+import { prettyName } from './rodada.js';
+describe('nomes', () => {
+  it('arruma caixa alta do SM', () => {
+    expect(prettyName('Víctor OSIMHEN')).toBe('Víctor Osimhen');
+    expect(prettyName('M.GIBBS-WHITE')).toBe('M. Gibbs-White');
+    expect(prettyName('Doué')).toBe('Doué');
+  });
+});
