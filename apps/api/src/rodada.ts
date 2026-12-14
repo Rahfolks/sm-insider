@@ -171,7 +171,9 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
     const clubName = (sid: string) => view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === sid)?.name ?? '';
     const coach = (sid: string) => view.coaches.find((c) => c.smClubId === sid)?.name ?? null;
     const tag = (sid: string) => (coach(sid) ? ` · @${coach(sid)}` : '');
-    const line = (p: PStat & { nota: number }) => `${p.name} (${clubName(p.sm_club_id)}) ${p.rating}${p.goals ? ` · ${p.goals} gol${p.goals > 1 ? 's' : ''}` : ''}${p.assists ? ` · ${p.assists} assist.` : ''}${p.mom ? ' · ⭐' : ''}`;
+    // uma linha por jogador: nome em negrito, clube, técnico marcado, nota e os ícones do jogo
+    const icons = (p: PStat) => `${'⚽'.repeat(Math.min(p.goals, 4))}${'🅰️'.repeat(Math.min(p.assists, 3))}${p.mom ? '⭐' : ''}`;
+    const line = (p: PStat & { nota: number }) => `• *${p.name}* · ${clubName(p.sm_club_id)}${tag(p.sm_club_id)}\n   nota ${p.rating}${icons(p) ? `  ${icons(p)}` : ''}`;
     const G: Record<PosGroup, string> = { GK: '🧤', DEF: '🛡️', MID: '🎩', ATT: '🎯' };
     const c = a.craque;
     const facts = [
@@ -193,16 +195,17 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
         /* sem legenda */
       }
     }
-    const body = [
-      `⭐ *TIME DA RODADA ${a.round}* · ${a.formation}`,
-      ...(['GK', 'DEF', 'MID', 'ATT'] as PosGroup[]).map((g) => `${G[g]} ${a.team.filter((p) => p.pos_group === g).map(line).join(' | ')}`),
-      '',
-      `🏆 *Craque da rodada:* ${c.name} (${clubName(c.sm_club_id)}${tag(c.sm_club_id)}), nota ${c.rating}${c.goals ? `, ${c.goals} gol${c.goals > 1 ? 's' : ''}` : ''}${c.assists ? `, ${c.assists} assist.` : ''}${quips.craque ? `\n${quips.craque}` : ''}`,
-      a.topClub && a.topClub.players >= 2 ? `🧠 *Técnico da rodada:* ${coach(a.topClub.smClubId) ? `@${coach(a.topClub.smClubId)}` : clubName(a.topClub.smClubId)} emplacou ${a.topClub.players} no time${quips.tecnico ? `\n${quips.tecnico}` : ''}` : '',
-      b.bagre && a.bagre ? `🐟 *Bagre da rodada:* ${a.bagre.name} (${clubName(a.bagre.sm_club_id)}${tag(a.bagre.sm_club_id)}), nota ${a.bagre.rating}${quips.bagre ? `\n${quips.bagre}` : ''}` : '',
-      '',
-      '_Notas do Soccer Manager; gol, assistência, craque da partida e jogo sem sofrer gol dão bônus._',
-    ].filter((x, i, arr) => x !== '' || (arr[i - 1] !== '' && i > 0)).join('\n');
+    const GN: Record<PosGroup, string> = { GK: 'GOLEIRO', DEF: 'DEFESA', MID: 'MEIO-CAMPO', ATT: 'ATAQUE' };
+    const blocks: string[] = [
+      `⭐ *TIME DA RODADA ${a.round}*\n_Formação ${a.formation}_`,
+      ...(['GK', 'DEF', 'MID', 'ATT'] as PosGroup[]).map((g) => `${G[g]} *${GN[g]}*\n${a.team.filter((p) => p.pos_group === g).map(line).join('\n')}`),
+      `🏆 *CRAQUE DA RODADA*\n*${c.name}* · ${clubName(c.sm_club_id)}${tag(c.sm_club_id)}\nnota ${c.rating}${icons(c) ? `  ${icons(c)}` : ''} · ${c.team_goals}×${c.opp_goals} contra ${clubName(c.opp_club_id)}${quips.craque ? `\n${quips.craque}` : ''}`,
+    ];
+    if (a.topClub && a.topClub.players >= 2) blocks.push(`🧠 *TÉCNICO DA RODADA*\n${coach(a.topClub.smClubId) ? `@${coach(a.topClub.smClubId)}` : clubName(a.topClub.smClubId)} · ${a.topClub.players} do ${clubName(a.topClub.smClubId)} no time${quips.tecnico ? `\n${quips.tecnico}` : ''}`);
+    if (b.bagre && a.bagre) blocks.push(`🐟 *BAGRE DA RODADA*\n*${a.bagre.name}* · ${clubName(a.bagre.sm_club_id)}${tag(a.bagre.sm_club_id)}\nnota ${a.bagre.rating} · ${a.bagre.team_goals}×${a.bagre.opp_goals} contra ${clubName(a.bagre.opp_club_id)}${quips.bagre ? `\n${quips.bagre}` : ''}`);
+    blocks.push('_⚽ gol · 🅰️ assistência · ⭐ craque da partida_\n_Nota do Soccer Manager; gol, assistência, craque da partida e jogo sem sofrer gol dão bônus na escalação._');
+    // linha em branco entre os blocos para ler fácil no WhatsApp
+    const body = blocks.join('\n\n');
     const tr = {
       round: a.round, formation: a.formation ?? '', craque: `${c.name} · ${clubName(c.sm_club_id)}`,
       coachLine: a.topClub && a.topClub.players >= 2 && coach(a.topClub.smClubId) ? `Técnico da rodada: @${coach(a.topClub.smClubId)} (${a.topClub.players} no time)` : null,
