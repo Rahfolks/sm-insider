@@ -226,7 +226,7 @@ const LEVELS: Array<[string, string]> = [['leve', 'Leve'], ['provocativo', 'Prov
 function Automaticos() {
   const { league } = useApp();
   const toast = useToast();
-  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number }>(`/leagues/${league.id}/settings`), [league.id]);
+  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number; auto_diario?: 'off' | 'fila' | 'enviar' }>(`/leagues/${league.id}/settings`), [league.id]);
   const memes = useAsync(() => api<{ auto: boolean; level: string }>(`/leagues/${league.id}/memes/ideas?only=__none__`), [league.id]);
   const save = async (fn: () => Promise<unknown>, ok: string, reload: () => void) => {
     try {
@@ -241,12 +241,21 @@ function Automaticos() {
     <div className="wrap">
       <section className="card">
         <h2 className="h2">O que o app prepara sozinho</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Tudo vira rascunho na Fila. Nada é enviado ao grupo sem a sua aprovação.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>Tudo vira rascunho na Fila. Nada é enviado ao grupo sem a sua aprovação, exceto o Diário da Bola se você escolher "Enviar sozinho".</p>
         <div className="stack">
           <label className="check">
             <input type="checkbox" checked={!!pos.data?.auto_pos_jogo} disabled={!pos.data} onChange={(e) => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_pos_jogo: e.target.checked } }), e.target.checked ? 'Pós-jogo automático ligado.' : 'Pós-jogo automático desligado.', pos.reload)} />
             Pós-jogo de cada confronto quando a rodada termina (texto, arte e uma pergunta por técnico)
           </label>
+          <div>
+            <div className="eyebrow">Diário da Bola quando a rodada de cada divisão termina</div>
+            <div className="chips">
+              {([['off', 'Desligado'], ['fila', 'Rascunho na Fila'], ['enviar', 'Enviar sozinho ao grupo oficial']] as const).map(([k, l]) => (
+                <button key={k} className={(pos.data?.auto_diario ?? 'off') === k ? 'on' : ''} disabled={!pos.data} onClick={() => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_diario: k } }), k === 'off' ? 'Diário automático desligado.' : k === 'fila' ? 'Diário automático: rascunho na Fila.' : 'Diário automático: envio sozinho ao grupo oficial.', pos.reload)}>{l}</button>
+              ))}
+            </div>
+            <p className="sm faint" style={{ margin: '6px 0 0' }}>Uma edição por divisão, com arte, assim que todos os jogos da rodada tiverem placar no app. No envio automático, a 2ª divisão sai 15 minutos depois da 1ª.</p>
+          </div>
           <label className="check">
             <input type="checkbox" checked={!!memes.data?.auto} disabled={!memes.data} onChange={(e) => save(() => api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { auto_memes: e.target.checked } }), e.target.checked ? 'Memes automáticos ligados.' : 'Memes automáticos desligados.', memes.reload)} />
             Três memes quando a rodada termina
