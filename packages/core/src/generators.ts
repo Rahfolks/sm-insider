@@ -629,7 +629,7 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
   const ads: Array<{ tipo: string; text: string; club: string }> = [];
   const used = new Set<string>();
   const add = (tipo: string, r: StandingRow, tpls: string[], v: Record<string, string | number>) => {
-    if (used.has(r.smClubId) || ads.length >= 8) return;
+    if (used.has(r.smClubId) || ads.length >= 6) return;
     used.add(r.smClubId);
     ads.push({ tipo, club: r.smClubId, text: fill(pickOne(tpls), { clube: r.name, tecnico: who(league, r.smClubId, r.name), pos: r.position, pts: r.points, ...v }) });
   };

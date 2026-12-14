@@ -623,39 +623,74 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
 }
 
-/* ---------- Classificados da Bola: página de anúncios em papel ---------- */
+/* ---------- Classificados da Bola: identidade Donos da Bola (estádio, selo e cards) ---------- */
+const AD_COLOR: Record<string, string> = { VENDE: '#FFD23F', DOA: '#FFD23F', TROCA: '#C9A7FF', ALUGA: '#C9A7FF', PROCURA: '#FF6B6B', DESAPARECID: '#FF6B6B', PERDEU: '#FF6B6B', ACHADOS: '#FF6B6B', PRECISA: '#FF8A3D', CONTRATA: '#FF8A3D', OFERECE: '#2FD07F', RECOMPENSA: '#FF6B6B' };
+const adColor = (tipo: string) => Object.entries(AD_COLOR).find(([k]) => up(tipo).startsWith(k))?.[1] ?? '#FFD23F';
+
 function classifiedsArt(s: Extract<ArtSpec, { kind: 'classifieds' }>): string {
-  const P = 48;
+  const accent = '#FFD23F';
   let b = '';
-  b += `<rect x="${P}" y="48" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
-  b += text('CLASSIFICADOS', W / 2, 160, { font: F.black, size: 128, anchor: 'middle', fill: PAPER.ink, tracking: 0.02, maxWidth: W - P * 2 });
-  b += text('DA BOLA · ANÚNCIOS PAGOS COM PONTOS PERDIDOS', W / 2, 196, { font: F.bold, size: 24, anchor: 'middle', fill: C.red, tracking: 0.14 });
-  b += `<rect x="${P}" y="214" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="262" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
-  b += text(up(s.title), P, 248, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 560 });
-  b += text(up(s.edition), W - P, 248, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1 });
-  // duas colunas de anúncios, cada um numa caixa
-  const gap = 24;
-  const colW = (W - P * 2 - gap) / 2;
-  const ys = [292, 292];
-  const maxY = H - 112;
-  for (const a of s.ads.slice(0, 8)) {
-    const col = ys[0]! <= ys[1]! ? 0 : 1;
-    const x = P + col * (colW + gap);
-    const lines = wrap(a.text, F.body, 23, colW - 36 - (a.crest ? 64 : 0), 6);
-    const h = 70 + lines.length * 29 + 18;
-    if (ys[col]! + h > maxY) continue;
-    const y = ys[col]!;
-    b += `<rect x="${x}" y="${y}" width="${colW}" height="${h}" fill="${PAPER.box}" stroke="${PAPER.ink}" stroke-width="2.5"/>`;
-    b += `<rect x="${x}" y="${y}" width="${colW}" height="52" fill="${PAPER.ink}"/>`;
-    b += text(up(a.tipo), x + 18, y + 38, { font: F.black, size: 34, fill: PAPER.bg, tracking: 0.06, maxWidth: colW - 36 });
-    if (a.crest) b += crest(a.crest, a.name ?? '', x + colW - 44, y + 96, 56);
-    lines.forEach((l, i) => (b += text(l, x + 18, y + 86 + i * 29, { font: F.body, size: 23, fill: PAPER.ink })));
-    ys[col] = y + h + gap;
-  }
-  b += `<rect x="${P}" y="${H - 92}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
-  b += text(up(s.footer), P, H - 44, { font: F.bold, size: 24, fill: PAPER.soft, tracking: 0.1, maxWidth: W - P * 2 - 260 });
-  b += text('DONOS DA BOLA', W - P, H - 44, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
+  // topo: marca à esquerda, rodada à direita (como o Craque da Rodada)
+  b += brandAvatar(PAD + 34, 86, 38);
+  b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+  b += text(up(s.edition), W - PAD, 102, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
+  // chapéu + selo inclinado
+  const kicker = up(s.title);
+  const kw = width(kicker, F.bold, 30, 0.12) + 40;
+  const ky = 196;
+  b += `<rect x="${PAD}" y="${ky}" width="${kw}" height="48" rx="24" fill="url(#brand)"/>`;
+  b += text(kicker, PAD + 20, ky + 35, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12 });
+  const eu = emojiUri('📌');
+  const stick = 'ANÚNCIOS';
+  const sw = width(stick, F.black, 30, 0.06) + (eu ? 74 : 36);
+  const sx = Math.min(PAD + kw + 18, W - PAD - sw);
+  b += `<g transform="rotate(-4 ${sx + sw / 2} ${ky + 24})"><rect x="${sx}" y="${ky - 2}" width="${sw}" height="52" rx="10" fill="${accent}"/>`;
+  if (eu) b += `<image href="${eu}" x="${sx + 14}" y="${ky + 8}" width="32" height="32"/>`;
+  b += text(stick, sx + (eu ? 56 : 18), ky + 36, { font: F.black, size: 30, fill: '#0A0D12', tracking: 0.06 }) + '</g>';
+  // manchete
+  b += text('CLASSIFICADOS', PAD, 372, { font: F.black, size: 132, fill: '#FFFFFF', maxWidth: W - PAD * 2 });
+  b += text('DA BOLA', PAD, 470, { font: F.black, size: 110, fill: accent });
+  b += text('ANÚNCIOS PAGOS COM PONTOS PERDIDOS', W - PAD, 462, { font: F.bold, size: 24, anchor: 'end', fill: '#D5DBE3', tracking: 0.1 });
+  b += `<rect x="${PAD}" y="494" width="120" height="8" rx="4" fill="${accent}"/><rect x="${PAD + 128}" y="494" width="60" height="8" rx="4" fill="#8E2DE2"/>`;
+  // cards em duas colunas
+  const ads = s.ads.slice(0, 6);
+  const top = 532;
+  const bottom = H - 104;
+  const gap = 18;
+  const rows = Math.max(1, Math.ceil(ads.length / 2));
+  const cw = (W - PAD * 2 + 32 - gap) / 2;
+  const ch = Math.min(250, (bottom - top - gap * (rows - 1)) / rows);
+  ads.forEach((a, i) => {
+    const x = PAD - 16 + (i % 2) * (cw + gap);
+    const y = top + Math.floor(i / 2) * (ch + gap);
+    const col = adColor(a.tipo);
+    b += `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="22" fill="#0A0D12" fill-opacity="0.84" stroke="#FFFFFF" stroke-opacity="0.08"/>`;
+    b += `<rect x="${x}" y="${y + 18}" width="6" height="${ch - 36}" rx="3" fill="${col}"/>`;
+    const tw = width(up(a.tipo), F.black, 28, 0.06) + 28;
+    b += `<rect x="${x + 22}" y="${y + 18}" width="${Math.min(tw, cw - 110)}" height="40" rx="8" fill="${col}"/>`;
+    b += text(up(a.tipo), x + 36, y + 48, { font: F.black, size: 28, fill: '#0A0D12', tracking: 0.06, maxWidth: cw - 138 });
+    if (a.crest) b += crest(a.crest, a.name ?? '', x + cw - 46, y + 40, 52);
+    const maxL = Math.max(2, Math.floor((ch - 90) / 32));
+    wrap(a.text, F.body, 26, cw - 50, maxL).forEach((l, k) => (b += text(l, x + 24, y + 96 + k * 32, { font: F.body, size: 26, fill: '#E6EAF0' })));
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0"/></filter>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#FFFFFF" fill-opacity="0.07"/></pattern>
+    <linearGradient id="dotfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>
+    <mask id="dotmask"><rect width="${W}" height="${H}" fill="url(#dotfade)"/></mask>
+    <linearGradient id="shadeAds" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.62"/><stop offset="0.3" stop-color="#05070A" stop-opacity="0.2"/><stop offset="0.45" stop-color="#05070A" stop-opacity="0.65"/><stop offset="1" stop-color="#05070A" stop-opacity="0.95"/></linearGradient>
+  </defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="url(#shadeAds)"/>
+  <rect width="${W}" height="${H}" fill="url(#dots)" mask="url(#dotmask)"/>
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+  ${b}
+  <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
+  ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
 }
 
 /* ---------- Manchetes: lista de manchetes sensacionalistas ---------- */
