@@ -47,3 +47,10 @@ describe('entrevista pré-jogo da final', () => {
     expect(b.match(/❓ @Leo,/g)?.length).toBe(2);
   });
 });
+
+import { stripLead } from './cupInterview.js';
+it('não repete o nome do técnico depois da marcação', () => {
+  expect(stripLead('@Jeff Emanuel', 'Jeff, vai querer outra?')).toBe('vai querer outra?');
+  expect(stripLead('@Coach LF', 'Coach LF, Sesko fez 2 gols')).toBe('Sesko fez 2 gols');
+  expect(stripLead('@Jeff Emanuel', 'Jeffinho é craque?')).toBe('Jeffinho é craque?');
+});

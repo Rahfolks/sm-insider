@@ -76,6 +76,14 @@ export function cupFacts(m: CupMatch, all: CupMatch[], stats: Stat[], coaches: C
   return L;
 }
 
+/** Tira o nome do técnico repetido no começo da pergunta ("@Jeff Emanuel, Jeff, ..."). */
+export const stripLead = (t: string, s: string) => {
+  const name = t.replace(/^@/, '').trim();
+  if (!name) return s;
+  const opts = [name, name.split(/\s+/)[0]!].filter((x) => x.length >= 2).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return s.replace(new RegExp(`^(?:${opts.join('|')})\\s*[,:!–-]\\s*`, 'i'), '').trim();
+};
+
 const Q_WIN = [
   'ganhar assim conta como mérito ou como sorte com bom marketing?',
   'o grupo já tá dizendo que foi o adversário que perdeu, não você que ganhou. Vai rebater?',
@@ -109,7 +117,7 @@ interface Out { headline: string; intro: string; home: string[]; away: string[];
 
 export function interviewBody(m: CupMatch, all: CupMatch[], o: Out, tag: (cid: string) => string) {
   const stage = cupStage(m.round_name);
-  const q = (t: string, s: string) => (t.startsWith('@') ? `❓ ${t}, ${lowerStart(s)}` : `❓ ${s}`);
+  const q = (t: string, s: string) => (t.startsWith('@') ? `❓ ${t}, ${lowerStart(stripLead(t, s))}` : `❓ ${stripLead(t, s)}`);
   const agg = aggregate(m, all);
   const w = winnerOf(m, all);
   const icon = (side: 'home' | 'away') => (w === side ? '🏆' : w ? '💀' : '🎙️');
@@ -187,7 +195,7 @@ export function rulePreInterview(m: CupMatch, tag: (cid: string) => string) {
 
 export function preInterviewBody(m: CupMatch, o: Out, tag: (cid: string) => string) {
   const stage = cupStage(m.round_name);
-  const q = (t: string, s: string) => (t.startsWith('@') ? `❓ ${t}, ${lowerStart(s)}` : `❓ ${s}`);
+  const q = (t: string, s: string) => (t.startsWith('@') ? `❓ ${t}, ${lowerStart(stripLead(t, s))}` : `❓ ${stripLead(t, s)}`);
   return (
     `🎙️ *ENTREVISTA PRÉ-JOGO · ${stage.toUpperCase()} · ${m.comp_name.toUpperCase()}*\n` +
     `*${o.headline}*\n` +
@@ -220,7 +228,7 @@ async function gptInterview(ctx: AppContext, leagueId: string, m: CupMatch, all:
             : 'Você é o repórter mais venenoso (e engraçado) do Donos da Bola, resenha de uma liga de Soccer Manager entre amigos num grupo de WhatsApp. Faz a ENTREVISTA PÓS-JOGO de copa, em português do Brasil. ' +
               'Objetivo: cutucar o orgulho dos dois técnicos até eles não aguentarem e responderem no grupo. Quem venceu leva ironia (a pose, a sorte, o próximo desafio, o que vai virar se cair na próxima); quem perdeu leva cobrança sem dó (o erro, o jogador que afundou, o caminho que não valeu nada, a zoeira que vai durar). Empate: os dois na berlinda. ') +
           'Use SOMENTE os fatos do pacote: não diga que alguém subiu, caiu, liderou ou perdeu posição se o pacote não disser isso com essas palavras; todo número e todo nome de jogador que você escrever precisa estar no pacote. Cada pergunta usa um fato concreto e diferente (jogador com nota ruim, gol, pênaltis, agregado, caminho, próximo adversário, posição na liga). ' +
-          'Perguntas curtas, que encurralam, impossíveis de responder com "vamos ver". Nada de tom de coletiva ("como avalia", "o que precisa melhorar", "priorizar"). Nenhuma pergunta começa com saudação. Não use @ nas perguntas: o app marca o técnico. ' +
+          'Perguntas curtas, que encurralam, impossíveis de responder com "vamos ver". Nada de tom de coletiva ("como avalia", "o que precisa melhorar", "priorizar"). Nenhuma pergunta começa com saudação nem com o nome do técnico. Não use @ nas perguntas: o app marca o técnico. ' +
           'Proibido clichê: "hora da verdade", "mostra quem manda", "sentiu falta", "bora", "chegou a hora", "responde no grupo", "conta no grupo". Zoeira só sobre futebol e a liga; sem ofensa pessoal nem palavrão. ' +
           'Formato JSON: {"headline": manchete curta até 70 caracteres, com veneno e deboche (nada de manchete neutra de agência), a partir do fato mais forte, ' + (mode === 'pre' ? '"intro": 2 frases debochadas sobre o que está em jogo e o momento de cada um, ' : '"intro": 2 frases debochadas contando o jogo e o que muda (sem tom de notícia neutra), ') + '"home": [2 perguntas ao técnico do mandante], "away": [2 perguntas ao técnico do visitante], "cta": UMA frase final até 140 caracteres, com 1 emoji, citando exatamente ' + tags.join(' e ') + ', com uma provocação específica deste confronto (aposta, profecia, desafio), nunca um convite genérico}.',
         input: `${mode === 'pre' ? `Pré-jogo: ${m.home_name} (mandante) × ${m.away_name}.` : `Mandante (${m.home_name}) ${role('home')}. Visitante (${m.away_name}) ${role('away')}.`} Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoid.length ? `\n\nJÁ USADO (não repita frases, estruturas nem piadas):\n${avoid.slice(0, 20).map((x) => `- ${x.slice(0, 140)}`).join('\n')}` : ''}`,
