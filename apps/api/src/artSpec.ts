@@ -217,10 +217,10 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
 
   switch (c.programKey) {
     case 'atualizacoes': {
-      const a = c.data.atualizacoes as { up: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }>; down: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }> } | undefined;
+      const a = c.data.atualizacoes as { mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }>; down: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }> } | undefined;
       if (!a) break;
       const dress = async (x: (typeof a.up)[number]) => ({ name: x.name, club: x.club, coach: x.coach, old: Number(x.old), new: Number(x.new), crest: x.smClubId ? (await ref(x.club, x.smClubId)).crest ?? null : null });
-      return { kind: 'atualizacoes', date: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }), up: await Promise.all(a.up.map(dress)), down: await Promise.all(a.down.map(dress)) };
+      return { kind: 'atualizacoes', mode: a.mode ?? 'nota', date: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }), up: await Promise.all(a.up.map(dress)), down: await Promise.all(a.down.map(dress)) };
     }
     case 'time_rodada': {
       const tr = c.data.timeRodada as { round: number; formation: string; craque: string; coachLine: string | null; players: Array<{ name: string; smClubId: string; club: string; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }> } | undefined;

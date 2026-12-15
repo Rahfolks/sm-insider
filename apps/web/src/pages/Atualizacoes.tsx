@@ -25,10 +25,15 @@ export function Atualizacoes() {
   const chosen = sel ?? all.filter((u) => !u.posted).map((u) => u.id);
   const toggle = (id: string) => setSel(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
 
-  const montar = async () => {
+  const [focus, setFocus] = useState<'nota' | 'valor'>('nota');
+  const valueIds = new Set([...(d.data?.valueUp ?? []), ...(d.data?.valueDown ?? [])].map((u) => u.id));
+  const nNota = chosen.filter((x) => !valueIds.has(x)).length;
+  const nValor = chosen.filter((x) => valueIds.has(x)).length;
+  const montar = async (f: 'nota' | 'valor') => {
     setBusy(true);
+    setFocus(f);
     try {
-      setOut(await api(`/leagues/${league.id}/player-updates/post`, { method: 'POST', body: { days, ids: chosen, art: true } }));
+      setOut(await api(`/leagues/${league.id}/player-updates/post`, { method: 'POST', body: { days, ids: chosen, art: true, focus: f } }));
       d.reload();
     } catch (e) {
       toast((e as Error).message, true);
@@ -39,7 +44,7 @@ export function Atualizacoes() {
   const enviar = async () => {
     if (!out) return;
     try {
-      await approveWithEdits(out.id, 'Atualização dos jogadores', out.body, !!out.edited);
+      await approveWithEdits(out.id, focus === 'valor' ? 'Valor de mercado' : 'Atualização dos jogadores', out.body, !!out.edited);
       setPublishing({ id: out.id, status: 'approved', title: 'Atualização dos jogadores', body: out.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'atualizacoes', name: 'Atualização dos jogadores' }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
@@ -84,14 +89,17 @@ export function Atualizacoes() {
               {(d.data.valueUp.length > 0 || d.data.valueDown.length > 0) && <section className="card c6 stack"><h2 className="h2">💰 Valor de mercado</h2>{[...d.data.valueUp, ...d.data.valueDown].map((u) => row(u, 'value'))}</section>}
               {d.data.moves.length > 0 && <section className="card c6 stack"><h2 className="h2">🔁 Trocaram de clube</h2>{d.data.moves.map((u) => row(u, 'move'))}</section>}
             </div>
-            <button className="btn pri" disabled={busy || !chosen.length} onClick={montar}>{busy ? <span className="spin" /> : `📊 Montar post com ${chosen.length} atualizações`}</button>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn pri" disabled={busy || !nNota} onClick={() => montar('nota')}>{busy && focus === 'nota' ? <span className="spin" /> : `📊 Post das notas (${nNota})`}</button>
+              <button className="btn pri" disabled={busy || !nValor} onClick={() => montar('valor')}>{busy && focus === 'valor' ? <span className="spin" /> : `💰 Post do valor de mercado (${nValor})`}</button>
+            </div>
           </>
         )
       )}
       <Sheet open={!!out && !publishing} onClose={() => setOut(null)}>
         {out && (
           <>
-            <h2 className="h2" style={{ fontSize: 28 }}>📊 Atualização dos jogadores</h2>
+            <h2 className="h2" style={{ fontSize: 28 }}>{focus === 'valor' ? '💰 Valor de mercado' : '📊 Atualização dos jogadores'}</h2>
             {out.art && <img className="bl-art" src={out.art} alt="Arte da atualização dos jogadores" />}
             <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
             <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>

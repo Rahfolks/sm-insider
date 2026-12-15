@@ -265,7 +265,7 @@ export type ArtSpec =
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
-  | { kind: 'atualizacoes'; date: string; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
+  | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
@@ -1851,7 +1851,11 @@ function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
 }
 
 /** Atualização dos jogadores: quem subiu e quem caiu de nota no SM, com escudo, técnico e a seta. */
+const moneyLabel = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace('.', ',').replace(',0', '')}M` : `${Math.round(v / 1e3)}mil`);
+
 function atualizacoesArt(s: Extract<ArtSpec, { kind: 'atualizacoes' }>): string {
+  const valor = s.mode === 'valor';
+  const lab = (v: number) => (valor ? moneyLabel(v) : String(v));
   const up = s.up.slice(0, 5), down = s.down.slice(0, 5);
   const rows = up.length + down.length;
   const sections = (up.length ? 1 : 0) + (down.length ? 1 : 0);
@@ -1869,33 +1873,37 @@ function atualizacoesArt(s: Extract<ArtSpec, { kind: 'atualizacoes' }>): string 
       const cs = Math.min(70, rh - 34);
       b += p.crest ? `<image href="${p.crest}" x="${PAD + 6}" y="${mid - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, p.club, PAD + 6 + cs / 2, mid, cs * 0.8);
       const tx = PAD + cs + 26;
-      b += text(up_(p.name), tx, mid - 2, { font: F.black, size: Math.min(36, rh * 0.32), fill: '#FFFFFF', maxWidth: W - tx - 330 });
-      b += text(`${p.club}${p.coach ? ` · @${p.coach}` : ''}`, tx, mid + 30, { font: F.bold, size: 22, fill: '#C9A7FF', maxWidth: W - tx - 330 });
+      b += text(up_(p.name), tx, mid - 2, { font: F.black, size: Math.min(36, rh * 0.32), fill: '#FFFFFF', maxWidth: W - tx - (valor ? 400 : 330) });
+      b += text(`${p.club}${p.coach ? ` · @${p.coach}` : ''}`, tx, mid + 30, { font: F.bold, size: 22, fill: '#C9A7FF', maxWidth: W - tx - (valor ? 400 : 330) });
       // nota antiga → nova
       const rx = W - PAD - 8;
-      b += `<rect x="${rx - 88}" y="${mid - 36}" width="88" height="72" rx="14" fill="${color}"/>`;
-      b += text(String(p.new), rx - 44, mid + 18, { font: F.black, size: 50, anchor: 'middle', fill: '#FFFFFF' });
-      const ax = rx - 120;
+      const nl = lab(p.new), ol = lab(p.old);
+      const bwid = Math.max(88, width(nl, F.black, valor ? 40 : 50, 0) + 28);
+      b += `<rect x="${rx - bwid}" y="${mid - 36}" width="${bwid}" height="72" rx="14" fill="${color}"/>`;
+      b += text(nl, rx - bwid / 2, mid + (valor ? 14 : 18), { font: F.black, size: valor ? 40 : 50, anchor: 'middle', fill: '#FFFFFF' });
+      const ax = rx - bwid - 32;
       b += `<path d="M${ax - 16} ${mid - 6} L${ax + 4} ${mid - 6} L${ax + 4} ${mid - 16} L${ax + 20} ${mid} L${ax + 4} ${mid + 16} L${ax + 4} ${mid + 6} L${ax - 16} ${mid + 6} Z" fill="${color}"/>`;
-      b += text(String(p.old), rx - 172, mid + 16, { font: F.black, size: 40, anchor: 'middle', fill: '#AEB7C2' });
+      b += text(ol, ax - 26, mid + 14, { font: F.black, size: valor ? 32 : 40, anchor: 'end', fill: '#AEB7C2' });
       const d = p.new - p.old;
-      b += text(`${d > 0 ? '+' : ''}${d}`, ax + 2, mid + 40, { font: F.black, size: 20, anchor: 'middle', fill: color });
+      const dl = valor ? `${d > 0 ? '+' : '-'}${moneyLabel(Math.abs(d))}` : `${d > 0 ? '+' : ''}${d}`;
+      b += text(dl, ax + 2, mid + 40, { font: F.black, size: 20, anchor: 'middle', fill: color });
       y += rh;
     }
     y += 4;
   };
   const up_ = (t: string) => up_x(t);
-  section('SUBIRAM', '#1FA855', up, 1);
-  section('CAÍRAM', '#E0353D', down, -1);
-  const kw = width('ATUALIZAÇÃO DOS JOGADORES', F.bold, 28, 0.12) + 40;
+  section(valor ? 'VALORIZARAM' : 'SUBIRAM', '#1FA855', up, 1);
+  section(valor ? 'DESVALORIZARAM' : 'CAÍRAM', '#E0353D', down, -1);
+  const head = valor ? 'VALOR DE MERCADO' : 'ATUALIZAÇÃO DOS JOGADORES';
+  const kw = width(head, F.bold, 28, 0.12) + 40;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient></defs>
   ${stadiumBg()}
   <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.6"/>
   ${brandLockup(W / 2, 110)}
   <rect x="${(W - kw) / 2}" y="206" width="${kw}" height="46" rx="23" fill="url(#brand)"/>
-  ${text('ATUALIZAÇÃO DOS JOGADORES', W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
-  ${text('NOTA DO JOGADOR NO SOCCER MANAGER · ANTES E AGORA', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
+  ${text(head, W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
+  ${text(valor ? 'VALOR DO JOGADOR NO SOCCER MANAGER · ANTES E AGORA' : 'NOTA DO JOGADOR NO SOCCER MANAGER · ANTES E AGORA', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
   ${text(up_x(s.date), PAD, H - 30, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
   ${text('@DONOSDABOLA', W - PAD, H - 30, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
