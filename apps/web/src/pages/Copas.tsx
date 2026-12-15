@@ -124,11 +124,78 @@ function PollMaker({ m, onClose }: { m: M; onClose: () => void }) {
   );
 }
 
+/** Entrevista pós-jogo provocativa de um jogo de copa: perguntas para os dois técnicos, arte com o placar e texto editável. */
+function InterviewMaker({ m, onClose }: { m: M; onClose: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const [aud, setAud] = useState<'tecnicos' | 'nenhum'>('tecnicos');
+  const [art, setArt] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState<string[]>([]);
+  const [out, setOut] = useState<{ id: string; art: string | null; body: string; note: string | null; edited?: boolean } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const name = `Pós-jogo · ${m.comp_name}`;
+  const gerar = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ id: string; art: string | null; body: string; note: string | null; questions: string[] }>(`/leagues/${league.id}/cups/${m.sm_fix_id}/interview`, { method: 'POST', body: { audience: aud, art, avoid: used.slice(-16) } });
+      setUsed((u) => [...u, ...r.questions]);
+      setOut(r);
+      if (r.note) toast(r.note);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await approveWithEdits(out.id, name, out.body, !!out.edited);
+      setPublishing({ id: out.id, status: 'approved', title: name, body: '', tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'copa_entrevista', name: 'Entrevista Pós-jogo de Copa' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  if (publishing)
+    return (
+      <>
+        <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar · {name}</h2>
+        <PublishPanel item={publishing} onDone={() => { toast('Entrevista enviada.'); onClose(); }} />
+      </>
+    );
+  return (
+    <div className="stack">
+      <div>
+        <span className="bl-kick">🎙️ Pós-jogo · {m.round_name ?? 'Copa'} · {m.comp_name}</span>
+        <h2 className="h2" style={{ margin: '6px 0 0', fontSize: 26 }}>{m.home_name} {m.home_score} × {m.away_score} {m.away_name}</h2>
+        {m.home_pen !== null && <div className="faint sm">Pênaltis {m.home_pen}–{m.away_pen}</div>}
+      </div>
+      <div className="sm muted">Duas perguntas venenosas para cada técnico: quem ganhou leva ironia, quem perdeu leva cobrança. Usa o placar, as notas dos jogadores, o caminho na copa e a tabela.</div>
+      <div className="chips">
+        {([['tecnicos', '🎯 Marcar os 2 técnicos'], ['nenhum', '👥 Sem marcar']] as const).map(([k, l]) => (
+          <button key={k} className={aud === k ? 'on' : ''} onClick={() => setAud(k)}>{l}</button>
+        ))}
+      </div>
+      <label className="check"><input type="checkbox" checked={art} onChange={(e) => setArt(e.target.checked)} /> 🎨 Gerar arte com o placar</label>
+      <button className="btn pri" disabled={busy} onClick={gerar}>{busy ? <span className="spin" /> : out ? '🎲 Outras perguntas' : '🎙️ Gerar entrevista'}</button>
+      {out && (
+        <div className="bl-out stack">
+          {out.art && <img className="bl-art" src={out.art} alt={`Arte do pós-jogo ${m.home_name} × ${m.away_name}`} />}
+          <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
+          <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Copas da liga e copas SMFA com os clubes da liga: próximos jogos, resultados e a enquete da final. */
 export function Copas() {
   const { league, view } = useApp();
   const d = useAsync(() => api<{ comps: Comp[]; updatedAt: string | null }>(`/leagues/${league.id}/cups`), [league.id]);
   const [poll, setPoll] = useState<M | null>(null);
+  const [talk, setTalk] = useState<M | null>(null);
   const coach = (id: string) => view?.coaches.find((c) => c.smClubId === id)?.name ?? null;
   if (d.error) return <ErrorBox error={d.error} retry={d.reload} />;
   if (d.loading && !d.data) return <Loading lines={4} />;
@@ -144,6 +211,7 @@ export function Copas() {
         <span className="cp-score">{m.played ? `${m.home_score} × ${m.away_score}` : '×'}{m.played && m.home_pen !== null && <small>pên. {m.home_pen}–{m.away_pen}</small>}</span>
         <span className="cp-side r"><span><b>{m.away_name}</b>{coach(m.away_id) && <small>@{coach(m.away_id)}</small>}</span><img src={`/crests/${m.away_id}.png`} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /></span>
       </div>
+      {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pós-jogo</button>}
       {!m.played && <button className={`btn sm ${isFinal(m.round_name) ? 'pri' : ''} cp-poll`} onClick={() => setPoll(m)}>{isFinal(m.round_name) ? '🏆 Enquete da final' : '📊 Enquete'}</button>}
     </div>
   );
@@ -179,6 +247,9 @@ export function Copas() {
       })}
       <Sheet open={!!poll} onClose={() => setPoll(null)}>
         {poll && <PollMaker key={poll.sm_fix_id} m={poll} onClose={() => setPoll(null)} />}
+      </Sheet>
+      <Sheet open={!!talk} onClose={() => setTalk(null)}>
+        {talk && <InterviewMaker key={talk.sm_fix_id} m={talk} onClose={() => setTalk(null)} />}
       </Sheet>
     </div>
   );

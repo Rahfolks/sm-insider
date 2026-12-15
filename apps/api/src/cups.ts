@@ -144,14 +144,17 @@ export function registerCups(app: FastifyInstance, ctx: AppContext) {
   });
 }
 
-const STAGE = (round: string | null) => {
+export const cupStage = (round: string | null) => {
   const r = (round ?? '').toLowerCase();
-  if (/semi/.test(r)) return 'Semifinal';
-  if (/quart/.test(r)) return 'Quartas de final';
-  if (/oitav/.test(r)) return 'Oitavas de final';
-  if (/final/.test(r)) return 'Final';
+  const leg = /jogo 1/.test(r) ? ' (ida)' : /jogo 2/.test(r) ? ' (volta)' : '';
+  if (/semi/.test(r)) return `Semifinal${leg}`;
+  if (/quart/.test(r)) return `Quartas de final${leg}`;
+  if (/oitav/.test(r)) return `Oitavas de final${leg}`;
+  if (/final/.test(r)) return `Final${leg}`;
+  if (/group|grupo/.test(r)) return `Fase de grupos (${(round ?? '').replace(/^group\s*/i, 'Grupo ')})`;
   return round ?? 'Copa';
 };
+const STAGE = cupStage;
 const ddmm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : null);
 
 /** Jogos já disputados de um clube na mesma copa, do mais antigo ao mais recente. */

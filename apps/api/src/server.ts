@@ -20,6 +20,7 @@ import { HttpError } from './auth.js';
 import { registerRoutes } from './routes.js';
 import { registerCapture } from './capture.js';
 import { registerCups } from './cups.js';
+import { registerCupInterview } from './cupInterview.js';
 import { registerRodada } from './rodada.js';
 import { registerAtualizacoes } from './atualizacoes.js';
 import { registerPush } from './push.js';
@@ -74,6 +75,7 @@ export async function buildApp(ctx: AppContext) {
   registerBolao(app, ctx);
   registerBolaoPublic(app, ctx);
   registerCups(app, ctx);
+  registerCupInterview(app, ctx);
   registerRodada(app, ctx);
   registerAtualizacoes(app, ctx);
   registerPush(app, ctx);

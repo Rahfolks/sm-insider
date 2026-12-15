@@ -1,4 +1,6 @@
-import {  bestRated,
+import { cupStage } from './cups.js';
+import {
+  bestRated,
   biggestUpset,
   findDivision,
   formPoints,
@@ -137,8 +139,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         sceneColors: scene === 'win' ? [winC, loseC] : [hc, ac],
       } as ArtSpec;
     }
-    if (c.programKey === 'copa_final' && c.data.copa) {
-      const k = c.data.copa as { comp: string; round: string | null; date: string | null; home: { id: string; name: string }; away: { id: string; name: string }; played?: boolean; score?: string | null };
+    if ((c.programKey === 'copa_final' || c.programKey === 'copa_entrevista') && c.data.copa) {
+      const k = c.data.copa as { comp: string; round: string | null; date: string | null; home: { id: string; name: string }; away: { id: string; name: string }; played?: boolean; score?: string | null; pens?: string | null; winner?: 'home' | 'away' | null };
       const side = async (x: { id: string; name: string }) => {
         const dv = view.divisions.find((d) => d.standings.some((r) => r.smClubId === x.id));
         const r = dv ? rowOf(dv, x.id) : undefined;
@@ -147,15 +149,34 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const hc = await crestColors(k.home.id);
       const ac = await crestColors(k.away.id);
       const isFinal = /final/i.test(k.round ?? '') && !/semi|quart|oitav/i.test(k.round ?? '');
+      const stage = cupStage(k.round);
+      if (k.played) {
+        const win = k.winner ?? null;
+        const winC = win === 'away' ? ac : hc, loseC = win === 'away' ? hc : ac;
+        return {
+          kind: 'capa',
+          kicker: `Pós-jogo · ${stage} · ${k.comp}`,
+          headline: gptHead ?? `${k.home.name} ${k.score} ${k.away.name}`,
+          sub: k.pens ? `Decidido nos pênaltis: ${k.pens}` : typeof c.data.sub === 'string' ? c.data.sub : undefined,
+          footer: `${k.comp} · Temporada ${season}`,
+          home: await side(k.home),
+          away: await side(k.away),
+          score: k.score ?? null,
+          colors: win ? [winC[0] ?? '', loseC[0] ?? ''] : [hc[0] ?? '', ac[0] ?? ''],
+          scene: win ? 'win' : 'draw',
+          sceneColors: win ? [winC, loseC] : [hc, ac],
+          sticker: isFinal && win ? ['🏆', 'CAMPEÃO', '#FFD23F'] : ['🎙️', 'ENTREVISTA', '#FFD23F'],
+        } as ArtSpec;
+      }
       return {
         kind: 'capa',
-        kicker: `${isFinal ? 'Final' : (k.round ?? 'Copa')} · ${k.comp}`,
+        kicker: `${isFinal ? 'Final' : stage} · ${k.comp}`,
         headline: gptHead ?? `${k.home.name} × ${k.away.name}: quem levanta a taça?`,
         sub: typeof c.data.sub === 'string' ? c.data.sub : (isFinal ? 'Quem levanta a taça? Vota na enquete do grupo' : 'Quem passa? Vota na enquete do grupo'),
         footer: `${k.comp} · Temporada ${season}`,
         home: await side(k.home),
         away: await side(k.away),
-        score: k.played ? k.score ?? null : null,
+        score: null,
         colors: [hc[0] ?? '', ac[0] ?? ''],
         scene: 'pre',
         sceneColors: [hc, ac],

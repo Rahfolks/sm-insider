@@ -2031,8 +2031,8 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
     b += `<rect x="${PAD - 16}" y="${stripY}" width="${W - PAD * 2 + 32}" height="150" rx="24" fill="#0A0D12" fill-opacity="0.82" stroke="#FFFFFF" stroke-opacity="0.08"/>`;
     b += crest(hs.crest, hs.name, PAD + 62, stripY + 75, 100);
     b += crest(as.crest, as.name, W - PAD - 62, stripY + 75, 100);
-    b += text(up(hs.name), PAD + 130, stripY + 68, { font: F.black, size: 40, fill: C.text, maxWidth: 300 });
-    b += text(up(as.name), W - PAD - 130, stripY + 68, { font: F.black, size: 40, anchor: 'end', fill: C.text, maxWidth: 300 });
+    b += text(up(hs.name), PAD + 130, stripY + 68, { font: F.black, size: 40, fill: C.text, maxWidth: s.score ? 255 : 300 });
+    b += text(up(as.name), W - PAD - 130, stripY + 68, { font: F.black, size: 40, anchor: 'end', fill: C.text, maxWidth: s.score ? 255 : 300 });
     const meta = (p: Side) => (p.pos ? `${p.pos}º · ${p.points ?? 0} PTS` : '');
     b += text(meta(hs), PAD + 130, stripY + 108, { font: F.bold, size: 28, fill: C.muted, tracking: 0.06 });
     b += text(meta(as), W - PAD - 130, stripY + 108, { font: F.bold, size: 28, anchor: 'end', fill: C.muted, tracking: 0.06 });
