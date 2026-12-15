@@ -1843,7 +1843,11 @@ function scoutArt(s: Extract<ArtSpec, { kind: 'scout' }>): string {
   b += text(`${s.home.score}×${s.away.score}`, W / 2, py + 120, { font: F.black, size: 118, anchor: 'middle', fill: '#FFFFFF' });
   if (s.home.pen !== null && s.away.pen !== null) b += text(`PÊNALTIS ${s.home.pen}–${s.away.pen}`, W / 2, py + 162, { font: F.black, size: 28, anchor: 'middle', fill: '#FFD23F', tracking: 0.08 });
   // estatísticas
-  const sy = py + ph + 50, rowH = 76, bw = 360;
+  const vLines = s.verdict ? wrap(s.verdict, F.bodyBold, 26, W - PAD * 2 - 40, 2) : [];
+  const sy = py + ph + 50, bw = 360;
+  const tail = 14 + 176 + 200 + (vLines.length ? 48 + 30 + vLines.length * 34 : 0);
+  const over = sy + 40 + s.stats.length * 76 + tail - (H - 60);
+  const rowH = over > 0 ? Math.max(60, 76 - Math.ceil(over / Math.max(1, s.stats.length))) : 76;
   b += text('NÚMEROS DO JOGO', W / 2, sy, { font: F.black, size: 30, anchor: 'middle', fill: '#FFD23F', tracking: 0.14 });
   s.stats.forEach((st, i) => {
     const y = sy + 40 + i * rowH;
@@ -1882,7 +1886,7 @@ function scoutArt(s: Extract<ArtSpec, { kind: 'scout' }>): string {
     b += text(up(s.away.tactic ?? '—'), W - PAD, ty + 28, { font: F.bold, size: 24, anchor: 'end', fill: '#E6E9EE', maxWidth: W / 2 - PAD - 70, tracking: 0.04 });
   }
   if (s.verdict) {
-    const lines = wrap(s.verdict, F.bodyBold, 26, W - PAD * 2 - 40, 2);
+    const lines = vLines;
     b += `<rect x="${PAD - 10}" y="${ty + 48}" width="${W - PAD * 2 + 20}" height="${30 + lines.length * 34}" rx="14" fill="url(#brand)" fill-opacity="0.9"/>`;
     lines.forEach((l, i) => (b += text(l, W / 2, ty + 84 + i * 34, { font: F.bodyBold, size: 26, anchor: 'middle', fill: '#FFFFFF' })));
   }
