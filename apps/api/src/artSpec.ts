@@ -137,6 +137,31 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         sceneColors: scene === 'win' ? [winC, loseC] : [hc, ac],
       } as ArtSpec;
     }
+    if (c.programKey === 'copa_final' && c.data.copa) {
+      const k = c.data.copa as { comp: string; round: string | null; date: string | null; home: { id: string; name: string }; away: { id: string; name: string }; played?: boolean; score?: string | null };
+      const side = async (x: { id: string; name: string }) => {
+        const dv = view.divisions.find((d) => d.standings.some((r) => r.smClubId === x.id));
+        const r = dv ? rowOf(dv, x.id) : undefined;
+        return { ...(await ref(x.name, x.id)), pos: r?.position, points: r?.points, form: r?.form, coach: coach(x.id) };
+      };
+      const hc = await crestColors(k.home.id);
+      const ac = await crestColors(k.away.id);
+      const isFinal = /final/i.test(k.round ?? '') && !/semi|quart|oitav/i.test(k.round ?? '');
+      return {
+        kind: 'capa',
+        kicker: `${isFinal ? 'Final' : (k.round ?? 'Copa')} · ${k.comp}`,
+        headline: gptHead ?? `${k.home.name} × ${k.away.name}: quem levanta a taça?`,
+        sub: typeof c.data.sub === 'string' ? c.data.sub : (isFinal ? 'Quem levanta a taça? Vota na enquete do grupo' : 'Quem passa? Vota na enquete do grupo'),
+        footer: `${k.comp} · Temporada ${season}`,
+        home: await side(k.home),
+        away: await side(k.away),
+        score: k.played ? k.score ?? null : null,
+        colors: [hc[0] ?? '', ac[0] ?? ''],
+        scene: 'pre',
+        sceneColors: [hc, ac],
+        sticker: isFinal ? ['🏆', 'VALE TAÇA', '#FFD23F'] : ['⚔️', 'MATA-MATA', '#FFD23F'],
+      } as ArtSpec;
+    }
     if (c.programKey === 'mercado_do_dia') {
       const md = (c.data.marketDay ?? {}) as { day?: string; messages?: number; people?: number; clubs?: string[] };
       const id = md.clubs?.[0];

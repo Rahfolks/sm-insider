@@ -17,3 +17,19 @@ describe('copas', () => {
     expect(parseCup({ compInfo: { type: 'league' } }, new Set(['1']))).toEqual([]);
   });
 });
+
+import { cupPost } from './cups.js';
+describe('enquete da final', () => {
+  const base = { comp_type: 'leaguecup', comp_name: 'Os Donos da Bola Cup', note: null, home_pen: null, away_pen: null } as const;
+  const final = { ...base, sm_fix_id: 9, round_name: 'Final', match_date: '2026-12-15', home_id: '1', away_id: '2', home_name: 'Barcelona', away_name: 'Newcastle United', home_score: null, away_score: null, played: false };
+  const semi = { ...base, sm_fix_id: 8, round_name: 'Semi Final', match_date: '2026-12-08', home_id: '1', away_id: '3', home_name: 'Barcelona', away_name: 'Internazionale', home_score: 1, away_score: 1, home_pen: 5, away_pen: 4, played: true };
+  it('marca os técnicos, mostra o caminho e monta a enquete da taça', () => {
+    const p = cupPost(final, [final, semi], new Map([['1', { name: 'Rafa' }], ['2', { name: 'Leo' }]]), 'Taça não aceita desculpa', 'tecnicos');
+    expect(p.stage).toBe('Final');
+    expect(p.body).toContain('@Rafa');
+    expect(p.body).toContain('@Leo');
+    expect(p.body).toContain('✅ 1×1 Internazionale (5–4 pên.) · Semifinal');
+    expect(p.question).toBe('🏆 Os Donos da Bola Cup: quem levanta a taça?');
+    expect(p.options).toEqual(['🏆 Barcelona', '🏆 Newcastle United', '🧤 Só nos pênaltis']);
+  });
+});

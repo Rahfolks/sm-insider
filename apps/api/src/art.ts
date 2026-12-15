@@ -263,7 +263,7 @@ export type ArtSpec =
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
   | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
-  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood }
+  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood; sticker?: [string, string, string] }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
@@ -1996,7 +1996,7 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const headTop = bottom - lines.length * lh + size * 0.78;
   let b = '';
   const mood = s.mood ?? capaMood(s.headline);
-  const [emo, stick, stickC] = s.scene === 'pre' ? ['⚔️', 'DUELO', '#FFD23F'] : s.scene === 'draw' ? ['🤝', 'EMPATE', '#C9A7FF'] : s.scene === 'win' ? ['🔥', 'PASSOU O RODO', '#FFD23F'] : MOOD_STICKER[mood];
+  const [emo, stick, stickC] = s.sticker ? s.sticker : s.scene === 'pre' ? ['⚔️', 'DUELO', '#FFD23F'] : s.scene === 'draw' ? ['🤝', 'EMPATE', '#C9A7FF'] : s.scene === 'win' ? ['🔥', 'PASSOU O RODO', '#FFD23F'] : MOOD_STICKER[mood];
   const kw = width(up(s.kicker), F.bold, 30, 0.12) + 40;
   const ky = headTop - size * 0.78 - 72;
   b += `<rect x="${PAD}" y="${ky}" width="${kw}" height="48" rx="24" fill="url(#brand)"/>`;

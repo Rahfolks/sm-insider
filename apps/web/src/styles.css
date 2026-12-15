@@ -1069,3 +1069,10 @@ body { background: var(--bg); font-family: var(--body); }
 .edit-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .push-box { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
 .push-box > div { display: grid; gap: 2px; min-width: 0; flex: 1; }
+
+/* Copas: sync + enquete */
+.cp-sync{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted,#8a8f98)}
+.cp-warn{color:#FF9F1C;font-weight:600}
+.cp-row-wrap{display:flex;flex-direction:column;gap:6px}
+.cp-poll{align-self:center}
+.cp-final{border:1px solid #FFD23F55;background:linear-gradient(160deg,#FFD23F14,transparent 60%)}

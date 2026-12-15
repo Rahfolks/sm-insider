@@ -1,28 +1,170 @@
+import { useState } from 'react';
 import { api, fmtDate, useAsync } from '../lib';
-import { Empty, ErrorBox, Loading, useApp } from '../ui';
+import { Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
+import { EditBody, approveWithEdits } from './EditBody';
+import { PublishPanel } from './Editorial';
+import type { ContentRow } from './Insider';
 
 type M = { sm_fix_id: number; comp_name: string; round_name: string | null; match_date: string | null; home_id: string; away_id: string; home_name: string; away_name: string; home_score: number | null; away_score: number | null; home_pen: number | null; away_pen: number | null; played: boolean; note: string | null };
 type Comp = { name: string; type: string; matches: M[] };
-const LABEL: Record<string, string> = { leaguecup: 'Copa da liga', smfacup: 'Copa SMFA', supercup: 'Super Copa SMFA' };
+type Aud = 'tecnicos' | 'todos' | 'nenhum';
+const LABEL: Record<string, string> = { leaguecup: 'Copa da liga', smfacup: 'Copa SMFA', supercup: 'Super Copa SMFA', smfashield: 'SMFA Shield' };
+const isFinal = (r: string | null) => /final/i.test(r ?? '') && !/semi|quart|oitav/i.test(r ?? '');
+const ago = (iso: string) => {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 2) return 'agora há pouco';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+};
 
-/** Copas da liga e copas SMFA com os clubes da liga: próximos jogos e resultados. */
+/** Monta o post com enquete de um jogo de copa em aberto (a final em destaque): título, texto editável, arte e envio. */
+function PollMaker({ m, onClose }: { m: M; onClose: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const final = isFinal(m.round_name);
+  const [title, setTitle] = useState('');
+  const [used, setUsed] = useState<string[]>([]);
+  const [question, setQuestion] = useState(final ? `🏆 ${m.comp_name}: quem levanta a taça?` : `⚔️ ${m.home_name} × ${m.away_name}: quem passa?`);
+  const [opts, setOpts] = useState<string[]>(final ? [`🏆 ${m.home_name}`, `🏆 ${m.away_name}`, '🧤 Só nos pênaltis'] : [m.home_name, m.away_name, '🧤 Só nos pênaltis']);
+  const [aud, setAud] = useState<Aud>('tecnicos');
+  const [art, setArt] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [out, setOut] = useState<{ id: string; art: string | null; body: string; edited?: boolean } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const name = `${final ? 'Final' : 'Copa'} · ${m.comp_name}`;
+
+  const novoTitulo = async () => {
+    setBusy('title');
+    try {
+      const r = await api<{ title: string }>(`/leagues/${league.id}/cups/${m.sm_fix_id}/title`, { method: 'POST', body: { avoid: [...used, title].filter(Boolean).slice(-8) } });
+      setUsed((u) => [...u, r.title]);
+      setTitle(r.title);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy('');
+    }
+  };
+  const montar = async () => {
+    setBusy('make');
+    try {
+      const options = opts.map((o) => o.trim()).filter(Boolean);
+      const r = await api<{ id: string; art: string | null; body: string; title: string }>(`/leagues/${league.id}/cups/${m.sm_fix_id}/poll`, { method: 'POST', body: { ...(title.trim().length >= 3 ? { title: title.trim() } : {}), question: question.trim(), options, audience: aud, art } });
+      if (!title.trim()) setTitle(r.title);
+      setOut(r);
+      toast('Post montado. Revise o texto e envie.');
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy('');
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await approveWithEdits(out.id, name, out.body, !!out.edited);
+      setPublishing({ id: out.id, status: 'approved', title: name, body: '', tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'copa_final', name: 'Final de Copa' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+
+  if (publishing)
+    return (
+      <>
+        <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar · {name}</h2>
+        <PublishPanel item={publishing} onDone={() => { toast('Enviado. A enquete vai junto com o post.'); onClose(); }} />
+      </>
+    );
+  return (
+    <div className="stack">
+      <div>
+        <span className="bl-kick">{final ? '🏆 Final' : m.round_name ?? 'Copa'} · {m.comp_name}</span>
+        <h2 className="h2" style={{ margin: '6px 0 0', fontSize: 26 }}>{m.home_name} × {m.away_name}</h2>
+        {m.match_date && <div className="faint sm">{fmtDate(m.match_date)}</div>}
+      </div>
+      <label className="f">Título provocativo
+        <div className="row" style={{ gap: 8 }}>
+          <input className="in" value={title} maxLength={140} onChange={(e) => setTitle(e.target.value)} placeholder="Deixe vazio e eu escrevo um" style={{ flex: 1 }} />
+          <button className="btn" disabled={!!busy} onClick={novoTitulo} title="Gerar outro título">{busy === 'title' ? <span className="spin" /> : '🎲 Gerar'}</button>
+        </div>
+      </label>
+      <label className="f">Pergunta da enquete
+        <input className="in" value={question} maxLength={255} onChange={(e) => setQuestion(e.target.value)} />
+      </label>
+      <div className="f">Opções
+        <div className="stack" style={{ gap: 6 }}>
+          {opts.map((o, i) => (
+            <div key={i} className="row" style={{ gap: 6 }}>
+              <input className="in" value={o} maxLength={100} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value : x)))} style={{ flex: 1 }} />
+              {opts.length > 2 && <button className="btn sm" onClick={() => setOpts(opts.filter((_, j) => j !== i))} aria-label="Tirar opção">✕</button>}
+            </div>
+          ))}
+          {opts.length < 6 && <button className="btn sm" onClick={() => setOpts([...opts, ''])}>+ opção</button>}
+        </div>
+      </div>
+      <div className="chips">
+        {([['tecnicos', '🎯 Marcar os 2 técnicos'], ['todos', '📣 Marcar o grupo todo'], ['nenhum', '👥 Sem marcar']] as const).map(([k, l]) => (
+          <button key={k} className={aud === k ? 'on' : ''} onClick={() => setAud(k)}>{l}</button>
+        ))}
+      </div>
+      <label className="check"><input type="checkbox" checked={art} onChange={(e) => setArt(e.target.checked)} /> 🎨 Gerar arte do confronto</label>
+      <button className="btn pri" disabled={!!busy || opts.filter((o) => o.trim()).length < 2 || question.trim().length < 3} onClick={montar}>{busy === 'make' ? <span className="spin" /> : out ? 'Montar de novo' : 'Montar post com enquete'}</button>
+      {out && (
+        <div className="bl-out stack">
+          {out.art && <img className="bl-art" src={out.art} alt={`Arte de ${m.home_name} × ${m.away_name}`} />}
+          <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
+          <div className="sm muted">A enquete “{question}” vai logo depois do texto.</div>
+          <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Copas da liga e copas SMFA com os clubes da liga: próximos jogos, resultados e a enquete da final. */
 export function Copas() {
   const { league, view } = useApp();
-  const d = useAsync(() => api<{ comps: Comp[] }>(`/leagues/${league.id}/cups`), [league.id]);
+  const d = useAsync(() => api<{ comps: Comp[]; updatedAt: string | null }>(`/leagues/${league.id}/cups`), [league.id]);
+  const [poll, setPoll] = useState<M | null>(null);
   const coach = (id: string) => view?.coaches.find((c) => c.smClubId === id)?.name ?? null;
   if (d.error) return <ErrorBox error={d.error} retry={d.reload} />;
   if (d.loading && !d.data) return <Loading lines={4} />;
   const comps = d.data?.comps ?? [];
   if (!comps.length) return <div className="wrap"><Empty title="Nenhuma copa capturada ainda">Abra a página da copa no Soccer Manager e sincronize (favorito ou navegador do app). Os jogos dos clubes da liga aparecem aqui.</Empty></div>;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const stale = comps.some((c) => c.matches.some((m) => !m.played && m.match_date && m.match_date < today));
+  const finals = comps.flatMap((c) => c.matches.filter((m) => !m.played && isFinal(m.round_name)));
   const row = (m: M) => (
-    <div key={m.sm_fix_id} className="cp-row">
-      <span className="cp-side"><img src={`/crests/${m.home_id}.png`} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /><span><b>{m.home_name}</b>{coach(m.home_id) && <small>@{coach(m.home_id)}</small>}</span></span>
-      <span className="cp-score">{m.played ? `${m.home_score} × ${m.away_score}` : '×'}{m.played && m.home_pen !== null && <small>pên. {m.home_pen}–{m.away_pen}</small>}</span>
-      <span className="cp-side r"><span><b>{m.away_name}</b>{coach(m.away_id) && <small>@{coach(m.away_id)}</small>}</span><img src={`/crests/${m.away_id}.png`} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /></span>
+    <div key={m.sm_fix_id} className="cp-row-wrap">
+      <div className="cp-row">
+        <span className="cp-side"><img src={`/crests/${m.home_id}.png`} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /><span><b>{m.home_name}</b>{coach(m.home_id) && <small>@{coach(m.home_id)}</small>}</span></span>
+        <span className="cp-score">{m.played ? `${m.home_score} × ${m.away_score}` : '×'}{m.played && m.home_pen !== null && <small>pên. {m.home_pen}–{m.away_pen}</small>}</span>
+        <span className="cp-side r"><span><b>{m.away_name}</b>{coach(m.away_id) && <small>@{coach(m.away_id)}</small>}</span><img src={`/crests/${m.away_id}.png`} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /></span>
+      </div>
+      {!m.played && <button className={`btn sm ${isFinal(m.round_name) ? 'pri' : ''} cp-poll`} onClick={() => setPoll(m)}>{isFinal(m.round_name) ? '🏆 Enquete da final' : '📊 Enquete'}</button>}
     </div>
   );
   return (
     <div className="wrap stack">
+      <div className="cp-sync sm">
+        {d.data?.updatedAt ? <>🔄 Atualizado {ago(d.data.updatedAt)}</> : 'Sem data de atualização'}
+        {stale && <span className="cp-warn"> · tem jogo com data passada ainda sem resultado: sincronize o SM de novo</span>}
+        <button className="btn sm" onClick={d.reload} style={{ marginLeft: 'auto' }}>Recarregar</button>
+      </div>
+      {finals.length > 0 && (
+        <section className="card stack cp-final">
+          <span className="bl-kick">🏆 Final em aberto</span>
+          {finals.map((m) => (
+            <div key={m.sm_fix_id} className="stack" style={{ gap: 8 }}>
+              <div className="cp-round">{m.comp_name}{m.match_date ? ` · ${fmtDate(m.match_date)}` : ''}</div>
+              {row(m)}
+            </div>
+          ))}
+        </section>
+      )}
       {comps.map((c) => {
         const next = c.matches.filter((m) => !m.played).sort((a, b) => (a.match_date ?? '').localeCompare(b.match_date ?? ''));
         const done = c.matches.filter((m) => m.played).sort((a, b) => (b.match_date ?? '').localeCompare(a.match_date ?? ''));
@@ -35,6 +177,9 @@ export function Copas() {
           </section>
         );
       })}
+      <Sheet open={!!poll} onClose={() => setPoll(null)}>
+        {poll && <PollMaker key={poll.sm_fix_id} m={poll} onClose={() => setPoll(null)} />}
+      </Sheet>
     </div>
   );
 }
