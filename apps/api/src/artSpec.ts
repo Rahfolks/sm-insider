@@ -140,7 +140,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       } as ArtSpec;
     }
     if ((c.programKey === 'copa_final' || c.programKey === 'copa_entrevista') && c.data.copa) {
-      const k = c.data.copa as { comp: string; round: string | null; date: string | null; home: { id: string; name: string }; away: { id: string; name: string }; played?: boolean; score?: string | null; pens?: string | null; winner?: 'home' | 'away' | null };
+      const k = c.data.copa as { comp: string; round: string | null; date: string | null; home: { id: string; name: string }; away: { id: string; name: string }; played?: boolean; score?: string | null; pens?: string | null; winner?: 'home' | 'away' | null; interview?: boolean };
       const side = async (x: { id: string; name: string }) => {
         const dv = view.divisions.find((d) => d.standings.some((r) => r.smClubId === x.id));
         const r = dv ? rowOf(dv, x.id) : undefined;
@@ -170,7 +170,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       }
       return {
         kind: 'capa',
-        kicker: `${isFinal ? 'Final' : stage} · ${k.comp}`,
+        kicker: `${k.interview ? 'Pré-jogo · ' : ''}${isFinal ? 'Final' : stage} · ${k.comp}`,
         headline: gptHead ?? `${k.home.name} × ${k.away.name}: quem levanta a taça?`,
         sub: typeof c.data.sub === 'string' ? c.data.sub : (isFinal ? 'Quem levanta a taça? Vota na enquete do grupo' : 'Quem passa? Vota na enquete do grupo'),
         footer: `${k.comp} · Temporada ${season}`,
@@ -180,7 +180,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         colors: [hc[0] ?? '', ac[0] ?? ''],
         scene: 'pre',
         sceneColors: [hc, ac],
-        sticker: isFinal ? ['🏆', 'VALE TAÇA', '#FFD23F'] : ['⚔️', 'MATA-MATA', '#FFD23F'],
+        sticker: isFinal ? ['🏆', 'VALE TAÇA', '#FFD23F'] : k.interview ? ['🎙️', 'ENTREVISTA', '#FFD23F'] : ['⚔️', 'MATA-MATA', '#FFD23F'],
       } as ArtSpec;
     }
     if (c.programKey === 'mercado_do_dia') {

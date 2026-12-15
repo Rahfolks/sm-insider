@@ -29,3 +29,21 @@ describe('entrevista pós-jogo de copa', () => {
     expect(body).toContain('🏆 *Barcelona*');
   });
 });
+
+import { preFacts, preInterviewBody, rulePreInterview } from './cupInterview.js';
+describe('entrevista pré-jogo da final', () => {
+  const final: CupMatch = { ...semi, sm_fix_id: 9, round_name: 'Final', match_date: '2026-12-15', away_id: '2', away_name: 'Newcastle United', home_score: null, away_score: null, home_pen: null, away_pen: null, played: false };
+  it('fatos falam do peso da taça, caminho e artilheiros da copa', () => {
+    const f = preFacts(final, [final, semi], [{ sm_fix_id: 8, sm_club_id: '1', name: 'LAMINE YAMAL', rating: 9, minutes: 90, goals: 1, assists: 0, yellow: 0, red: 0, mom: true, sub_on: false }], null, tag).join('\n');
+    expect(f).toContain('ainda NÃO disputado');
+    expect(f).toContain('é CAMPEÃO');
+    expect(f).toContain('Gols do Barcelona nessa copa: Lamine Yamal (1)');
+    expect(f).toContain('(5–4 pên.)');
+  });
+  it('texto marca os dois técnicos', () => {
+    const b = preInterviewBody(final, rulePreInterview(final, tag), tag);
+    expect(b).toContain('ENTREVISTA PRÉ-JOGO · FINAL');
+    expect(b.match(/❓ @Jeff,/g)?.length).toBe(2);
+    expect(b.match(/❓ @Leo,/g)?.length).toBe(2);
+  });
+});

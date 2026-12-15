@@ -1076,3 +1076,4 @@ body { background: var(--bg); font-family: var(--body); }
 .cp-row-wrap{display:flex;flex-direction:column;gap:6px}
 .cp-poll{align-self:center}
 .cp-final{border:1px solid #FFD23F55;background:linear-gradient(160deg,#FFD23F14,transparent 60%)}
+.cp-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}

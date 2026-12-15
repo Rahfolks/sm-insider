@@ -1,7 +1,7 @@
 import type { LeagueView } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { authenticate, HttpError, requireRole } from './auth.js';
+import { authenticate, requireRole } from './auth.js';
 import { coachIndex } from './central.js';
 import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
@@ -124,28 +124,106 @@ export function interviewBody(m: CupMatch, all: CupMatch[], o: Out, tag: (cid: s
   );
 }
 
+type CupStat = Stat & { sm_fix_id: number };
+
+/** Fatos do PRÉ-JOGO de copa: caminho, artilheiros e notas na copa, tabela e confronto direto na liga. */
+export function preFacts(m: CupMatch, all: CupMatch[], cupStats: CupStat[], view: LeagueView | null, tag: (cid: string) => string) {
+  const L: string[] = [];
+  const stage = cupStage(m.round_name);
+  const final = stage === 'Final';
+  L.push(`Jogo ainda NÃO disputado: ${m.comp_name}, ${stage}${m.match_date ? `, dia ${m.match_date.slice(8, 10)}/${m.match_date.slice(5, 7)}` : ''}: ${m.home_name} (mandante) × ${m.away_name}.`);
+  if (final) L.push(`Quem vencer é CAMPEÃO da ${m.comp_name}; quem perder vira vice.`);
+  if (/jogo 2/i.test(m.round_name ?? '')) {
+    const ida = all.find((x) => x.played && x.home_id === m.away_id && x.away_id === m.home_id && (x.round_name ?? '').replace(/jogo 1/i, '') === (m.round_name ?? '').replace(/jogo 2/i, ''));
+    if (ida) L.push(`Jogo de ida: ${ida.home_name} ${ida.home_score}×${ida.away_score} ${ida.away_name}.`);
+  }
+  for (const [id, name] of [[m.home_id, m.home_name], [m.away_id, m.away_name]] as const) {
+    L.push(`Técnico do ${name}: ${tag(id)}.`);
+    const path = cupPath(id, all, m);
+    if (path.length) L.push(`Caminho do ${name} na ${m.comp_name} até aqui: ${path.map((p) => p.replace(/^[✅❌🟰] /, '')).join('; ')}.`);
+    const mine = cupStats.filter((x) => String(x.sm_club_id) === id).map((x) => ({ ...x, name: prettyName(x.name) }));
+    const by = new Map<string, { goals: number; ratings: number[] }>();
+    for (const x of mine) {
+      const e = by.get(x.name) ?? { goals: 0, ratings: [] };
+      e.goals += x.goals;
+      if (x.rating > 0 && x.rating <= 10 && x.minutes >= 45) e.ratings.push(Number(x.rating));
+      by.set(x.name, e);
+    }
+    const scorers = [...by].filter(([, e]) => e.goals > 0).sort((a, b) => b[1].goals - a[1].goals).slice(0, 3);
+    if (scorers.length) L.push(`Gols do ${name} nessa copa: ${scorers.map(([n, e]) => `${n} (${e.goals})`).join(', ')}.`);
+    const avg = [...by].filter(([, e]) => e.ratings.length).map(([n, e]) => [n, Math.round((e.ratings.reduce((a, b) => a + b, 0) / e.ratings.length) * 10) / 10] as const).sort((a, b) => b[1] - a[1]);
+    if (avg[0]) L.push(`Melhor média de nota do ${name} na copa: ${avg[0][0]} (${avg[0][1]}).`);
+    if (avg.length > 3) L.push(`Pior média de nota do ${name} na copa: ${avg[avg.length - 1]![0]} (${avg[avg.length - 1]![1]}).`);
+    const d = view?.divisions.find((x) => x.standings.some((r) => r.smClubId === id));
+    const st = d?.standings.find((r) => r.smClubId === id);
+    if (d && st) L.push(`Na liga: ${name} é ${st.position}º da ${d.name} com ${st.points} pts${st.form.length ? `, últimos resultados ${st.form.join(' ')}` : ''}.`);
+  }
+  const d = view?.divisions.find((x) => x.standings.some((r) => r.smClubId === m.home_id) && x.standings.some((r) => r.smClubId === m.away_id));
+  const h2h = d?.matches.filter((x) => x.played && ((x.homeId === m.home_id && x.awayId === m.away_id) || (x.homeId === m.away_id && x.awayId === m.home_id))) ?? [];
+  for (const x of h2h) L.push(`Na liga nesta temporada (rodada ${x.round}): ${x.home} ${x.homeGoals}×${x.awayGoals} ${x.away}.`);
+  if (d && !h2h.length) L.push('Os dois ainda não se enfrentaram na liga nesta temporada.');
+  if (!d) L.push('Os dois estão em divisões diferentes da liga.');
+  return L;
+}
+
+const PRE_Q = [
+  'chegar até aqui foi mérito ou o chaveamento te carregou no colo?',
+  'se perder, aceita o apelido de vice oficial do grupo até a próxima temporada?',
+  'qual jogador seu você tiraria do time se pudesse, antes de ele te custar a taça?',
+  'você tá com mais medo do adversário ou do print que o grupo vai guardar?',
+];
+
+export function rulePreInterview(m: CupMatch, tag: (cid: string) => string) {
+  const final = cupStage(m.round_name) === 'Final';
+  const pick = [...PRE_Q].sort(() => Math.random() - 0.5);
+  return {
+    headline: final ? `${m.home_name} × ${m.away_name}: um levanta a taça, o outro leva o apelido` : `${m.home_name} × ${m.away_name}: quem cair vira piada`,
+    intro: `${cupStage(m.round_name)} da ${m.comp_name}${m.match_date ? ` no dia ${m.match_date.slice(8, 10)}/${m.match_date.slice(5, 7)}` : ''}. ${final ? 'Vale taça e vale a zoeira da temporada inteira.' : 'Quem passar segue vivo; quem cair, vira resenha.'}`,
+    home: pick.slice(0, 2),
+    away: pick.slice(2, 4),
+    cta: `${tag(m.home_id)} e ${tag(m.away_id)}, quem não responder antes do jogo já entra em campo perdendo 🎙️`,
+  };
+}
+
+export function preInterviewBody(m: CupMatch, o: Out, tag: (cid: string) => string) {
+  const stage = cupStage(m.round_name);
+  const q = (t: string, s: string) => (t.startsWith('@') ? `❓ ${t}, ${lowerStart(s)}` : `❓ ${s}`);
+  return (
+    `🎙️ *ENTREVISTA PRÉ-JOGO · ${stage.toUpperCase()} · ${m.comp_name.toUpperCase()}*\n` +
+    `*${o.headline}*\n` +
+    `*${m.home_name} × ${m.away_name}*${m.match_date ? ` · ${m.match_date.slice(8, 10)}/${m.match_date.slice(5, 7)}` : ''}\n\n` +
+    `${o.intro}\n\n` +
+    `🎙️ *${m.home_name}*\n${o.home.map((s) => q(tag(m.home_id), s)).join('\n')}\n\n` +
+    `🎙️ *${m.away_name}*\n${o.away.map((s) => q(tag(m.away_id), s)).join('\n')}\n\n` +
+    o.cta
+  );
+}
+
 const ANGLES = ['ironia fina', 'comparação cruel entre os dois', 'profecia de resenha (o que o grupo vai falar)', 'cobrança da diretoria imaginária', 'número que dói', 'pergunta de sim ou não que encurrala', 'lembrar o caminho na copa', 'tom de narrador de TV exagerado', 'jogar um técnico contra o outro', 'a taça (ou a eliminação) como herança eterna no grupo'];
 
-async function gptInterview(ctx: AppContext, leagueId: string, m: CupMatch, all: CupMatch[], facts: string[], tags: string[], avoid: string[]): Promise<{ out?: Out; note?: string }> {
+async function gptInterview(ctx: AppContext, leagueId: string, m: CupMatch, all: CupMatch[], facts: string[], tags: string[], avoid: string[], mode: 'pre' | 'pos' = 'pos'): Promise<{ out?: Out; note?: string }> {
   const ready = gptTextReady();
   if (!ready.ok) return { note: `GPT indisponível (${ready.reason}); usado o texto das regras.` };
   const pack = facts.join('\n');
-  const w = winnerOf(m, all);
+  const w = mode === 'pos' ? winnerOf(m, all) : null;
   const role = (side: 'home' | 'away') => (w === side ? 'venceu' : w ? 'perdeu' : 'empatou');
   for (let attempt = 0; attempt < 2; attempt++) {
     const picks = [...ANGLES].sort(() => Math.random() - 0.5).slice(0, 2);
     try {
       const r = await gptJson<Out>(ctx, leagueId, {
-        purpose: 'copa_entrevista',
+        purpose: mode === 'pre' ? 'copa_entrevista_pre' : 'copa_entrevista',
         maxTokens: 900,
         instructions:
-          'Você é o repórter mais venenoso (e engraçado) do Donos da Bola, resenha de uma liga de Soccer Manager entre amigos num grupo de WhatsApp. Faz a ENTREVISTA PÓS-JOGO de copa, em português do Brasil. ' +
-          'Objetivo: cutucar o orgulho dos dois técnicos até eles não aguentarem e responderem no grupo. Quem venceu leva ironia (a pose, a sorte, o próximo desafio, o que vai virar se cair na próxima); quem perdeu leva cobrança sem dó (o erro, o jogador que afundou, o caminho que não valeu nada, a zoeira que vai durar). Empate: os dois na berlinda. ' +
+          (mode === 'pre'
+            ? 'Você é o repórter mais venenoso (e engraçado) do Donos da Bola, resenha de uma liga de Soccer Manager entre amigos num grupo de WhatsApp. Faz a ENTREVISTA PRÉ-JOGO de copa (o jogo AINDA NÃO ACONTECEU), em português do Brasil. ' +
+              'Objetivo: pôr pressão máxima nos dois técnicos antes do jogo, até eles não aguentarem e responderem no grupo. Use o peso do jogo (taça, vice, eliminação), o caminho de cada um (sufoco, pênaltis, goleada), o jogador que carrega ou que pode afundar o time, a tabela da liga e o confronto direto. Jogue um contra o outro, cobre favoritismo e cobre medo. Nunca fale do jogo como se já tivesse acontecido. '
+            : 'Você é o repórter mais venenoso (e engraçado) do Donos da Bola, resenha de uma liga de Soccer Manager entre amigos num grupo de WhatsApp. Faz a ENTREVISTA PÓS-JOGO de copa, em português do Brasil. ' +
+              'Objetivo: cutucar o orgulho dos dois técnicos até eles não aguentarem e responderem no grupo. Quem venceu leva ironia (a pose, a sorte, o próximo desafio, o que vai virar se cair na próxima); quem perdeu leva cobrança sem dó (o erro, o jogador que afundou, o caminho que não valeu nada, a zoeira que vai durar). Empate: os dois na berlinda. ') +
           'Use SOMENTE os fatos do pacote: não diga que alguém subiu, caiu, liderou ou perdeu posição se o pacote não disser isso com essas palavras; todo número e todo nome de jogador que você escrever precisa estar no pacote. Cada pergunta usa um fato concreto e diferente (jogador com nota ruim, gol, pênaltis, agregado, caminho, próximo adversário, posição na liga). ' +
           'Perguntas curtas, que encurralam, impossíveis de responder com "vamos ver". Nada de tom de coletiva ("como avalia", "o que precisa melhorar", "priorizar"). Nenhuma pergunta começa com saudação. Não use @ nas perguntas: o app marca o técnico. ' +
           'Proibido clichê: "hora da verdade", "mostra quem manda", "sentiu falta", "bora", "chegou a hora", "responde no grupo", "conta no grupo". Zoeira só sobre futebol e a liga; sem ofensa pessoal nem palavrão. ' +
-          'Formato JSON: {"headline": manchete curta até 70 caracteres, com veneno e deboche (nada de manchete neutra de agência), a partir do fato mais forte, "intro": 2 frases debochadas contando o jogo e o que muda (sem tom de notícia neutra), "home": [2 perguntas ao técnico do mandante], "away": [2 perguntas ao técnico do visitante], "cta": UMA frase final até 140 caracteres, com 1 emoji, citando exatamente ' + tags.join(' e ') + ', com uma provocação específica deste confronto (aposta, profecia, desafio), nunca um convite genérico}.',
-        input: `Mandante (${m.home_name}) ${role('home')}. Visitante (${m.away_name}) ${role('away')}. Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoid.length ? `\n\nJÁ USADO (não repita frases, estruturas nem piadas):\n${avoid.slice(0, 20).map((x) => `- ${x.slice(0, 140)}`).join('\n')}` : ''}`,
+          'Formato JSON: {"headline": manchete curta até 70 caracteres, com veneno e deboche (nada de manchete neutra de agência), a partir do fato mais forte, ' + (mode === 'pre' ? '"intro": 2 frases debochadas sobre o que está em jogo e o momento de cada um, ' : '"intro": 2 frases debochadas contando o jogo e o que muda (sem tom de notícia neutra), ') + '"home": [2 perguntas ao técnico do mandante], "away": [2 perguntas ao técnico do visitante], "cta": UMA frase final até 140 caracteres, com 1 emoji, citando exatamente ' + tags.join(' e ') + ', com uma provocação específica deste confronto (aposta, profecia, desafio), nunca um convite genérico}.',
+        input: `${mode === 'pre' ? `Pré-jogo: ${m.home_name} (mandante) × ${m.away_name}.` : `Mandante (${m.home_name}) ${role('home')}. Visitante (${m.away_name}) ${role('away')}.`} Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoid.length ? `\n\nJÁ USADO (não repita frases, estruturas nem piadas):\n${avoid.slice(0, 20).map((x) => `- ${x.slice(0, 140)}`).join('\n')}` : ''}`,
       });
       const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/^[\s❓•-]+/, '').replace(/^\*|\*$/g, '').trim() : '');
       const o: Out = {
@@ -176,41 +254,48 @@ export function registerCupInterview(app: FastifyInstance, ctx: AppContext) {
     const b = z.object({ audience: z.enum(['tecnicos', 'nenhum']).default('tecnicos'), art: z.boolean().default(true), avoid: z.array(z.string().max(300)).max(20).default([]) }).parse(req.body ?? {});
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
     const m = must(await ctx.db.from('cup_matches').select('*').eq('league_id', id).eq('sm_fix_id', Number(fix)).single(), 'jogo da copa') as CupMatch;
-    if (!m.played || m.home_score === null) throw new HttpError(400, 'Esse jogo ainda não tem resultado. Sincronize o SM depois da partida.');
+    const mode: 'pre' | 'pos' = m.played && m.home_score !== null ? 'pos' : 'pre';
     const { data: allRows } = await ctx.db.from('cup_matches').select('*').eq('league_id', id).eq('comp_name', m.comp_name);
     const all = (allRows ?? []) as CupMatch[];
-    const { data: st } = await ctx.db.from('match_player_stats').select('sm_club_id,name,rating,minutes,goals,assists,yellow,red,mom,sub_on').eq('league_id', id).eq('sm_fix_id', m.sm_fix_id);
+    const cols = 'sm_fix_id,sm_club_id,name,rating,minutes,goals,assists,yellow,red,mom,sub_on';
+    const fixIds = mode === 'pos' ? [m.sm_fix_id] : all.filter((x) => x.played).map((x) => x.sm_fix_id);
+    const { data: st } = fixIds.length ? await ctx.db.from('match_player_stats').select(cols).eq('league_id', id).in('sm_fix_id', fixIds) : { data: [] };
     const coaches: Coaches = await coachIndex(ctx, id);
     const view = await loadLeagueView(ctx, league).catch(() => null);
     const tag = (cid: string) => {
       const n = coaches.get(cid)?.name;
       return n ? (b.audience === 'nenhum' ? n : `@${n}`) : 'técnico';
     };
-    const facts = cupFacts(m, all, (st ?? []) as Stat[], coaches, view, tag);
+    const facts = mode === 'pos' ? cupFacts(m, all, (st ?? []) as Stat[], coaches, view, tag) : preFacts(m, all, (st ?? []) as CupStat[], view, tag);
     const tags = [tag(m.home_id), tag(m.away_id)];
-    const g = await gptInterview(ctx, id, m, all, facts, tags, b.avoid);
-    const o = g.out ?? ruleInterview(m, all, tag);
-    const body = interviewBody(m, all, o, tag);
-    const w = winnerOf(m, all);
+    const g = await gptInterview(ctx, id, m, all, facts, tags, b.avoid, mode);
+    const o = g.out ?? (mode === 'pos' ? ruleInterview(m, all, tag) : rulePreInterview(m, tag));
+    const body = mode === 'pos' ? interviewBody(m, all, o, tag) : preInterviewBody(m, o, tag);
+    const w = mode === 'pos' ? winnerOf(m, all) : null;
+    const label = mode === 'pos' ? 'Pós-jogo' : 'Pré-jogo';
     const saved = await saveContent(ctx, league, {
       program: 'copa_entrevista',
       scope: {},
       tone: 'provocativo',
-      title: `Pós-jogo · ${m.comp_name}: ${o.headline}`.slice(0, 160),
+      title: `${label} · ${m.comp_name}: ${o.headline}`.slice(0, 160),
       body,
       data: {
         plain: true,
         headline: o.headline,
-        copa: { comp: m.comp_name, round: m.round_name, date: m.match_date, home: { id: m.home_id, name: m.home_name }, away: { id: m.away_id, name: m.away_name }, played: true, score: `${m.home_score}×${m.away_score}`, pens: m.home_pen !== null ? `${m.home_pen}–${m.away_pen}` : null, winner: w },
+        mode,
+        ...(mode === 'pre' ? { sub: `Entrevista pré-jogo: ${tags.map((t) => t.replace(/^@/, '')).join(' × ')}` } : {}),
+        copa: mode === 'pos'
+          ? { comp: m.comp_name, round: m.round_name, date: m.match_date, home: { id: m.home_id, name: m.home_name }, away: { id: m.away_id, name: m.away_name }, played: true, score: `${m.home_score}×${m.away_score}`, pens: m.home_pen !== null ? `${m.home_pen}–${m.away_pen}` : null, winner: w }
+          : { comp: m.comp_name, round: m.round_name, date: m.match_date, home: { id: m.home_id, name: m.home_name }, away: { id: m.away_id, name: m.away_name }, played: false, interview: true },
         facts,
         gpt: !!g.out,
-        topic: { key: `copa:${m.sm_fix_id}:pos`, title: `Pós-jogo · ${m.comp_name}`, kind: 'copa', coachIds: [coaches.get(m.home_id)?.id, coaches.get(m.away_id)?.id].filter(Boolean) },
+        topic: { key: `copa:${m.sm_fix_id}:${mode}`, title: `${label} · ${m.comp_name}`, kind: 'copa', coachIds: [coaches.get(m.home_id)?.id, coaches.get(m.away_id)?.id].filter(Boolean) },
       },
       missing: [],
       actorId: u.id,
     });
     let art: string | null = null;
     if (b.art) art = (await createArtwork(ctx, league, saved.id, view ?? (await loadLeagueView(ctx, league))).catch(() => null))?.signedUrl ?? null;
-    return { id: saved.id, body, art, note: g.note ?? null, questions: [...o.home, ...o.away] };
+    return { id: saved.id, mode, body, art, note: g.note ?? null, questions: [...o.home, ...o.away] };
   });
 }

@@ -134,7 +134,8 @@ function InterviewMaker({ m, onClose }: { m: M; onClose: () => void }) {
   const [used, setUsed] = useState<string[]>([]);
   const [out, setOut] = useState<{ id: string; art: string | null; body: string; note: string | null; edited?: boolean } | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
-  const name = `Pós-jogo · ${m.comp_name}`;
+  const pre = !m.played;
+  const name = `${pre ? 'Pré-jogo' : 'Pós-jogo'} · ${m.comp_name}`;
   const gerar = async () => {
     setBusy(true);
     try {
@@ -167,21 +168,22 @@ function InterviewMaker({ m, onClose }: { m: M; onClose: () => void }) {
   return (
     <div className="stack">
       <div>
-        <span className="bl-kick">🎙️ Pós-jogo · {m.round_name ?? 'Copa'} · {m.comp_name}</span>
-        <h2 className="h2" style={{ margin: '6px 0 0', fontSize: 26 }}>{m.home_name} {m.home_score} × {m.away_score} {m.away_name}</h2>
+        <span className="bl-kick">🎙️ {pre ? 'Pré-jogo' : 'Pós-jogo'} · {m.round_name ?? 'Copa'} · {m.comp_name}</span>
+        <h2 className="h2" style={{ margin: '6px 0 0', fontSize: 26 }}>{pre ? `${m.home_name} × ${m.away_name}` : `${m.home_name} ${m.home_score} × ${m.away_score} ${m.away_name}`}</h2>
+        {pre && m.match_date && <div className="faint sm">{fmtDate(m.match_date)}</div>}
         {m.home_pen !== null && <div className="faint sm">Pênaltis {m.home_pen}–{m.away_pen}</div>}
       </div>
-      <div className="sm muted">Duas perguntas venenosas para cada técnico: quem ganhou leva ironia, quem perdeu leva cobrança. Usa o placar, as notas dos jogadores, o caminho na copa e a tabela.</div>
+      <div className="sm muted">{pre ? 'Duas perguntas de pressão para cada técnico antes do jogo: peso da taça, caminho até aqui, quem carrega o time, tabela e confronto direto na liga.' : 'Duas perguntas venenosas para cada técnico: quem ganhou leva ironia, quem perdeu leva cobrança. Usa o placar, as notas dos jogadores, o caminho na copa e a tabela.'}</div>
       <div className="chips">
         {([['tecnicos', '🎯 Marcar os 2 técnicos'], ['nenhum', '👥 Sem marcar']] as const).map(([k, l]) => (
           <button key={k} className={aud === k ? 'on' : ''} onClick={() => setAud(k)}>{l}</button>
         ))}
       </div>
-      <label className="check"><input type="checkbox" checked={art} onChange={(e) => setArt(e.target.checked)} /> 🎨 Gerar arte com o placar</label>
-      <button className="btn pri" disabled={busy} onClick={gerar}>{busy ? <span className="spin" /> : out ? '🎲 Outras perguntas' : '🎙️ Gerar entrevista'}</button>
+      <label className="check"><input type="checkbox" checked={art} onChange={(e) => setArt(e.target.checked)} /> 🎨 {pre ? 'Gerar arte do confronto' : 'Gerar arte com o placar'}</label>
+      <button className="btn pri" disabled={busy} onClick={gerar}>{busy ? <span className="spin" /> : out ? '🎲 Outras perguntas' : pre ? '🎙️ Gerar entrevista pré-jogo' : '🎙️ Gerar entrevista pós-jogo'}</button>
       {out && (
         <div className="bl-out stack">
-          {out.art && <img className="bl-art" src={out.art} alt={`Arte do pós-jogo ${m.home_name} × ${m.away_name}`} />}
+          {out.art && <img className="bl-art" src={out.art} alt={`Arte da entrevista ${m.home_name} × ${m.away_name}`} />}
           <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
           <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
         </div>
@@ -211,8 +213,11 @@ export function Copas() {
         <span className="cp-score">{m.played ? `${m.home_score} × ${m.away_score}` : '×'}{m.played && m.home_pen !== null && <small>pên. {m.home_pen}–{m.away_pen}</small>}</span>
         <span className="cp-side r"><span><b>{m.away_name}</b>{coach(m.away_id) && <small>@{coach(m.away_id)}</small>}</span><img src={`/crests/${m.away_id}.png`} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /></span>
       </div>
+      <div className="cp-acts">
       {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pós-jogo</button>}
+      {!m.played && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pré-jogo</button>}
       {!m.played && <button className={`btn sm ${isFinal(m.round_name) ? 'pri' : ''} cp-poll`} onClick={() => setPoll(m)}>{isFinal(m.round_name) ? '🏆 Enquete da final' : '📊 Enquete'}</button>}
+      </div>
     </div>
   );
   return (
