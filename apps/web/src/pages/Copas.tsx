@@ -303,7 +303,7 @@ function DestaqueMaker({ m, onClose }: { m: M; onClose: () => void }) {
         <div className="sm muted">Ainda não tenho as notas dessa partida. Sincronize o SM depois do jogo.</div>
       ) : (
         <>
-          <div className="sm muted">Escolha o jogador. O craque do jogo já vem marcado; a lista está da maior nota para a menor.</div>
+          <div className="sm muted">Notas oficiais do relatório da partida no SM, da maior para a menor. A maior nota já vem marcada (no empate, o craque do jogo ⭐).</div>
           <div className="ds-list">
             {players.slice(0, 12).map((p) => (
               <button key={p.id} className={`ds-pl ${p.id === chosen ? 'on' : ''}`} onClick={() => setSel(p.id)}>

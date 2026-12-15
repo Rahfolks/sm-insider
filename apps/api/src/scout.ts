@@ -121,7 +121,8 @@ export function registerScout(app: FastifyInstance, ctx: AppContext) {
     requireRole(await authenticate(ctx, req), id, 'coach');
     const { data } = await ctx.db.from('match_player_stats').select('sm_player_id,sm_club_id,name,pos_code,pos_group,rating,minutes,goals,assists,mom').eq('league_id', id).eq('sm_fix_id', Number(fix));
     const list = ((data ?? []) as DP[]).filter((p) => p.rating > 0 && p.rating <= 10).map((p) => ({ id: String(p.sm_player_id), club: String(p.sm_club_id), name: prettyName(p.name), pos: posLabel(p.pos_code, p.pos_group), rating: Number(p.rating), goals: p.goals, assists: p.assists, minutes: p.minutes, mom: p.mom }));
-    list.sort((a, b) => Number(b.mom) - Number(a.mom) || b.rating - a.rating || b.goals - a.goals);
+    // maior nota oficial do relatório do SM primeiro; empate: craque do jogo, depois gols
+    list.sort((a, b) => b.rating - a.rating || Number(b.mom) - Number(a.mom) || b.goals - a.goals || b.assists - a.assists);
     return { players: list };
   });
 
@@ -135,7 +136,7 @@ export function registerScout(app: FastifyInstance, ctx: AppContext) {
     const { data: ps } = await ctx.db.from('match_player_stats').select('sm_player_id,sm_club_id,name,pos_code,pos_group,rating,minutes,goals,assists,mom,yellow,red,round_number,comp').eq('league_id', id).eq('sm_fix_id', Number(fix));
     const all = ((ps ?? []) as Array<DP & { round_number: number | null; comp: string }>).filter((p) => p.rating > 0 && p.rating <= 10);
     if (!all.length) throw new HttpError(400, 'Ainda não tenho as notas dessa partida. Sincronize o SM depois do jogo.');
-    const pick = b.player ? all.find((p) => String(p.sm_player_id) === b.player) : all.find((p) => p.mom) ?? [...all].sort((x, y) => y.rating - x.rating || y.goals - x.goals)[0];
+    const pick = b.player ? all.find((p) => String(p.sm_player_id) === b.player) : [...all].sort((x, y) => y.rating - x.rating || Number(y.mom) - Number(x.mom) || y.goals - x.goals || y.assists - x.assists)[0];
     if (!pick) throw new HttpError(404, 'Jogador não encontrado nessa partida.');
     const { data: cup } = await ctx.db.from('cup_matches').select('*').eq('league_id', id).eq('sm_fix_id', Number(fix)).maybeSingle();
     const cm = cup as CupMatch | null;
@@ -161,7 +162,7 @@ export function registerScout(app: FastifyInstance, ctx: AppContext) {
     const body = [
       `⭐ *DESTAQUE DA PARTIDA · ${label.toUpperCase()}*`,
       `*${name}* (${pos}) · ${nm(club)}${coach ? ` · @${coach}` : ''}`,
-      `Nota *${pick.rating}* · ${stat}${pick.mom ? ' · craque do jogo' : ''}`,
+      `Nota oficial *${pick.rating}* · ${stat}${pick.mom ? ' · craque do jogo' : ''}`,
       `${nm(homeId)} ${hs}×${as} ${nm(awayId)}${pens ? ` (pênaltis ${pens})` : ''}`,
       ...(line ? ['', line] : []),
     ].join('\n');

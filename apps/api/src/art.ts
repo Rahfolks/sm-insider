@@ -1924,7 +1924,7 @@ function destaqueArt(s: Extract<ArtSpec, { kind: 'destaque' }>): string {
   b += text(up(p.name), W / 2, ny, { font: F.black, size: 76, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - PAD * 2 });
   b += text(`${up(p.club)}${p.coach ? `  ·  @${p.coach}` : ''}`, W / 2, ny + 46, { font: F.bold, size: 28, anchor: 'middle', fill: '#C9A7FF', tracking: 0.06, maxWidth: W - PAD * 2 });
   // números
-  const boxes: Array<[string, string]> = [['NOTA', String(p.rating)], ['GOLS', String(p.goals)], ['ASSIST.', String(p.assists)], ['MINUTOS', String(p.minutes)]];
+  const boxes: Array<[string, string]> = [['NOTA OFICIAL', String(p.rating)], ['GOLS', String(p.goals)], ['ASSIST.', String(p.assists)], ['MINUTOS', String(p.minutes)]];
   const bw = 200, gap = 18, bx0 = (W - (bw * 4 + gap * 3)) / 2, by = ny + 78;
   boxes.forEach(([k, v], i) => {
     const x = bx0 + i * (bw + gap);
