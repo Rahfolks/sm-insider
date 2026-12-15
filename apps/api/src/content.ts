@@ -126,6 +126,13 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       if (hi) (side as { heroCrest?: string }).heroCrest = hi;
     }
   }
+  // Mercado da Bola: escudo real (football-data) dos clubes citados, quando existir
+  if (spec.kind === 'mercadoBola') {
+    for (const r of spec.rows) {
+      r.fromCrest = r.from ? await hiResCrest(ctx, r.from).catch(() => null) : null;
+      r.toCrest = r.to ? await hiResCrest(ctx, r.to).catch(() => null) : null;
+    }
+  }
   // capa de futebol real: o técnico da liga dono do clube citado entra na placa
   if (spec.kind === 'capa' && spec.liga && spec.club?.smId) spec.liga.coach = (await coachIndex(ctx, league.id)).get(spec.club.smId)?.name ?? null;
   // Capa com foto do GPT (só quando pedida na mão: as automáticas usam as cores dos clubes, sem custo)

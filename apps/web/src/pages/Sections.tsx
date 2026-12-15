@@ -21,6 +21,7 @@ import { Interacao } from './Interacao';
 import { Copas } from './Copas';
 import { TimeRodada } from './TimeRodada';
 import { Atualizacoes } from './Atualizacoes';
+import { MercadoBola } from './MercadoBola';
 import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
@@ -91,6 +92,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
     name: 'Conversa',
     hint: 'Feito para o grupo responder e votar',
     tiles: [
+      { key: 'mercadobola', title: 'Mercado da Bola', text: 'O vai e vem do futebol mundial (fechados, negociando, melou) cruzado com a liga, com arte e os técnicos marcados.', hot: true },
       { key: 'mercado', title: 'Mercado do Dia', text: 'Os anúncios de negociação do grupo viram o resumo do mercado de hoje, com os técnicos marcados.', hot: true },
       { key: 'central', title: 'Central de Enquetes', text: 'Notícia real ligada ao técnico dono do jogador, virando enquete pronta.', hot: true },
       { key: 'bolao', title: 'Bolão da Rodada', text: 'Uma enquete por jogo, 1 ponto por acerto, ranking da temporada.', hot: true },
@@ -169,6 +171,7 @@ export function Criar() {
   if (k === 'atualizacoes') return <>{back}<Atualizacoes /></>;
   if (k === 'enquete') return <>{back}<Enquete /></>;
   if (k === 'mercado') return <>{back}<MercadoDia /></>;
+  if (k === 'mercadobola') return <>{back}<MercadoBola /></>;
   if (k === 'stats') return <>{back}<Stats /></>;
   if (k === 'curiosidades') return <>{back}<Stats mode="curiosidades" /></>;
   if (k === 'real') return <>{back}<Tendencias only="real" /></>;

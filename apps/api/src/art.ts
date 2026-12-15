@@ -268,6 +268,7 @@ export type ArtSpec =
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood; sticker?: [string, string, string] }
   | { kind: 'scout'; kicker: string; footer: string; venue: string | null; verdict: string | null; home: ScoutSide; away: ScoutSide; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; crest: string | null; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> }
   | { kind: 'destaque'; kicker: string; footer: string; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; crest: string | null; club: string; coach: string | null }; match: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; pens: string | null }; line: string | null; colors: [string, string] }
+  | { kind: 'mercadoBola'; date: string; source: string; rows: Array<{ player: string; from: string | null; to: string | null; fromCrest: string | null; toCrest: string | null; status: string; league: string | null }> }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
@@ -1966,6 +1967,78 @@ function destaqueArt(s: Extract<ArtSpec, { kind: 'destaque' }>): string {
 </svg>`;
 }
 
+const MKT: Record<string, { label: string; color: string; ink: string }> = {
+  fechado: { label: 'FECHADO', color: '#2FD07F', ink: '#06210F' },
+  negociando: { label: 'NEGOCIANDO', color: '#FFD23F', ink: '#2B2200' },
+  interesse: { label: 'INTERESSE', color: '#4DA3FF', ink: '#04172B' },
+  melou: { label: 'MELOU', color: '#FF5A5F', ink: '#2B0506' },
+  livre: { label: 'LIVRE', color: '#C7CDD6', ink: '#14181F' },
+  renovou: { label: 'RENOVOU', color: '#B98CFF', ink: '#1C0A33' },
+  outro: { label: 'MERCADO', color: '#C7CDD6', ink: '#14181F' },
+};
+
+/** Mercado da Bola: lista do vai e vem com escudos, rota de/para e selo da situação. */
+function mercadoBolaArt(s: Extract<ArtSpec, { kind: 'mercadoBola' }>): string {
+  let b = '';
+  const rows = s.rows.slice(0, 7);
+  const top = 310, bottom = H - 70, gap = 12;
+  const ch = Math.min(150, (bottom - top - gap * (rows.length - 1)) / Math.max(1, rows.length));
+  rows.forEach((r, i) => {
+    const y = top + i * (ch + gap);
+    const st = MKT[r.status] ?? MKT.outro!;
+    const x = PAD - 10, w = W - PAD * 2 + 20;
+    b += `<rect x="${x}" y="${y}" width="${w}" height="${ch}" rx="20" fill="#0A0D12" fill-opacity="0.88" stroke="${r.league ? '#FFD23F' : '#FFFFFF'}" stroke-opacity="${r.league ? 0.85 : 0.08}" stroke-width="${r.league ? 2.5 : 1}"/>`;
+    b += `<rect x="${x}" y="${y}" width="10" height="${ch}" rx="5" fill="${st.color}"/>`;
+    // selo da situação
+    const bw = width(st.label, F.black, 22, 0.08) + 36;
+    b += `<rect x="${x + w - bw - 20}" y="${y + 20}" width="${bw}" height="40" rx="20" fill="${st.color}"/>`;
+    b += text(st.label, x + w - bw / 2 - 20, y + 48, { font: F.black, size: 22, anchor: 'middle', fill: st.ink, tracking: 0.08 });
+    // jogador
+    const lx = x + 34;
+    const compact = ch < 118;
+    b += text(up(r.player), lx, y + (compact ? 46 : 52), { font: F.black, size: compact ? 36 : 42, fill: '#FFFFFF', maxWidth: w - bw - 90 });
+    // rota: escudo + nome  →  escudo + nome
+    const ry = y + (compact ? 86 : 96);
+    let cx = lx;
+    const club = (name: string | null, crestImg: string | null) => {
+      if (!name) {
+        b += text('SEM CLUBE', cx, ry + 9, { font: F.bold, size: 22, fill: '#8C97A6', tracking: 0.06 });
+        cx += width('SEM CLUBE', F.bold, 22, 0.06) + 14;
+        return;
+      }
+      b += crest(crestImg, name, cx + 17, ry, 34);
+      const nm = up(name);
+      const nw = Math.min(width(nm, F.bold, 24, 0.04), 330);
+      b += text(nm, cx + 42, ry + 9, { font: F.bold, size: 24, fill: '#E6E9EE', tracking: 0.04, maxWidth: 330 });
+      cx += 42 + nw + 18;
+    };
+    club(r.from, r.fromCrest);
+    b += `<path d="M${cx} ${ry} L${cx + 34} ${ry} M${cx + 24} ${ry - 9} L${cx + 35} ${ry} L${cx + 24} ${ry + 9}" stroke="${st.color}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    cx += 52;
+    club(r.to, r.toCrest);
+    if (r.league && !compact) b += text(`NO DONOS: ${up(r.league)}`, lx, y + ch - 16, { font: F.black, size: 19, fill: '#FFD23F', tracking: 0.08, maxWidth: w - 60 });
+    else if (r.league) b += text(`NO DONOS: ${up(r.league)}`, x + w - 20, y + ch - 14, { font: F.black, size: 16, anchor: 'end', fill: '#FFD23F', tracking: 0.06, maxWidth: bw + 200 });
+  });
+  const kicker = `MERCADO DA BOLA · ${s.date}`;
+  const kw = width(kicker, F.bold, 28, 0.12) + 40;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.08 0"/></filter>
+  </defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.74"/>
+  ${brandLockup(W / 2, 110)}
+  <rect x="${(W - Math.min(kw, W - 80)) / 2}" y="206" width="${Math.min(kw, W - 80)}" height="46" rx="23" fill="url(#brand)"/>
+  ${text(kicker, W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle', maxWidth: W - 120 })}
+  ${text('O VAI E VEM DO FUTEBOL MUNDIAL', W / 2, 282, { font: F.black, size: 22, fill: '#AEB7C2', tracking: 0.14, anchor: 'middle' })}
+  ${b}
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+  ${text(`FONTE: ${up(s.source)}`, PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
 function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   const top = 300, bot = H - 190, x0 = 50, x1 = W - 50; // legenda da nota fica logo acima do campo
   const rowsY: Record<string, number> = { ATT: top + 112, MID: top + 322, DEF: top + 532, GK: top + 742 };
@@ -2336,6 +2409,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return scoutArt(spec);
     case 'destaque':
       return destaqueArt(spec);
+    case 'mercadoBola':
+      return mercadoBolaArt(spec);
     case 'craque':
       return craqueArt(spec);
     case 'stat':

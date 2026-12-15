@@ -28,12 +28,12 @@ const DEFAULT_SOURCES = [
   { name: 'OneFootball', url: 'https://onefootball.com/pt-br/inicio' },
 ];
 
-async function get(url: string, ms = 20_000) {
+export async function get(url: string, ms = 20_000) {
   return fetch(url, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'pt-BR,pt;q=0.9' }, redirect: 'follow', signal: AbortSignal.timeout(ms) });
 }
 
 const robotsCache = new Map<string, { at: number; text: string | null }>();
-async function allowed(url: string): Promise<boolean> {
+export async function allowed(url: string): Promise<boolean> {
   const u = new URL(url);
   const c = robotsCache.get(u.origin);
   let text = c && Date.now() - c.at < 6 * 3600_000 ? c.text : undefined;
@@ -82,7 +82,7 @@ async function readSource(url: string): Promise<{ status: Status; error: string 
   }
 }
 
-async function roster(ctx: AppContext, league: LeagueRow): Promise<RosterPlayer[]> {
+export async function roster(ctx: AppContext, league: LeagueRow): Promise<RosterPlayer[]> {
   const view = await loadLeagueView(ctx, league);
   const clubName = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
   return view.divisions.flatMap((d) => d.players).map((p) => ({ name: p.name, smClubId: p.smClubId, clubName: (p.smClubId && clubName.get(p.smClubId)) || '' }));

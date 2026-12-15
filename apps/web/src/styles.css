@@ -1086,3 +1086,15 @@ body { background: var(--bg); font-family: var(--body); }
 .ds-nm small{color:var(--muted,#8a8f98)}
 .ds-star{font-size:18px}
 .cp-lock{opacity:.6}
+/* Mercado da Bola */
+.mb-list{display:flex;flex-direction:column;gap:8px}
+.mb-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;border:1px solid var(--line,#2a2f3a);background:transparent;color:inherit;text-align:left;cursor:pointer}
+.mb-row.on{border-color:#8E2DE2;background:#8E2DE214}
+.mb-row.liga{box-shadow:inset 3px 0 0 #FFD23F}
+.mb-chk{width:22px;height:22px;border-radius:6px;border:2px solid var(--line,#5a6270);display:grid;place-items:center;font-weight:900;font-size:14px;flex:none}
+.mb-chk.on{background:#8E2DE2;border-color:#8E2DE2;color:#fff}
+.mb-main{display:flex;flex-direction:column;min-width:0;flex:1;gap:2px}
+.mb-main small{color:var(--muted,#8a8f98)}
+.mb-main .mb-hook{color:#C79A00;font-weight:700}
+.mb-st{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;white-space:nowrap;flex:none}
+.mb-st.ok{background:#2FD07F26;color:#1E9E5E}.mb-st.warn{background:#FFD23F33;color:#9A7A00}.mb-st.info{background:#4DA3FF26;color:#2A7BD6}.mb-st.bad{background:#FF5A5F26;color:#D23B40}.mb-st.muted{background:#8a8f9826;color:#6b7280}.mb-st.pur{background:#B98CFF26;color:#7B4FD6}

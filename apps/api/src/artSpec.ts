@@ -261,6 +261,13 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     return { kind: 'craque', round: k.round, items, winner: w ? { item: w, votes: k.winner!.votes, total: k.winner!.total } : undefined, footer: `Temporada ${season}`, colors: wc ? await crestColors(wc) : [] };
   }
 
+  // Mercado da Bola: vai e vem do futebol mundial, com escudo real quando houver
+  if (c.programKey === 'mercado_bola' && c.data.mercadoBola) {
+    const mb = c.data.mercadoBola as { date: string; source: string; rows: Array<{ player: string; from: string | null; to: string | null; status: string; league: string | null }> };
+    // escudos reais entram em content.ts (hiResCrest precisa do contexto)
+    return { kind: 'mercadoBola', date: mb.date, source: mb.source, rows: mb.rows.map((r) => ({ ...r, fromCrest: null, toCrest: null })) } as ArtSpec;
+  }
+
   // Destaque da partida: carta grande do jogador
   if (c.programKey === 'destaque_partida' && c.data.destaque) {
     const d = c.data.destaque as { kicker: string; footer: string; line: string | null; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; club: string; clubId: string; coach: string | null }; match: { home: string; away: string; homeId: string; awayId: string; score: string; pens: string | null } };
