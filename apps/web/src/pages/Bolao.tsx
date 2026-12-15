@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, fmtDate, useAsync } from '../lib';
 import { Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
+import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
@@ -20,7 +21,7 @@ function DivCard({ dv, onSent }: { dv: Div; onSent: () => void }) {
   const [aud, setAud] = useState<Aud>('tecnicos');
   const [art, setArt] = useState(true);
   const [busy, setBusy] = useState('');
-  const [out, setOut] = useState<{ id: string; link: string; art: string | null } | null>(null);
+  const [out, setOut] = useState<{ id: string; link: string; art: string | null; body: string; edited?: boolean } | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
 
   const novoTitulo = async () => {
@@ -55,7 +56,7 @@ function DivCard({ dv, onSent }: { dv: Div; onSent: () => void }) {
   const enviar = async () => {
     if (!out) return;
     try {
-      await api(`/content/${out.id}/approve`, { method: 'POST' });
+      await approveWithEdits(out.id, `Bolão · ${dv.division}`, out.body, !!out.edited);
       setPublishing({ id: out.id, status: 'approved', title: `Bolão · ${dv.division}`, body: '', tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'bolao_rodada', name: 'Bolão da Rodada' }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
@@ -110,6 +111,7 @@ function DivCard({ dv, onSent }: { dv: Div; onSent: () => void }) {
       {out && (
         <div className="bl-out stack">
           {out.art && <img className="bl-art" src={out.art} alt={`Arte do Bolão da ${dv.division}`} />}
+          <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
           <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, useAsync } from '../lib';
 import { Icon, Sheet, useApp, useToast } from '../ui';
+import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
@@ -128,7 +129,7 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
   const [sel, setSel] = useState<Idea | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<'' | 'gpt' | 'art'>('');
-  const [made, setMade] = useState<{ id: string; url: string | null; caption: string } | null>(null);
+  const [made, setMade] = useState<{ id: string; url: string | null; caption: string; edited?: boolean } | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [tried, setTried] = useState<string[]>([]);
   const [paste, setPaste] = useState('');
@@ -224,7 +225,7 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
   const enviar = async () => {
     if (!made || !sel) return;
     try {
-      await api(`/content/${made.id}/approve`, { method: 'POST' });
+      await approveWithEdits(made.id, sel.label, made.caption, !!made.edited);
       setPublishing({ id: made.id, status: 'approved', title: sel.label, body: made.caption, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'post_stat', name: 'Post de estatística' }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
@@ -365,7 +366,7 @@ export function Stats({ mode = 'liga' }: { mode?: 'liga' | 'curiosidades' }) {
             {made ? (
               <>
                 {made.url ? <img className="st-img" src={made.url} alt={sel.label} /> : <div className="meme-ph">Sem prévia</div>}
-                <pre className="cq-body">{made.caption}</pre>
+                <EditBody value={made.caption} onChange={(v) => setMade({ ...made, caption: v, edited: true })} label="Legenda" />
                 <button className="btn pri" onClick={enviar}>Aprovar e enviar</button>
               </>
             ) : (

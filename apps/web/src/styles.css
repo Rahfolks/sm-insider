@@ -1065,3 +1065,5 @@ body { background: var(--bg); font-family: var(--body); }
 .au-num b { color: var(--ink); font-size: 18px; }
 .au-num em { font-style: normal; font-weight: 800; margin-left: 4px; }
 .au-up .au-num em { color: #1fa855; } .au-down .au-num em { color: #e0353d; }
+.edit-body textarea { font: 400 15px/1.45 var(--body); white-space: pre-wrap; min-height: 160px; }
+.edit-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }

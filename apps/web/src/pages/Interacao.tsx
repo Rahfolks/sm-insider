@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api, go, useAsync } from '../lib';
 import { Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
+import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
@@ -30,7 +31,7 @@ export function Interacao() {
   const d = useAsync(() => api<Data>(`/leagues/${league.id}/engagement?days=${days}`), [league.id, days]);
   const [sel, setSel] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<{ id: string; body: string } | null>(null);
+  const [draft, setDraft] = useState<{ id: string; body: string; edited?: boolean } | null>(null);
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [inc, setInc] = useState<string[]>([]);
   const [confirm, setConfirm] = useState('');
@@ -94,7 +95,7 @@ export function Interacao() {
   const enviar = async () => {
     if (!draft) return;
     try {
-      await api(`/content/${draft.id}/approve`, { method: 'POST' });
+      await approveWithEdits(draft.id, 'Convocação', draft.body, !!draft.edited);
       setPublishing({ id: draft.id, status: 'approved', title: 'Convocação', body: draft.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'post_stat', name: 'Post' }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
@@ -207,8 +208,8 @@ export function Interacao() {
         {draft && (
           <>
             <h2 className="h2" style={{ fontSize: 28 }}>📢 Convocação</h2>
-            <pre className="cq-body">{draft.body}</pre>
-            <p className="sm muted">Ficou salvo na Fila. Dá para editar lá antes de enviar.</p>
+            <EditBody value={draft.body} onChange={(v) => setDraft({ ...draft, body: v, edited: true })} />
+            <p className="sm muted">Ficou salvo na Fila. A edição é salva quando você aprova.</p>
             <div className="row" style={{ gap: 8 }}>
               <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
               <button className="btn" onClick={() => go('fila/aprovar')}>Editar na Fila</button>

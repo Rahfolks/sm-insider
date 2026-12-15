@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { ago, api, useAsync } from '../lib';
 import { atLeast, Icon, Sheet, useApp, useToast } from '../ui';
+import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type Status = { enabled: boolean; listening: string[]; day: string; count: number; people: number; items: Array<{ at: string; name: string; club: string | null; text: string }> };
-type Made = { id: string; title: string; body: string; messages: number; people: number; via: string; art: string | null };
+type Made = { id: string; title: string; body: string; messages: number; people: number; via: string; art: string | null; edited?: boolean };
 
 const AVISO =
   '📢 *Aviso do Donos da Bola*\n\nA partir de hoje, os anúncios de mercado aqui do grupo (vendo, procuro, troco, proposta…) entram no *Mercado do Dia*, o resumo das negociações que sai no fim do dia.\n\nSó as mensagens de negociação entram, e elas são apagadas depois de 7 dias. Quem não quiser aparecer é só avisar a administração.';
@@ -47,7 +48,7 @@ export function MercadoDia() {
   const enviar = async () => {
     if (!made) return;
     try {
-      await api(`/content/${made.id}/approve`, { method: 'POST' });
+      await approveWithEdits(made.id, made.title, made.body, !!made.edited);
       setPublishing({ id: made.id, status: 'approved', title: made.title, body: made.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'mercado_do_dia', name: 'Mercado do Dia' }, publications: [] });
       setMade(null);
     } catch (e) {
@@ -120,6 +121,7 @@ export function MercadoDia() {
             <h2 className="h2" style={{ fontSize: 26, margin: 0 }}>{made.title}</h2>
             <p className="sm muted" style={{ margin: 0 }}>Feito com {made.messages} anúncio{made.messages === 1 ? '' : 's'} de {made.people} técnico{made.people === 1 ? '' : 's'}. Já está na Fila como rascunho; para ajustar o texto, edite por lá.</p>
             <div className="wp-prev"><div className="wp-bubble">{made.art && <img className="wp-photo" src={made.art} alt="Capa do Mercado do Dia" />}{made.body}</div></div>
+            <EditBody value={made.body} onChange={(v) => setMade({ ...made, body: v, edited: true })} />
             {!made.art && <p className="sm faint" style={{ margin: 0 }}>A capa não foi gerada desta vez; o resumo vai só com texto (dá para gerar a arte pela Fila).</p>}
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <a className="btn" href="#fila">Editar na Fila</a>

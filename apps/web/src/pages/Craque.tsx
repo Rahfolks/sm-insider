@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CraqueCandidate } from '@sm/core';
 import { api, useAsync } from '../lib';
 import { Crest, Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
+import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
@@ -25,7 +26,7 @@ export function Craque() {
   const d = useAsync(() => api<Data>(`/leagues/${league.id}/craque`), [league.id]);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [made, setMade] = useState<{ id: string; url: string | null; body: string; kind: 'voto' | 'resultado' } | null>(null);
+  const [made, setMade] = useState<{ id: string; url: string | null; body: string; kind: 'voto' | 'resultado'; edited?: boolean } | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export function Craque() {
   const enviar = async () => {
     if (!made) return;
     try {
-      await api(`/content/${made.id}/approve`, { method: 'POST' });
+      await approveWithEdits(made.id, 'Craque da Rodada', made.body, !!made.edited);
       setPublishing({ id: made.id, status: 'approved', title: made.kind === 'voto' ? 'Craque da Rodada' : 'Craque da Rodada · resultado', body: made.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: made.kind === 'voto' ? 'craque_rodada' : 'craque_resultado', name: 'Craque da Rodada' }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
@@ -145,7 +146,7 @@ export function Craque() {
         <section className="card cq-made">
           <div>{made.url ? <img src={made.url} alt="Craque da Rodada" /> : <div className="meme-ph">Sem prévia</div>}</div>
           <div className="stack">
-            <pre className="cq-body">{made.body}</pre>
+            <EditBody value={made.body} onChange={(v) => setMade({ ...made, body: v, edited: true })} />
             <button className="btn pri" onClick={enviar}>{made.kind === 'voto' ? 'Aprovar e enviar com a enquete' : 'Aprovar e anunciar no grupo'}</button>
             {made.kind === 'resultado' && (
               <button className="btn" disabled={busy === 'img'} onClick={outraImagem}>{busy === 'img' ? <><span className="spin" /> Gerando imagem… (uns 20 s)</> : 'Gerar outra imagem do craque'}</button>
