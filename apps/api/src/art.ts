@@ -253,6 +253,7 @@ export type ArtSpec =
   | { kind: 'quotes'; kicker: string; title: string; footer: string; quotes: Array<{ who: string; club?: ClubRef; text: string }> }
   | { kind: 'newspaper'; edition: string; date: string; headline: string; sub: string; win?: ClubRef; lose?: ClubRef; score?: string; notes: string[]; ads: string[]; question?: string; footer: string; masthead?: string; tagline?: string; notesTitle?: string; questionTitle?: string }
   | { kind: 'classifieds'; title: string; edition: string; ads: Array<{ tipo: string; text: string; crest?: string | null; name?: string }>; footer: string }
+  | { kind: 'rumor'; title: string; edition: string; footer: string; tier?: 1 | 2; main: { tag: string; manchete: string; text: string; cred: number; crest?: string | null; name: string; colors: string[] }; others: Array<{ tag: string; manchete: string; crest?: string | null; name: string }> }
   | { kind: 'classifiedMeme'; title: string; edition: string; footer: string; tier?: 1 | 2; main: { tipo: string; produto: string; detalhe: string; preco: string; aviso: string; coach: string | null; rating: number; crest?: string | null; name: string; colors: string[] }; others: Array<{ tipo: string; produto: string; crest?: string | null; name: string }> }
   | { kind: 'headlines'; kicker: string; title: string; subtitle?: string; footer: string; items: Array<{ text: string; sub: string; club?: ClubRef }> }
   | { kind: 'reforcos'; kicker: string; title: string; subtitle?: string; footer: string; club?: ClubRef; players: Array<{ name: string; line1: string; line2: string; status: 'concluida' | 'aceita'; to?: ClubRef }> }
@@ -817,6 +818,88 @@ function classifiedMemeArt(s: Extract<ArtSpec, { kind: 'classifiedMeme' }>): str
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
+/* ---------- Plantão do Setorista: "telejornal" de boato, na identidade Donos da Bola ---------- */
+function rumorArt(s: Extract<ArtSpec, { kind: 'rumor' }>): string {
+  const T = s.tier === 2 ? { hot: '#FF6A00', bar: '#1A1408', sticker: 'SÉRIE B URGENTE' } : { hot: '#E53935', bar: '#0A0D12', sticker: 'URGENTE' };
+  const m = s.main;
+  const hx = (x: string | undefined, d: string) => (!x ? d : x.startsWith('#') ? x : kitHex(x));
+  const [c1, c2] = [hx(m.colors[0], '#8E2DE2'), hx(m.colors[1] ?? m.colors[0], '#0A0D12')];
+  let b = '';
+  b += brandAvatar(PAD + 34, 86, 38);
+  b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+  b += text(up(s.edition), W - PAD, 102, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
+  const kicker = up(`Plantão do Setorista · ${s.title}`);
+  const kw = width(kicker, F.bold, 28, 0.12) + 40;
+  const ky = 160;
+  b += `<rect x="${PAD}" y="${ky}" width="${kw}" height="46" rx="23" fill="url(#brand)"/>`;
+  b += text(kicker, PAD + 20, ky + 33, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12 });
+  const eu = emojiUri('🚨');
+  const sw = width(T.sticker, F.black, 28, 0.06) + (eu ? 70 : 34);
+  const sx = Math.min(PAD + kw + 16, W - PAD - sw);
+  b += `<g transform="rotate(-4 ${sx + sw / 2} ${ky + 23})"><rect x="${sx}" y="${ky - 2}" width="${sw}" height="50" rx="6" fill="${T.hot}"/>`;
+  if (eu) b += `<image href="${eu}" x="${sx + 13}" y="${ky + 7}" width="30" height="30"/>`;
+  b += text(T.sticker, sx + (eu ? 52 : 17), ky + 34, { font: F.black, size: 28, fill: '#FFFFFF', tracking: 0.06 }) + '</g>';
+
+  // "tela da TV": cores do clube em listras, escudo, AO VIVO
+  const tx = PAD - 16, ty = 236, tw = W - PAD * 2 + 32, th = 420;
+  b += `<clipPath id="tv"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="16"/></clipPath>`;
+  b += `<g clip-path="url(#tv)"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="${c1}"/><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="url(#stripes)"/><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="url(#scan)"/><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="url(#vig)"/></g>`;
+  b += `<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="16" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>`;
+  b += crest(m.crest ?? null, m.name, W / 2, ty + th / 2 - 10, 230);
+  b += `<rect x="${tx + 24}" y="${ty + 24}" width="150" height="44" rx="6" fill="${T.hot}"/><circle cx="${tx + 48}" cy="${ty + 46}" r="8" fill="#FFFFFF"/>`;
+  b += text('AO VIVO', tx + 64, ty + 56, { font: F.black, size: 28, fill: '#FFFFFF', tracking: 0.08 });
+  b += text(up(m.name), tx + tw - 24, ty + 56, { font: F.black, size: 28, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, maxWidth: tw - 240 });
+
+  // tarja do telejornal: BOATO + manchete
+  const ly = ty + th - 40;
+  const lines = wrap(up(m.manchete), F.black, 54, tw - 70, 2);
+  const lh = 30 + lines.length * 56;
+  b += `<rect x="${tx}" y="${ly}" width="210" height="52" fill="${T.hot}"/>`;
+  b += text('BOATO', tx + 105, ly + 38, { font: F.black, size: 36, anchor: 'middle', fill: '#FFFFFF', tracking: 0.12 });
+  b += text(up(m.tag), tx + 228, ly + 38, { font: F.black, size: 26, fill: '#FFD23F', tracking: 0.1, maxWidth: tw - 250 });
+  b += `<rect x="${tx}" y="${ly + 52}" width="${tw}" height="${lh}" fill="#FFFFFF"/>`;
+  lines.forEach((l, i) => (b += text(l, tx + 32, ly + 52 + 64 + i * 56, { font: F.black, size: 54, fill: '#0A0D12' })));
+  // linha de baixo: o boato completo, tipo letreiro
+  const ry = ly + 52 + lh;
+  const rl = wrap(m.text, F.body, 26, tw - 64, 3);
+  b += `<rect x="${tx}" y="${ry}" width="${tw}" height="${28 + rl.length * 34}" fill="${T.bar}"/>`;
+  rl.forEach((l, i) => (b += text(l, tx + 32, ry + 40 + i * 34, { font: F.body, size: 26, fill: '#E6EAF0' })));
+  // medidor de credibilidade
+  const cy2 = ry + 28 + rl.length * 34 + 46;
+  b += text('CREDIBILIDADE', PAD, cy2 + 6, { font: F.black, size: 26, fill: '#FFFFFF', tracking: 0.1 });
+  for (let i = 0; i < 10; i++) b += `<rect x="${PAD + 230 + i * 46}" y="${cy2 - 20}" width="38" height="30" rx="4" fill="${i <= m.cred ? T.hot : '#FFFFFF'}" fill-opacity="${i <= m.cred ? 1 : 0.16}"/>`;
+  b += text(`${m.cred + 1}/10`, W - PAD, cy2 + 6, { font: F.black, size: 34, anchor: 'end', fill: '#FFFFFF' });
+  // outros boatos
+  const oy = cy2 + 40;
+  if (s.others.length) {
+    b += text('OUTROS BOATOS', PAD, oy + 14, { font: F.black, size: 24, fill: '#FFD23F', tracking: 0.12 });
+    s.others.slice(0, 3).forEach((o, i) => {
+      const y = oy + 30 + i * 62;
+      if (y + 52 > H - 96) return;
+      b += `<rect x="${PAD - 16}" y="${y}" width="${W - PAD * 2 + 32}" height="52" rx="10" fill="#0A0D12" fill-opacity="0.82"/>`;
+      b += crest(o.crest ?? null, o.name, PAD + 14, y + 26, 36);
+      b += text(up(o.manchete), PAD + 46, y + 36, { font: F.black, size: 24, fill: '#FFFFFF', maxWidth: W - PAD * 2 - 60 });
+    });
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <pattern id="stripes" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="45" height="90" fill="${c2}" fill-opacity="0.5"/></pattern>
+    <pattern id="scan" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="2" fill="#000" fill-opacity="0.18"/></pattern>
+    <radialGradient id="vig" cx="0.5" cy="0.45" r="0.75"><stop offset="0.5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.11 0"/></filter>
+    <linearGradient id="shadeAds" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05070A" stop-opacity="0.62"/><stop offset="0.3" stop-color="#05070A" stop-opacity="0.3"/><stop offset="0.7" stop-color="#05070A" stop-opacity="0.75"/><stop offset="1" stop-color="#05070A" stop-opacity="0.95"/></linearGradient>
+  </defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="url(#shadeAds)"/>
+  ${b}
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+  <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
+  ${text('NOTÍCIAS INVENTADAS · ZOEIRA DA LIGA', PAD, H - 36, { font: F.bold, size: 24, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 260 })}
   ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
@@ -2048,6 +2131,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return classifiedsArt(spec);
     case 'classifiedMeme':
       return classifiedMemeArt(spec);
+    case 'rumor':
+      return rumorArt(spec);
     case 'headlines':
       return headlinesArt(spec);
     case 'meme':

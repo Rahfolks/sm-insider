@@ -82,6 +82,8 @@ export interface LeagueView {
   coaches: CoachEntry[];
   /** Transferências envolvendo clubes da liga (quando capturadas). */
   transfers?: import('./mercado.js').Transfer[];
+  /** Clubes cujo técnico pediu para não ser citado (fica fora de boatos e zoeiras inventadas). */
+  optOutClubs?: string[];
 }
 
 /** Dado que um gerador precisou e não encontrou. Nunca é preenchido por suposição. */

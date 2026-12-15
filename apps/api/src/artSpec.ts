@@ -368,6 +368,23 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       };
     }
 
+    case 'setorista_fake': {
+      type It = { club: string; tag: string; text: string; manchete: string; cred: number };
+      const its = (Array.isArray(c.data.items) ? c.data.items : []) as It[];
+      if (!its.length) break;
+      const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
+      const title = typeof c.data.division === 'string' ? c.data.division : 'Liga';
+      const m = its[0]!;
+      return {
+        kind: 'rumor',
+        tier: Math.max(0, view.divisions.findIndex((d) => d.name === title)) === 1 ? 2 : 1,
+        title,
+        edition: `Rodada ${c.data.round ?? ''}`.trim(),
+        footer: baseFooter,
+        main: { tag: m.tag, manchete: m.manchete, text: m.text.replace(/@/g, ''), cred: m.cred, crest: await crestDataUri(m.club), name: names.get(m.club) ?? '', colors: await crestColors(m.club) },
+        others: await Promise.all(its.slice(1, 4).map(async (o) => ({ tag: o.tag, manchete: o.manchete, crest: await crestDataUri(o.club), name: names.get(o.club) ?? '' }))),
+      };
+    }
     case 'classificados_da_bola': {
       type Ad = { tipo: string; club: string; produto?: string; detalhe?: string; preco?: string; aviso?: string; coach?: string | null; rating?: number };
       const adsData = (Array.isArray(c.data.ads) ? c.data.ads : []) as Ad[];

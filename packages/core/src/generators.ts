@@ -722,6 +722,89 @@ function classificados(league: LeagueView, scope: GenScope, _tone: Tone): GenRes
   };
 }
 
+/**
+ * Plantão do Setorista: boatos 100% inventados (e avisados como tal) para cutucar os técnicos.
+ * Cada boato parte de um fato real (próximo jogo, jejum, lanterna, goleada, liderança, defesa)
+ * e inventa só a reação absurda. Nada de vida pessoal: é sempre sobre futebol e a liga.
+ * Técnicos que pediram para não ser citados ficam de fora.
+ */
+function setorista(league: LeagueView, scope: GenScope, _tone: Tone): GenResult {
+  if ((!scope.division || scope.division === '*') && league.divisions.length > 1) return fail('Escolha a divisão: o Plantão do Setorista sai um por divisão.');
+  const ds = playedDivs(league, scope);
+  if (!ds.length) return fail('Nenhum resultado capturado para o Plantão.', [{ key: 'results', label: 'Resultados' }]);
+  const { div, round, games } = ds[0]!;
+  const st = div.standings;
+  if (st.length < 4) return fail('Tabela incompleta para o Plantão.', [{ key: 'standings', label: 'Classificação' }]);
+  const out = new Set(league.optOutClubs ?? []);
+  const used = new Set<string>();
+  const fill = (tpl: string, v: Record<string, string | number>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
+  const items: Array<{ club: string; tag: string; text: string; manchete: string; cred: number }> = [];
+  const add = (r: StandingRow | undefined, tag: string, tpls: Array<[string, string]>, v: Record<string, string | number> = {}) => {
+    if (!r || used.has(r.smClubId) || out.has(r.smClubId) || items.length >= 4) return;
+    used.add(r.smClubId);
+    const [text, manchete] = pickOne(tpls);
+    const vars = { clube: r.name, tecnico: who(league, r.smClubId, r.name), pos: r.position, pts: r.points, ...v };
+    items.push({ club: r.smClubId, tag, text: fill(text, vars), manchete: fill(manchete, vars), cred: Math.floor(Z.rand() * 4) });
+  };
+  const PROMESSAS = ['treinar o elenco na Sibéria', 'raspar a cabeça ao vivo no grupo', 'vender o goleiro por um pacote de figurinhas', 'pedir demissão num áudio de 4 minutos', 'escalar o roupeiro de centroavante', 'jogar a próxima com 3 zagueiros e nenhum atacante'];
+
+  // 1) o jogo mais quente da próxima rodada: promessa absurda de quem está pior
+  const nr = nextRound(div);
+  const next = nr === null ? [] : roundMatches(div, nr).filter((m) => !m.played);
+  const hot = [...next].sort((x, y) => (rowOf(div, x.homeId)?.position ?? 99) + (rowOf(div, x.awayId)?.position ?? 99) - ((rowOf(div, y.homeId)?.position ?? 99) + (rowOf(div, y.awayId)?.position ?? 99)))[0];
+  if (hot) {
+    const h = rowOf(div, hot.homeId), a = rowOf(div, hot.awayId);
+    const worse = h && a ? (h.position > a.position ? h : a) : h ?? a;
+    const adv = worse?.smClubId === hot.homeId ? hot.away : hot.home;
+    add(worse, 'PROMESSA', [
+      ['Fontes do vestiário garantem: {tecnico} prometeu {promessa} se perder para o {adv} na próxima rodada.', '{CLUBE}: TÉCNICO PROMETE {PROMESSA} SE PERDER'],
+      ['Exclusivo: {tecnico} teria dito a pessoas próximas que, se perder para o {adv}, vai {promessa}.', 'BASTIDORES: {CLUBE} PODE {PROMESSA}'],
+    ], (() => { const pr = pickOne(PROMESSAS); return { adv, promessa: pr, PROMESSA: pr.toLocaleUpperCase('pt-BR'), CLUBE: worse?.name.toLocaleUpperCase('pt-BR') ?? '' }; })());
+  }
+  // 2) jejum ou lanterna: diretoria em pânico
+  const last = st[st.length - 1]!;
+  add(last, 'CRISE', [
+    ['Urgente: a diretoria do {clube} ({pos}º, {pts} pts) teria marcado reunião de emergência com {tecnico}. Pauta: "por que a tabela tem tanta gente acima de nós?".', 'REUNIÃO DE EMERGÊNCIA NO {CLUBE}'],
+    ['Vazou: {tecnico} estaria estudando trocar o esquema do {clube} por "rezar e torcer". Lanterna com {pts} pontos.', 'LANTERNA {CLUBE} MUDA ESQUEMA PARA "REZAR"'],
+  ], { CLUBE: last.name.toLocaleUpperCase('pt-BR') });
+  // 3) goleada sofrida na rodada: desculpa inventada
+  const beat = games.filter((m) => margin(m) >= 3).sort((a, b) => margin(b) - margin(a))[0];
+  if (beat) {
+    const lid = (beat.homeGoals ?? 0) < (beat.awayGoals ?? 0) ? beat.homeId : beat.awayId;
+    const r = rowOf(div, lid);
+    const adv = lid === beat.homeId ? beat.away : beat.home;
+    add(r, 'ÁUDIO VAZADO', [
+      ['Vazou áudio: {tecnico} teria dito no vestiário que o {placar} para o {adv} foi "estratégia para confundir o adversário".', '{CLUBE} DIZ QUE {PLACAR} FOI ESTRATÉGIA'],
+      ['Segundo o setorista, {tecnico} pediu à liga para anular o {placar} do {adv} alegando "gramado muito verde".', '{CLUBE} QUER ANULAR GOLEADA: "GRAMADO MUITO VERDE"'],
+    ], { placar: scoreW(beat), adv, PLACAR: scoreW(beat), CLUBE: r?.name.toLocaleUpperCase('pt-BR') ?? '' });
+  }
+  // 4) líder: soberba inventada
+  const lead = st[0]!;
+  add(lead, 'SOBERBA', [
+    ['Fontes afirmam que {tecnico} já mandou fazer a faixa de campeão do {clube}… e escreveram o nome errado.', '{CLUBE} JÁ ENCOMENDOU A FAIXA (COM ERRO)'],
+    ['Exclusivo: {tecnico} teria pedido à liga um troféu maior "porque o atual não combina com o {clube}". Líder com {pts} pontos.', 'LÍDER {CLUBE} PEDE TROFÉU MAIOR'],
+  ], { CLUBE: lead.name.toLocaleUpperCase('pt-BR') });
+  // 5) pior defesa
+  const def = [...st].sort((a, b) => b.ga - a.ga).find((r) => !used.has(r.smClubId));
+  add(def, 'TESTE SECRETO', [
+    ['Bastidores: {tecnico} estaria testando um goleiro de pebolim no {clube}. Motivo: {ga} gols sofridos em {j} jogos.', '{CLUBE} TESTA GOLEIRO DE PEBOLIM'],
+  ], { ga: def?.ga ?? 0, j: def?.played ?? 0, CLUBE: def?.name.toLocaleUpperCase('pt-BR') ?? '' });
+
+  if (!items.length) return fail('Nenhum técnico disponível para o Plantão (todos pediram para não ser citados?).');
+  const credLabel = (c: number) => `${'🟥'.repeat(c + 1)}${'⬜'.repeat(9 - c)} ${c + 1}/10`;
+  const body =
+    `🚨 *PLANTÃO DO SETORISTA* · ${div.name}\n_Boatos 100% inventados, baseados em fatos reais da rodada ${round}. Qualquer semelhança com a realidade é zoeira._\n\n` +
+    items.map((i) => `📢 *${i.tag}*\n${i.text}\n🧪 Credibilidade: ${credLabel(i.cred)}`).join('\n\n') +
+    `\n\n🎙️ *Direito de resposta*: desmente, confirma ou piora? Responde aqui 👇`;
+  return {
+    ok: true,
+    title: `Plantão do Setorista · ${div.name} · Rodada ${round}`,
+    body,
+    data: { round, division: div.name, items, fake: true },
+    missing: league.coaches.length ? [] : [{ key: 'coach', label: 'Treinadores vinculados (para marcar no grupo)' }],
+  };
+}
+
 function manchetes(league: LeagueView, scope: GenScope, tone: Tone): GenResult {
   const ds = playedDivs(league, scope);
   if (!ds.length) return fail('Nenhum resultado capturado para as manchetes.', [{ key: 'results', label: 'Resultados' }]);
@@ -1024,6 +1107,8 @@ function generateInner(league: LeagueView, programKey: string, scope: GenScope, 
       return jornal(league, scope, t);
     case 'classificados_da_bola':
       return classificados(league, scope, t);
+    case 'setorista_fake':
+      return setorista(league, scope, t);
     case 'manchetes':
       return manchetes(league, scope, t);
     case 'memes':

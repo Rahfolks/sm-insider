@@ -23,6 +23,7 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     ctx.db.from('predictions').select('home_goals,away_goals,matches!inner(sm_match_id)').eq('league_id', L).limit(5000),
     ctx.db.from('transfers').select('sm_ref,player_name,from_club_id,to_club_id,from_name,to_name,fee,market_value,rating_at,age_at,offers,status,deal_date').eq('league_id', L).limit(500),
   ]);
+  const optOut = new Set(((await ctx.db.from('coach_contacts').select('coach_id').eq('league_id', L).eq('opt_out', true)).data ?? []).map((r) => (r as { coach_id: string }).coach_id));
   const C = must(comps, 'competições') as Array<{ id: string; name: string }>;
   const CL = must(clubs, 'clubes') as Array<{ id: string; sm_club_id: number; name: string; division: string; crest_url: string | null }>;
   const S = must(std, 'classificação') as Std[];
@@ -125,6 +126,7 @@ export async function loadLeagueView(ctx: AppContext, league: LeagueRow): Promis
     gameWorldId: String(league.game_world_id),
     divisions,
     coaches: coachList,
+    optOutClubs: T.filter((t) => optOut.has(t.coach_id)).map((t) => sm(t.club_id)).filter((x): x is string => !!x),
     // nome do clube → URL do escudo (servido pelo PWA em /crests/<id>.png)
     crests: Object.fromEntries(CL.filter((c) => c.crest_url).map((c) => [c.name, c.crest_url as string])),
     lastSync: ((lastRun.data ?? [])[0] as { finished_at?: string } | undefined)?.finished_at ?? null,

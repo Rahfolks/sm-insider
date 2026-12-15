@@ -23,6 +23,7 @@ export const TONE_LABEL: Record<Tone, string> = {
 };
 
 export const PROGRAMS: ProgramDef[] = [
+  { key: 'setorista_fake', name: 'Plantão do Setorista', description: 'Boatos inventados (e avisados como tal) a partir de fatos reais da rodada: promessas absurdas, áudios vazados e reuniões de emergência, marcando os técnicos', scope: 'division', defaultTone: 'humoristico', art: 'jornal' },
   { key: 'classificados_da_bola', name: 'Classificados da Bola', description: 'Página de anúncios zoando os números reais de cada clube (lanterna, zaga, ataque, jejum, queda, goleada, empates e líder), marcando o técnico', scope: 'division', defaultTone: 'humoristico', art: 'jornal' },
   { key: 'jornal_da_rodada', name: 'Diário da Bola', description: 'Diário da Bola: o giro provocativo da rodada, confronto a confronto, com gols, tabela e sequências reais, marcando todos os técnicos e chamando para a resenha (uma edição por divisão)', scope: 'division', defaultTone: 'provocativo', art: 'jornal' },
   { key: 'manchetes', name: 'Manchetes', description: 'Manchetes sensacionalistas de cada resultado, marcando os técnicos', scope: 'division_or_all', defaultTone: 'provocativo', art: 'manchetes' },
