@@ -29,6 +29,7 @@ describe('mercado da bola', () => {
     expect(l.players.map((p) => p.coach)).toEqual(['Gui']);
     expect(l.clubs).toEqual([{ side: 'to', club: 'Barcelona', smClubId: '1', coach: 'Jeff' }]);
     expect(leagueLink({ player: 'Richard', from_club: 'Coritiba', to_club: null }, roster, clubs, coach).players).toEqual([]);
+    expect(leagueLink({ player: 'Álvarez', from_club: 'River', to_club: null }, roster, clubs, coach).players).toEqual([]);
     const rows = [{ player: 'Julián Álvarez', from_club: 'Atlético de Madrid', to_club: 'Barcelona', status: 'negociando' as const, link: l }];
     const hooks = hookLines(rows, (c) => `@${c}`);
     expect(hooks.join('\n')).toContain('@Gui');

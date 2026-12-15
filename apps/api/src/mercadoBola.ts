@@ -122,9 +122,10 @@ export interface LeagueLink { players: Array<{ player: string; club: string; smC
 /** Cruza o negócio com a liga: mesmo jogador num elenco do Donos e clube real com o nome de um clube da liga. */
 export function leagueLink(d: { player: string; from_club: string | null; to_club: string | null }, players: RosterPlayer[], clubs: Array<{ smClubId: string; name: string }>, coach: (id: string) => string | null): LeagueLink {
   const hits = matchPlayers(d.player, players).filter((m) => {
-    // o nome do negócio precisa bater com o nome do jogador da liga (evita "Richard" casar com qualquer Richard)
-    const a = plain(d.player).split(/\s+/), b = plain(m.player).split(/\s+/);
-    return a.at(-1) === b.at(-1) && (a.length === 1 || b.length === 1 || a[0]![0] === b[0]![0]);
+    // só nome completo igual (2+ palavras): apelido ou sobrenome sozinho pode ser outro jogador
+    // (o Martinelli do Fluminense não é o Gabriel Martinelli; o Vitinho do Botafogo não é o do PSG)
+    const a = plain(d.player).replace(/[^a-z0-9]+/g, ' ').trim(), b = plain(m.player).replace(/[^a-z0-9]+/g, ' ').trim();
+    return a.split(' ').length >= 2 && a === b;
   });
   const ck = (n: string | null) => (n ? clubs.find((c) => teamKey(c.name) === teamKey(n)) : undefined);
   const out: LeagueLink = { players: hits.map((m) => ({ player: m.player, club: m.club, smClubId: m.smClubId, coach: coach(m.smClubId) })), clubs: [] };
