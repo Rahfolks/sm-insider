@@ -10,6 +10,7 @@ import { clicheHits } from './engagement.js';
 import { gptJson, gptTextReady, strayMentions, strayNumbers } from './gptText.js';
 import { lowerStart } from './gptWriter.js';
 import { loadLeagueView } from './leagueView.js';
+import { prettyName } from './rodada.js';
 import type { LeagueRow } from './sync.js';
 
 type Stat = { sm_club_id: string; name: string; rating: number; minutes: number; goals: number; assists: number; yellow: number; red: number; mom: boolean; sub_on: boolean };
@@ -55,7 +56,7 @@ export function cupFacts(m: CupMatch, all: CupMatch[], stats: Stat[], coaches: C
     const d = view?.divisions.find((x) => x.standings.some((r) => r.smClubId === id));
     const st = d?.standings.find((r) => r.smClubId === id);
     if (d && st) L.push(`Na liga: ${name} é ${st.position}º da ${d.name} com ${st.points} pts${st.form.length ? `, últimos resultados ${st.form.join(' ')}` : ''}.`);
-    const mine = stats.filter((s) => String(s.sm_club_id) === id);
+    const mine = stats.filter((s) => String(s.sm_club_id) === id).map((s) => ({ ...s, name: prettyName(s.name) }));
     if (mine.length) {
       const gols = mine.filter((s) => s.goals > 0).map((s) => `${s.name}${s.goals > 1 ? ` (${s.goals})` : ''}`);
       const ast = mine.filter((s) => s.assists > 0).map((s) => s.name);
@@ -140,10 +141,10 @@ async function gptInterview(ctx: AppContext, leagueId: string, m: CupMatch, all:
         instructions:
           'Você é o repórter mais venenoso (e engraçado) do Donos da Bola, resenha de uma liga de Soccer Manager entre amigos num grupo de WhatsApp. Faz a ENTREVISTA PÓS-JOGO de copa, em português do Brasil. ' +
           'Objetivo: cutucar o orgulho dos dois técnicos até eles não aguentarem e responderem no grupo. Quem venceu leva ironia (a pose, a sorte, o próximo desafio, o que vai virar se cair na próxima); quem perdeu leva cobrança sem dó (o erro, o jogador que afundou, o caminho que não valeu nada, a zoeira que vai durar). Empate: os dois na berlinda. ' +
-          'Use SOMENTE os fatos do pacote; todo número e todo nome de jogador que você escrever precisa estar no pacote. Cada pergunta usa um fato concreto e diferente (jogador com nota ruim, gol, pênaltis, agregado, caminho, próximo adversário, posição na liga). ' +
+          'Use SOMENTE os fatos do pacote: não diga que alguém subiu, caiu, liderou ou perdeu posição se o pacote não disser isso com essas palavras; todo número e todo nome de jogador que você escrever precisa estar no pacote. Cada pergunta usa um fato concreto e diferente (jogador com nota ruim, gol, pênaltis, agregado, caminho, próximo adversário, posição na liga). ' +
           'Perguntas curtas, que encurralam, impossíveis de responder com "vamos ver". Nada de tom de coletiva ("como avalia", "o que precisa melhorar", "priorizar"). Nenhuma pergunta começa com saudação. Não use @ nas perguntas: o app marca o técnico. ' +
           'Proibido clichê: "hora da verdade", "mostra quem manda", "sentiu falta", "bora", "chegou a hora", "responde no grupo", "conta no grupo". Zoeira só sobre futebol e a liga; sem ofensa pessoal nem palavrão. ' +
-          'Formato JSON: {"headline": manchete curta até 70 caracteres com o fato mais forte, "intro": 2 frases contando o jogo e o que muda, "home": [2 perguntas ao técnico do mandante], "away": [2 perguntas ao técnico do visitante], "cta": UMA frase final até 140 caracteres, com 1 emoji, citando exatamente ' + tags.join(' e ') + ', com uma provocação específica deste confronto (aposta, profecia, desafio), nunca um convite genérico}.',
+          'Formato JSON: {"headline": manchete curta até 70 caracteres, com veneno e deboche (nada de manchete neutra de agência), a partir do fato mais forte, "intro": 2 frases debochadas contando o jogo e o que muda (sem tom de notícia neutra), "home": [2 perguntas ao técnico do mandante], "away": [2 perguntas ao técnico do visitante], "cta": UMA frase final até 140 caracteres, com 1 emoji, citando exatamente ' + tags.join(' e ') + ', com uma provocação específica deste confronto (aposta, profecia, desafio), nunca um convite genérico}.',
         input: `Mandante (${m.home_name}) ${role('home')}. Visitante (${m.away_name}) ${role('away')}. Ângulos desta vez: ${picks.join(' e ')}.\n\nPACOTE DE FATOS:\n${pack}${avoid.length ? `\n\nJÁ USADO (não repita frases, estruturas nem piadas):\n${avoid.slice(0, 20).map((x) => `- ${x.slice(0, 140)}`).join('\n')}` : ''}`,
       });
       const clean = (s: unknown) => (typeof s === 'string' ? s.replace(/^[\s❓•-]+/, '').replace(/^\*|\*$/g, '').trim() : '');
