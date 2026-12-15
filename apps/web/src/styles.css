@@ -1067,3 +1067,5 @@ body { background: var(--bg); font-family: var(--body); }
 .au-up .au-num em { color: #1fa855; } .au-down .au-num em { color: #e0353d; }
 .edit-body textarea { font: 400 15px/1.45 var(--body); white-space: pre-wrap; min-height: 160px; }
 .edit-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.push-box { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
+.push-box > div { display: grid; gap: 2px; min-width: 0; flex: 1; }

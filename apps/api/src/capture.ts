@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
 import { ingestCups } from './cups.js';
+import { notify } from './push.js';
 import { ingestReports, type Report } from './rodada.js';
 import { syncLeague, type LeagueRow } from './sync.js';
 
@@ -280,6 +281,20 @@ export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Ar
   // o que mudou desde a última captura vira "atualização do jogador" (nota, valor de mercado, troca de clube na liga)
   const changes = detectChanges(rows, before, existing);
   for (let i = 0; i < changes.length; i += 300) must(await ctx.db.from('player_updates').insert(changes.slice(i, i + 300).map((c) => ({ ...c, league_id: leagueId }))), 'atualizações');
+  if (changes.length) {
+    const up = changes.filter((c) => c.kind === 'rating' && (c.new_value ?? 0) > (c.old_value ?? 0)).length;
+    const down = changes.filter((c) => c.kind === 'rating' && (c.new_value ?? 0) < (c.old_value ?? 0)).length;
+    const moves = changes.filter((c) => c.kind === 'club').length;
+    const top = changes.filter((c) => c.kind === 'rating').sort((a, b) => Math.abs((b.new_value ?? 0) - (b.old_value ?? 0)) - Math.abs((a.new_value ?? 0) - (a.old_value ?? 0)))[0];
+    const parts = [up ? `${up} subiram` : '', down ? `${down} caíram` : '', moves ? `${moves} trocaram de clube` : ''].filter(Boolean).join(', ');
+    // aviso no celular de quem ativou; não segura a captura se o push falhar
+    void notify(ctx, leagueId, 'atualizacoes', {
+      title: '📊 Atualização dos jogadores',
+      body: `${parts || `${changes.length} mudanças`}${top ? `. Destaque: ${top.name} ${top.old_value} → ${top.new_value}` : ''}. Toque para montar o post.`,
+      url: '/#criar/atualizacoes',
+      tag: 'atualizacoes',
+    });
+  }
   const fresh = [...new Map(rows.filter((r) => !existing.has(r.sm_player_id as number)).map((r) => [r.sm_player_id, r])).values()];
   // o upsert precisa do nome (coluna obrigatória): quem já existe mantém o nome que tinha
   const old = [...new Map(rows.filter((r) => existing.has(r.sm_player_id as number)).map((r) => [r.sm_player_id, { ...r, name: existing.get(r.sm_player_id as number) || r.name }])).values()];

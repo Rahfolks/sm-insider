@@ -3,6 +3,7 @@ import { api, fmtDate, useAsync } from '../lib';
 import { Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
 import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
+import { PushToggle } from './PushToggle';
 import type { ContentRow } from './Insider';
 
 type U = { id: string; name: string; kind: 'rating' | 'value' | 'club'; old: number | null; new: number | null; club: string; smClubId: string | null; coach: string | null; oldClub: string | null; oldCoach: string | null; at: string; posted: boolean };
@@ -64,6 +65,7 @@ export function Atualizacoes() {
         </div>
         <div className="chips">{[3, 7, 14, 30].map((n) => <button key={n} className={days === n ? 'on' : ''} onClick={() => { setDays(n); setSel(null); }}>{n} dias</button>)}</div>
       </header>
+      <PushToggle />
       {d.error && <ErrorBox error={d.error} retry={d.reload} />}
       {d.loading && !d.data ? <Loading lines={5} /> : d.data && (
         d.data.total === 0 ? (
