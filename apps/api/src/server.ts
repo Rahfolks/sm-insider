@@ -21,6 +21,7 @@ import { registerRoutes } from './routes.js';
 import { registerCapture } from './capture.js';
 import { registerCups } from './cups.js';
 import { registerCupInterview } from './cupInterview.js';
+import { registerScout } from './scout.js';
 import { registerRodada } from './rodada.js';
 import { registerAtualizacoes } from './atualizacoes.js';
 import { registerPush } from './push.js';
@@ -76,6 +77,7 @@ export async function buildApp(ctx: AppContext) {
   registerBolaoPublic(app, ctx);
   registerCups(app, ctx);
   registerCupInterview(app, ctx);
+  registerScout(app, ctx);
   registerRodada(app, ctx);
   registerAtualizacoes(app, ctx);
   registerPush(app, ctx);

@@ -33,6 +33,33 @@ export interface Report {
   subsOn: string[]; inj: string[];
   h: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number; img?: string }>;
   a: Array<{ mid: string; pid: string; name: string; pos: number; rating: number; min: number; img?: string }>;
+  /** estatísticas de time do relatório (posse, finalizações, tática...) */
+  tm?: Any;
+}
+
+const nums = (v: unknown) => (Array.isArray(v) ? v.slice(0, 2).map((x) => (Number.isFinite(Number(x)) ? Number(x) : null)) : [null, null]);
+const strs = (v: unknown) => (Array.isArray(v) ? v.slice(0, 2).map((x) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, 40) : null)) : [null, null]);
+
+/** Dados de time do relatório, já com os gols (nome + minutos) de cada lado. */
+export function reportTeam(r: Report) {
+  const t = r.tm;
+  if (!t || typeof t !== 'object') return null;
+  const goals: Array<{ side: 'h' | 'a'; name: string; mins: string }> = [];
+  for (const side of ['h', 'a'] as const) {
+    const [ids, times] = Array.isArray(t.gt?.[side]) ? t.gt[side] : [[], []];
+    const list = side === 'h' ? r.h : r.a;
+    (Array.isArray(ids) ? ids : []).forEach((mid: unknown, i: number) => {
+      const p = (list ?? []).find((x) => x.mid === String(mid));
+      const mins = String((Array.isArray(times) ? times[i] : '') ?? '').split(',').map((x) => x.trim()).filter((x) => /^\d{1,3}$/.test(x)).map((x) => `${x}'`).join(' ');
+      if (p) goals.push({ side, name: prettyName(titleCase(p.name || '')), mins });
+    });
+  }
+  const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null);
+  return {
+    poss: nums(t.poss), shots: nums(t.shots), onTarget: nums(t.onT), corners: nums(t.corners), yellow: nums(t.yc), red: nums(t.rc),
+    pens: t.pens ? nums(t.pens) : null, formation: strs(t.form), attack: strs(t.attack), tempo: strs(t.tempo), pressing: strs(t.press),
+    goals, stadium: s(t.stadium), crowd: s(t.crowd), ref: s(t.ref), round: s(t.round),
+  };
 }
 
 /** "Víctor OSIMHEN" / "M.GIBBS-WHITE" → "Víctor Osimhen" / "M. Gibbs-White". */
@@ -73,6 +100,11 @@ export async function ingestReports(ctx: AppContext, leagueId: string, reports: 
     name: nameOf.get(r.sm_player_id as number) || r.name, updated_at: new Date().toISOString(),
   }));
   for (let i = 0; i < rows.length; i += 400) must(await ctx.db.from('match_player_stats').upsert(rows.slice(i, i + 400), { onConflict: 'league_id,sm_fix_id,sm_player_id' }), 'notas');
+  const teams = reports.map((r) => ({ r, t: reportTeam(r) })).filter((x) => x.t && Number(x.r.fix)).map(({ r, t }) => ({
+    league_id: leagueId, sm_fix_id: Number(r.fix), comp: r.comp ?? 'league', match_date: r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : null,
+    home_club: String(r.home.club), away_club: String(r.away.club), home_score: Number(r.home.score), away_score: Number(r.away.score), data: t, updated_at: new Date().toISOString(),
+  }));
+  if (teams.length) must(await ctx.db.from('match_reports').upsert(teams, { onConflict: 'league_id,sm_fix_id' }), 'relatórios');
   return { matches: reports.length, players: rows.length };
 }
 

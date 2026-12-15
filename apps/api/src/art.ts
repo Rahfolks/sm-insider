@@ -236,6 +236,8 @@ export interface TableRow extends ClubRef {
   d: number;
   sg: number;
 }
+export interface ScoutSide { name: string; crest: string | null; color: string; coach: string | null; score: number; pen: number | null; goals: Array<{ name: string; mins: string }>; tactic: string | null }
+
 export interface Side extends ClubRef {
   pos?: number;
   points?: number;
@@ -264,6 +266,7 @@ export type ArtSpec =
   | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood; sticker?: [string, string, string] }
+  | { kind: 'scout'; kicker: string; footer: string; venue: string | null; verdict: string | null; home: ScoutSide; away: ScoutSide; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; crest: string | null; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
@@ -1803,6 +1806,104 @@ function kitShirt(cx: number, cy: number, w: number, c1: string, c2: string, cre
 }
 
 /** Time da Rodada: campo visto de cima com os 11 por linha, escudo, nome, nota e o craque destacado em dourado. */
+
+/** Scout da partida: placar, gols com minuto, barras de estatística lado a lado, destaques e tática. */
+function scoutArt(s: Extract<ArtSpec, { kind: 'scout' }>): string {
+  let b = '';
+  // cor escura some no fundo escuro: troca por branco/dourado
+  const vis = (c: string, alt: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
+    if (!m) return alt;
+    const n = parseInt(m[1]!, 16), r = (n >> 16) & 255, g = (n >> 8) & 255, bl = n & 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl < 60 ? alt : c;
+  };
+  const hc = vis(s.home.color, '#E6E9EE');
+  let ac = vis(s.away.color, '#FFD23F');
+  if (ac.toLowerCase() === hc.toLowerCase()) ac = hc === '#FFD23F' ? '#E6E9EE' : '#FFD23F';
+  // placar
+  const py = 280;
+  const ng = Math.min(3, Math.max(s.home.goals.length, s.away.goals.length));
+  const ph = (s.home.pen !== null ? 196 : 160) + ng * 30 + (ng ? 12 : 0);
+  b += `<rect x="${PAD - 16}" y="${py}" width="${W - PAD * 2 + 32}" height="${ph}" rx="28" fill="#0A0D12" fill-opacity="0.86" stroke="#FFFFFF" stroke-opacity="0.08"/>`;
+  b += `<rect x="${PAD - 16}" y="${py}" width="10" height="${ph}" rx="5" fill="${hc}"/><rect x="${W - PAD + 6}" y="${py}" width="10" height="${ph}" rx="5" fill="${ac}"/>`;
+  const side = (x: number, t: ScoutSide, anchor: 'start' | 'end') => {
+    const cx = anchor === 'start' ? x + 62 : x - 62;
+    let g = crest(t.crest, t.name, cx, py + 78, 110);
+    const tx = anchor === 'start' ? x + 136 : x - 136;
+    g += text(up(t.name), tx, py + 66, { font: F.black, size: 40, fill: '#FFFFFF', anchor, maxWidth: 225 });
+    if (t.coach) g += text(`@${t.coach}`, tx, py + 104, { font: F.bodyBold, size: 24, fill: '#C9A7FF', anchor, maxWidth: 225 });
+    t.goals.slice(0, 3).forEach((gl, i) => {
+      const gy = py + (s.home.pen !== null ? 200 : 168) + i * 30;
+      g += `<circle cx="${anchor === 'start' ? x + 14 : x - 14}" cy="${gy - 8}" r="8" fill="#FFFFFF"/><circle cx="${anchor === 'start' ? x + 14 : x - 14}" cy="${gy - 8}" r="3.5" fill="#0A0D12"/>`;
+      g += text(`${gl.name} ${gl.mins}`.trim(), anchor === 'start' ? x + 32 : x - 32, gy, { font: F.bodyBold, size: 23, fill: '#E6E9EE', anchor, maxWidth: 330 });
+    });
+    return g;
+  };
+  b += side(PAD + 8, s.home, 'start') + side(W - PAD - 8, s.away, 'end');
+  b += text(`${s.home.score}×${s.away.score}`, W / 2, py + 120, { font: F.black, size: 118, anchor: 'middle', fill: '#FFFFFF' });
+  if (s.home.pen !== null && s.away.pen !== null) b += text(`PÊNALTIS ${s.home.pen}–${s.away.pen}`, W / 2, py + 162, { font: F.black, size: 28, anchor: 'middle', fill: '#FFD23F', tracking: 0.08 });
+  // estatísticas
+  const sy = py + ph + 50, rowH = 76, bw = 360;
+  b += text('NÚMEROS DO JOGO', W / 2, sy, { font: F.black, size: 30, anchor: 'middle', fill: '#FFD23F', tracking: 0.14 });
+  s.stats.forEach((st, i) => {
+    const y = sy + 40 + i * rowH;
+    const tot = st.h + st.a || 1;
+    const hw = Math.max(6, (st.h / tot) * bw), aw = Math.max(6, (st.a / tot) * bw);
+    const hWin = st.h > st.a, aWin = st.a > st.h;
+    b += text(up(st.label), W / 2, y + 22, { font: F.bold, size: 24, anchor: 'middle', fill: '#AEB7C2', tracking: 0.1 });
+    b += `<rect x="${W / 2 - 12 - bw}" y="${y + 34}" width="${bw}" height="16" rx="8" fill="#FFFFFF" fill-opacity="0.08"/><rect x="${W / 2 - 12 - hw}" y="${y + 34}" width="${hw}" height="16" rx="8" fill="${hc}" fill-opacity="${hWin ? 1 : 0.55}"/>`;
+    b += `<rect x="${W / 2 + 12}" y="${y + 34}" width="${bw}" height="16" rx="8" fill="#FFFFFF" fill-opacity="0.08"/><rect x="${W / 2 + 12}" y="${y + 34}" width="${aw}" height="16" rx="8" fill="${ac}" fill-opacity="${aWin ? 1 : 0.55}"/>`;
+    b += text(`${st.h}${st.unit ?? ''}`, PAD, y + 50, { font: F.black, size: 44, fill: hWin ? '#FFFFFF' : '#8C97A6' });
+    b += text(`${st.a}${st.unit ?? ''}`, W - PAD, y + 50, { font: F.black, size: 44, anchor: 'end', fill: aWin ? '#FFFFFF' : '#8C97A6' });
+  });
+  // destaques
+  const hy = sy + 40 + s.stats.length * rowH + 14;
+  const n = Math.min(3, s.highlights.length);
+  const gap = 16, cw = (W - PAD * 2 - gap * (n - 1)) / Math.max(1, n);
+  const toneC = { gold: '#FFD23F', green: '#2FD07F', red: '#FF5A5F' } as const;
+  s.highlights.slice(0, 3).forEach((h, i) => {
+    const x = PAD + i * (cw + gap);
+    const col = toneC[h.tone];
+    b += `<rect x="${x}" y="${hy}" width="${cw}" height="176" rx="20" fill="#0A0D12" fill-opacity="0.86" stroke="${col}" stroke-opacity="0.7" stroke-width="2"/>`;
+    b += text(up(h.tag), x + 20, hy + 38, { font: F.black, size: 24, fill: col, tracking: 0.1, maxWidth: cw - 40 });
+    b += crest(h.crest, h.club, x + 44, hy + 100, 54);
+    b += text(h.name, x + 82, hy + 96, { font: F.black, size: 32, fill: '#FFFFFF', maxWidth: cw - (h.nota !== null ? 160 : 100) });
+    b += text(h.line, x + 82, hy + 128, { font: F.bodyBold, size: 20, fill: '#AEB7C2', maxWidth: cw - 100 });
+    if (h.nota !== null) {
+      b += `<rect x="${x + cw - 74}" y="${hy + 60}" width="56" height="56" rx="12" fill="${col}"/>`;
+      b += text(String(h.nota), x + cw - 46, hy + 100, { font: F.black, size: 36, anchor: 'middle', fill: '#0A0D12' });
+    }
+  });
+  // tática e veredito
+  const ty = hy + 200;
+  if (s.home.tactic || s.away.tactic) {
+    b += text('TÁTICA', W / 2, ty + 26, { font: F.black, size: 22, anchor: 'middle', fill: '#FFD23F', tracking: 0.14 });
+    b += text(up(s.home.tactic ?? '—'), PAD, ty + 28, { font: F.bold, size: 24, fill: '#E6E9EE', maxWidth: W / 2 - PAD - 70, tracking: 0.04 });
+    b += text(up(s.away.tactic ?? '—'), W - PAD, ty + 28, { font: F.bold, size: 24, anchor: 'end', fill: '#E6E9EE', maxWidth: W / 2 - PAD - 70, tracking: 0.04 });
+  }
+  if (s.verdict) {
+    const lines = wrap(s.verdict, F.bodyBold, 26, W - PAD * 2 - 40, 2);
+    b += `<rect x="${PAD - 10}" y="${ty + 48}" width="${W - PAD * 2 + 20}" height="${30 + lines.length * 34}" rx="14" fill="url(#brand)" fill-opacity="0.9"/>`;
+    lines.forEach((l, i) => (b += text(l, W / 2, ty + 84 + i * 34, { font: F.bodyBold, size: 26, anchor: 'middle', fill: '#FFFFFF' })));
+  }
+  const kw = width(up(s.kicker), F.bold, 28, 0.12) + 40;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.08 0"/></filter>
+  </defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.72"/>
+  ${brandLockup(W / 2, 110)}
+  <rect x="${(W - Math.min(kw, W - 80)) / 2}" y="206" width="${Math.min(kw, W - 80)}" height="46" rx="23" fill="url(#brand)"/>
+  ${text(up(s.kicker), W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle', maxWidth: W - 120 })}
+  ${b}
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+  ${s.venue ? text(up(s.venue), PAD, H - 26, { font: F.bold, size: 20, fill: '#AEB7C2', tracking: 0.08, maxWidth: W - PAD * 2 - 220 }) : text(up(s.footer), PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
 function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   const top = 300, bot = H - 190, x0 = 50, x1 = W - 50; // legenda da nota fica logo acima do campo
   const rowsY: Record<string, number> = { ATT: top + 112, MID: top + 322, DEF: top + 532, GK: top + 742 };
@@ -2169,6 +2270,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return atualizacoesArt(spec);
     case 'timeRodada':
       return timeRodadaArt(spec);
+    case 'scout':
+      return scoutArt(spec);
     case 'craque':
       return craqueArt(spec);
     case 'stat':

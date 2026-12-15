@@ -261,6 +261,20 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     return { kind: 'craque', round: k.round, items, winner: w ? { item: w, votes: k.winner!.votes, total: k.winner!.total } : undefined, footer: `Temporada ${season}`, colors: wc ? await crestColors(wc) : [] };
   }
 
+  // Scout da partida: placar, números do relatório do SM, destaques e tática
+  if (c.programKey === 'scout_partida' && c.data.scout) {
+    const sc = c.data.scout as { kicker: string; footer: string; venue: string | null; verdict: string | null; home: { id: string; name: string; coach: string | null; score: number; pen: number | null; goals: Array<{ name: string; mins: string }>; tactic: string | null }; away: { id: string; name: string; coach: string | null; score: number; pen: number | null; goals: Array<{ name: string; mins: string }>; tactic: string | null }; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; clubId: string; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> };
+    const hc = kitHex((await crestColors(sc.home.id))[0] ?? '');
+    let ac = kitHex((await crestColors(sc.away.id))[0] ?? '');
+    if (ac.toLowerCase() === hc.toLowerCase()) ac = '#FFD23F';
+    const dress = async (x: typeof sc.home, color: string) => ({ name: x.name, crest: (await ref(x.name, x.id)).crest ?? null, color, coach: x.coach, score: x.score, pen: x.pen, goals: x.goals, tactic: x.tactic });
+    return {
+      kind: 'scout', kicker: sc.kicker, footer: sc.footer, venue: sc.venue, verdict: sc.verdict, stats: sc.stats,
+      home: await dress(sc.home, hc), away: await dress(sc.away, ac),
+      highlights: await Promise.all(sc.highlights.map(async (h) => ({ tag: h.tag, name: h.name, club: h.club, crest: (await ref(h.club, h.clubId)).crest ?? null, nota: h.nota, line: h.line, tone: h.tone }))),
+    } as ArtSpec;
+  }
+
   switch (c.programKey) {
     case 'atualizacoes': {
       const a = c.data.atualizacoes as { mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }>; down: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }> } | undefined;

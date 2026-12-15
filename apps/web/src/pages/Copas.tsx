@@ -192,12 +192,72 @@ function InterviewMaker({ m, onClose }: { m: M; onClose: () => void }) {
   );
 }
 
+/** Scout visual da partida: placar, gols com minuto, posse, finalizações, escanteios, cartões, destaques e tática. */
+function ScoutMaker({ m, onClose }: { m: M; onClose: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const [aud, setAud] = useState<'tecnicos' | 'nenhum'>('tecnicos');
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ id: string; art: string | null; body: string; edited?: boolean } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const name = `Scout · ${m.home_name} × ${m.away_name}`;
+  const gerar = async () => {
+    setBusy(true);
+    try {
+      setOut(await api<{ id: string; art: string | null; body: string }>(`/leagues/${league.id}/scout/${m.sm_fix_id}`, { method: 'POST', body: { audience: aud, art: true } }));
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await approveWithEdits(out.id, name, out.body, !!out.edited);
+      setPublishing({ id: out.id, status: 'approved', title: name, body: '', tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'scout_partida', name: 'Scout da Partida' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  if (publishing)
+    return (
+      <>
+        <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar · {name}</h2>
+        <PublishPanel item={publishing} onDone={() => { toast('Scout enviado.'); onClose(); }} />
+      </>
+    );
+  return (
+    <div className="stack">
+      <div>
+        <span className="bl-kick">📊 Scout da partida · {m.round_name ?? 'Copa'} · {m.comp_name}</span>
+        <h2 className="h2" style={{ margin: '6px 0 0', fontSize: 26 }}>{m.home_name} {m.home_score} × {m.away_score} {m.away_name}</h2>
+      </div>
+      <div className="sm muted">Arte com os números do relatório do SM: gols com minuto, posse, finalizações, chutes no alvo, escanteios, cartões, craque, melhor do rival, bagre e a tática de cada um.</div>
+      <div className="chips">
+        {([['tecnicos', '🎯 Marcar os 2 técnicos'], ['nenhum', '👥 Sem marcar']] as const).map(([k, l]) => (
+          <button key={k} className={aud === k ? 'on' : ''} onClick={() => setAud(k)}>{l}</button>
+        ))}
+      </div>
+      <button className="btn pri" disabled={busy} onClick={gerar}>{busy ? <span className="spin" /> : out ? 'Gerar de novo' : '📊 Gerar scout'}</button>
+      {out && (
+        <div className="bl-out stack">
+          {out.art && <img className="bl-art" src={out.art} alt={`Scout de ${m.home_name} × ${m.away_name}`} />}
+          <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
+          <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Copas da liga e copas SMFA com os clubes da liga: próximos jogos, resultados e a enquete da final. */
 export function Copas() {
   const { league, view } = useApp();
   const d = useAsync(() => api<{ comps: Comp[]; updatedAt: string | null }>(`/leagues/${league.id}/cups`), [league.id]);
   const [poll, setPoll] = useState<M | null>(null);
   const [talk, setTalk] = useState<M | null>(null);
+  const [scout, setScout] = useState<M | null>(null);
   const coach = (id: string) => view?.coaches.find((c) => c.smClubId === id)?.name ?? null;
   if (d.error) return <ErrorBox error={d.error} retry={d.reload} />;
   if (d.loading && !d.data) return <Loading lines={4} />;
@@ -215,6 +275,7 @@ export function Copas() {
       </div>
       <div className="cp-acts">
       {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pós-jogo</button>}
+      {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setScout(m)}>📊 Scout</button>}
       {!m.played && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pré-jogo</button>}
       {!m.played && <button className={`btn sm ${isFinal(m.round_name) ? 'pri' : ''} cp-poll`} onClick={() => setPoll(m)}>{isFinal(m.round_name) ? '🏆 Enquete da final' : '📊 Enquete'}</button>}
       </div>
@@ -255,6 +316,9 @@ export function Copas() {
       </Sheet>
       <Sheet open={!!talk} onClose={() => setTalk(null)}>
         {talk && <InterviewMaker key={talk.sm_fix_id} m={talk} onClose={() => setTalk(null)} />}
+      </Sheet>
+      <Sheet open={!!scout} onClose={() => setScout(null)}>
+        {scout && <ScoutMaker key={scout.sm_fix_id} m={scout} onClose={() => setScout(null)} />}
       </Sheet>
     </div>
   );
