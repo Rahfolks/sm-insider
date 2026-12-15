@@ -30,3 +30,12 @@ describe('scout da partida', () => {
     expect(body).toContain('🎯 Finalizações: 10 (7 no alvo) × 10 (4 no alvo)');
   });
 });
+
+import { destaqueLine } from './scout.js';
+it('frase do destaque usa só os números do jogo e marca o rival', () => {
+  for (let i = 0; i < 20; i++) {
+    const l = destaqueLine({ name: 'Lamine Yamal', rating: 9, goals: 1, assists: 0, minutes: 60, mom: true }, 'Jeff', 'Everton', true)!;
+    expect(l).toBeTruthy();
+    expect((l.match(/\d+/g) ?? []).every((n) => ['9', '1', '60'].includes(n))).toBe(true);
+  }
+});

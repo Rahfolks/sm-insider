@@ -6,7 +6,7 @@ import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
 import { cupStage, type CupMatch } from './cups.js';
 import { loadLeagueView } from './leagueView.js';
-import { prettyName } from './rodada.js';
+import { posLabel, prettyName, type PosGroup } from './rodada.js';
 import type { LeagueRow } from './sync.js';
 
 type N2 = [number | null, number | null];
@@ -97,7 +97,92 @@ export function scoutBody(c: Ctx & { label: string; coachH: string | null; coach
   return L.join('\n');
 }
 
+type DP = { sm_player_id: string; sm_club_id: string; name: string; pos_code: number; pos_group: PosGroup; rating: number; minutes: number; goals: number; assists: number; mom: boolean; yellow: number; red: number };
+
+/** Frase de resenha do destaque, só com números do jogo. */
+export function destaqueLine(p: { name: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean }, coach: string | null, rival: string | null, won: boolean | null) {
+  const first = p.name.split(' ').slice(-1)[0] ?? p.name;
+  const c = coach ? `@${coach}` : 'o técnico';
+  const r = rival ? `@${rival}` : 'o rival';
+  const opts: string[] = [];
+  if (p.goals >= 2) opts.push(`${p.goals} gols e nota ${p.rating}: ${r} vai sonhar com o ${first} hoje.`, `${first} fez ${p.goals} e ${c} posa de gênio. Quem escalou foi o técnico ou o craque se escalou sozinho?`);
+  if (p.goals === 1) opts.push(`Gol, nota ${p.rating} e a placa na mão de ${r}.`, `${first} resolveu e ${c} já vai dizer que foi treino.`);
+  if (p.assists > 0 && !p.goals) opts.push(`${p.assists} assistência${p.assists > 1 ? 's' : ''} e nota ${p.rating}: o garçom do jogo serviu e ${r} pagou a conta.`);
+  if (!p.goals && !p.assists) opts.push(`Sem gol e sem assistência, mas nota ${p.rating}: tem jogador que decide sem aparecer no placar.`);
+  if (won === false) opts.push(`Nota ${p.rating} no time que não venceu: ${first} jogou sozinho e ${c} vai ter que explicar o resto.`);
+  if (p.mom) opts.push(`Craque do jogo com nota ${p.rating}. ${r}, aceita que dói menos.`);
+  return opts[Math.floor(Math.random() * opts.length)] ?? null;
+}
+
 export function registerScout(app: FastifyInstance, ctx: AppContext) {
+  /** Jogadores da partida (para escolher o destaque), da maior nota para a menor. */
+  app.get('/leagues/:id/match/:fix/players', async (req) => {
+    const { id, fix } = req.params as { id: string; fix: string };
+    requireRole(await authenticate(ctx, req), id, 'coach');
+    const { data } = await ctx.db.from('match_player_stats').select('sm_player_id,sm_club_id,name,pos_code,pos_group,rating,minutes,goals,assists,mom').eq('league_id', id).eq('sm_fix_id', Number(fix));
+    const list = ((data ?? []) as DP[]).filter((p) => p.rating > 0 && p.rating <= 10).map((p) => ({ id: String(p.sm_player_id), club: String(p.sm_club_id), name: prettyName(p.name), pos: posLabel(p.pos_code, p.pos_group), rating: Number(p.rating), goals: p.goals, assists: p.assists, minutes: p.minutes, mom: p.mom }));
+    list.sort((a, b) => Number(b.mom) - Number(a.mom) || b.rating - a.rating || b.goals - a.goals);
+    return { players: list };
+  });
+
+  /** Arte do destaque da partida: carta grande do jogador, números do jogo, placar e frase de resenha. */
+  app.post('/leagues/:id/destaque/:fix', async (req) => {
+    const { id, fix } = req.params as { id: string; fix: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ player: z.string().max(20).optional(), audience: z.enum(['tecnicos', 'nenhum']).default('tecnicos') }).parse(req.body ?? {});
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const { data: ps } = await ctx.db.from('match_player_stats').select('sm_player_id,sm_club_id,name,pos_code,pos_group,rating,minutes,goals,assists,mom,yellow,red,round_number,comp').eq('league_id', id).eq('sm_fix_id', Number(fix));
+    const all = ((ps ?? []) as Array<DP & { round_number: number | null; comp: string }>).filter((p) => p.rating > 0 && p.rating <= 10);
+    if (!all.length) throw new HttpError(400, 'Ainda não tenho as notas dessa partida. Sincronize o SM depois do jogo.');
+    const pick = b.player ? all.find((p) => String(p.sm_player_id) === b.player) : all.find((p) => p.mom) ?? [...all].sort((x, y) => y.rating - x.rating || y.goals - x.goals)[0];
+    if (!pick) throw new HttpError(404, 'Jogador não encontrado nessa partida.');
+    const { data: cup } = await ctx.db.from('cup_matches').select('*').eq('league_id', id).eq('sm_fix_id', Number(fix)).maybeSingle();
+    const cm = cup as CupMatch | null;
+    const { data: rep } = await ctx.db.from('match_reports').select('home_club,away_club,home_score,away_score,data,comp').eq('league_id', id).eq('sm_fix_id', Number(fix)).maybeSingle();
+    const homeId = cm?.home_id ?? (rep ? String(rep.home_club) : null);
+    const awayId = cm?.away_id ?? (rep ? String(rep.away_club) : null);
+    if (!homeId || !awayId) throw new HttpError(400, 'Não achei o placar dessa partida. Sincronize o SM.');
+    const { data: clubs } = await ctx.db.from('clubs').select('sm_club_id,name').eq('league_id', id).in('sm_club_id', [homeId, awayId]);
+    const nm = (cid: string) => (cm ? (cm.home_id === cid ? cm.home_name : cm.away_name) : (clubs ?? []).find((x) => String(x.sm_club_id) === cid)?.name ?? 'Clube');
+    const hs = cm?.home_score ?? (rep ? Number(rep.home_score) : 0), as = cm?.away_score ?? (rep ? Number(rep.away_score) : 0);
+    const pens = cm && cm.home_pen !== null && cm.away_pen !== null ? `${cm.home_pen}–${cm.away_pen}` : (rep?.data as TeamData | undefined)?.pens?.[0] != null ? `${(rep!.data as TeamData).pens![0]}–${(rep!.data as TeamData).pens![1]}` : null;
+    const club = String(pick.sm_club_id), rivalId = club === homeId ? awayId : homeId;
+    const coaches = await coachIndex(ctx, id);
+    const coach = b.audience === 'tecnicos' ? coaches.get(club)?.name ?? null : null;
+    const rival = b.audience === 'tecnicos' ? coaches.get(rivalId)?.name ?? null : null;
+    const mine = club === homeId ? hs : as, theirs = club === homeId ? as : hs;
+    const won = mine > theirs ? true : mine < theirs ? false : pens ? (club === homeId ? Number(pens.split('–')[0]) > Number(pens.split('–')[1]) : Number(pens.split('–')[1]) > Number(pens.split('–')[0])) : null;
+    const name = prettyName(pick.name);
+    const pos = posLabel(pick.pos_code, pick.pos_group);
+    const label = cm ? `${cupStage(cm.round_name)} · ${cm.comp_name}` : `${COMP[String(all[0]!.comp)] ?? 'Liga'}${all[0]!.round_number ? ` · Rodada ${all[0]!.round_number}` : ''}`;
+    const line = destaqueLine({ name, rating: Number(pick.rating), goals: pick.goals, assists: pick.assists, minutes: pick.minutes, mom: pick.mom }, coach, rival, won);
+    const stat = [pick.goals ? `${pick.goals} gol${pick.goals > 1 ? 's' : ''}` : '', pick.assists ? `${pick.assists} assistência${pick.assists > 1 ? 's' : ''}` : '', `${pick.minutes} min`].filter(Boolean).join(' · ');
+    const body = [
+      `⭐ *DESTAQUE DA PARTIDA · ${label.toUpperCase()}*`,
+      `*${name}* (${pos}) · ${nm(club)}${coach ? ` · @${coach}` : ''}`,
+      `Nota *${pick.rating}* · ${stat}${pick.mom ? ' · craque do jogo' : ''}`,
+      `${nm(homeId)} ${hs}×${as} ${nm(awayId)}${pens ? ` (pênaltis ${pens})` : ''}`,
+      ...(line ? ['', line] : []),
+    ].join('\n');
+    const saved = await saveContent(ctx, league, {
+      program: 'destaque_partida',
+      scope: {},
+      tone: 'provocativo',
+      title: `Destaque: ${name} · ${nm(homeId)} ${hs}×${as} ${nm(awayId)}`.slice(0, 160),
+      body,
+      data: {
+        plain: true,
+        destaque: { kicker: `Destaque da partida · ${label}`, footer: `${label} · Temporada ${league.season}`, line, player: { name, pos, rating: Number(pick.rating), goals: pick.goals, assists: pick.assists, minutes: pick.minutes, mom: pick.mom, club: nm(club), clubId: club, coach }, match: { home: nm(homeId), away: nm(awayId), homeId, awayId, score: `${hs}×${as}`, pens } },
+        topic: { key: `destaque:${fix}:${pick.sm_player_id}`, title: `Destaque · ${name}`, kind: 'destaque', coachIds: [coaches.get(club)?.id, coaches.get(rivalId)?.id].filter(Boolean) },
+      },
+      missing: [],
+      actorId: u.id,
+    });
+    const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league)).catch(() => null))?.signedUrl ?? null;
+    return { id: saved.id, body, art };
+  });
+
   /** Scout visual de uma partida já disputada (copa ou liga): arte com os números do relatório do SM e texto editável. */
   app.post('/leagues/:id/scout/:fix', async (req) => {
     const { id, fix } = req.params as { id: string; fix: string };

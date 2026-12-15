@@ -261,6 +261,18 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     return { kind: 'craque', round: k.round, items, winner: w ? { item: w, votes: k.winner!.votes, total: k.winner!.total } : undefined, footer: `Temporada ${season}`, colors: wc ? await crestColors(wc) : [] };
   }
 
+  // Destaque da partida: carta grande do jogador
+  if (c.programKey === 'destaque_partida' && c.data.destaque) {
+    const d = c.data.destaque as { kicker: string; footer: string; line: string | null; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; club: string; clubId: string; coach: string | null }; match: { home: string; away: string; homeId: string; awayId: string; score: string; pens: string | null } };
+    const cc = await crestColors(d.player.clubId);
+    return {
+      kind: 'destaque', kicker: d.kicker, footer: d.footer, line: d.line,
+      player: { ...d.player, crest: (await ref(d.player.club, d.player.clubId)).crest ?? null },
+      match: { home: d.match.home, away: d.match.away, homeCrest: (await ref(d.match.home, d.match.homeId)).crest ?? null, awayCrest: (await ref(d.match.away, d.match.awayId)).crest ?? null, score: d.match.score, pens: d.match.pens },
+      colors: [kitHex(cc[0] ?? ''), kitHex(cc[1] ?? cc[0] ?? '')],
+    } as ArtSpec;
+  }
+
   // Scout da partida: placar, números do relatório do SM, destaques e tática
   if (c.programKey === 'scout_partida' && c.data.scout) {
     const sc = c.data.scout as { kicker: string; footer: string; venue: string | null; verdict: string | null; home: { id: string; name: string; coach: string | null; score: number; pen: number | null; goals: Array<{ name: string; mins: string }>; tactic: string | null }; away: { id: string; name: string; coach: string | null; score: number; pen: number | null; goals: Array<{ name: string; mins: string }>; tactic: string | null }; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; clubId: string; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> };

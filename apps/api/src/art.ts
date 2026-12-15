@@ -267,6 +267,7 @@ export type ArtSpec =
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
   | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood; sticker?: [string, string, string] }
   | { kind: 'scout'; kicker: string; footer: string; venue: string | null; verdict: string | null; home: ScoutSide; away: ScoutSide; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; crest: string | null; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> }
+  | { kind: 'destaque'; kicker: string; footer: string; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; crest: string | null; club: string; coach: string | null }; match: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; pens: string | null }; line: string | null; colors: [string, string] }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
@@ -1743,7 +1744,7 @@ const TIERS: Record<'craque' | 'ouro' | 'prata' | 'bronze', CardTier> = {
  * (ouro 9-10, prata 7-8, bronze até 6; craque em roxo e dourado), nota e posição no canto,
  * escudo, camisa do clube no lugar do rosto, nome e a linha do jogo (gols, assistências, minutos).
  */
-function playerCard(cx: number, cy: number, p: { name: string; crest: string | null; rating: number; goals: number; assists: number; minutes?: number; mom?: boolean; pos?: string; craque: boolean }, c1: string, c2: string): string {
+function playerCard(cx: number, cy: number, p: { name: string; crest: string | null; rating: number; goals: number; assists: number; minutes?: number; mom?: boolean; pos?: string; craque: boolean; noStats?: boolean }, c1: string, c2: string): string {
   const w = 168, h = 196, x = cx - w / 2, y = cy - h / 2, c = 22;
   const t = p.craque ? TIERS.craque : p.rating >= 9 ? TIERS.ouro : p.rating >= 7 ? TIERS.prata : TIERS.bronze;
   const id = `cg${Math.round(cx)}_${Math.round(cy)}`;
@@ -1769,14 +1770,15 @@ function playerCard(cx: number, cy: number, p: { name: string; crest: string | n
   else o += crest(null, p.name, cx + 8, y + 72, 70);
   // nome
   const nm = up(p.name.split(' ').slice(-1)[0] ?? p.name);
-  o += `<rect x="${x + 10}" y="${y + 126}" width="${w - 20}" height="2" fill="${t.sub}" fill-opacity="0.45"/>`;
-  o += text(nm, cx, y + 150, { font: F.black, size: 22, anchor: 'middle', fill: t.ink, maxWidth: w - 20 });
+  o += `<rect x="${x + 10}" y="${y + 122}" width="${w - 20}" height="2" fill="${t.sub}" fill-opacity="0.45"/>`;
+  o += text(nm, cx, y + (p.noStats ? 156 : 145), { font: F.black, size: p.noStats ? 26 : 22, anchor: 'middle', fill: t.ink, maxWidth: w - 24 });
+  if (p.noStats) return o;
   // linha do jogo
   const cols: Array<[string, string]> = [['GOL', String(p.goals)], ['AST', String(p.assists)], ['MIN', String(p.minutes ?? 90)]];
   cols.forEach(([k, v], i) => {
-    const sx = cx + (i - 1) * 42;
-    o += text(v, sx, y + 168, { font: F.black, size: 18, anchor: 'middle', fill: t.ink });
-    o += text(k, sx, y + 181, { font: F.bold, size: 11, anchor: 'middle', fill: t.sub, tracking: 0.08 });
+    const sx = cx + (i - 1) * 36;
+    o += text(v, sx, y + 162, { font: F.black, size: 18, anchor: 'middle', fill: t.ink });
+    o += text(k, sx, y + 174, { font: F.bold, size: 10, anchor: 'middle', fill: t.sub, tracking: 0.08 });
   });
   return o;
 }
@@ -1904,6 +1906,62 @@ function scoutArt(s: Extract<ArtSpec, { kind: 'scout' }>): string {
   ${b}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   ${s.venue ? text(up(s.venue), PAD, H - 26, { font: F.bold, size: 20, fill: '#AEB7C2', tracking: 0.08, maxWidth: W - PAD * 2 - 220 }) : text(up(s.footer), PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+</svg>`;
+}
+
+/** Destaque da partida: a carta do jogador em tamanho grande, números do jogo, placar e uma frase de resenha. */
+function destaqueArt(s: Extract<ArtSpec, { kind: 'destaque' }>): string {
+  const p = s.player;
+  const [c1] = s.colors;
+  let b = '';
+  // carta grande (a mesma carta do Time da Rodada, ampliada)
+  const scale = 2.15, cy = 520;
+  b += `<ellipse cx="${W / 2}" cy="${cy + 40}" rx="330" ry="250" fill="${c1}" fill-opacity="0.22" filter="url(#glow)"/>`;
+  b += `<g transform="translate(${W / 2} ${cy}) scale(${scale}) translate(${-W / 2} ${-cy})">${playerCard(W / 2, cy, { name: p.name, crest: p.crest, rating: p.rating, goals: p.goals, assists: p.assists, minutes: p.minutes, mom: p.mom, pos: p.pos, craque: p.mom, noStats: true }, s.colors[0], s.colors[1])}</g>`;
+  // nome e clube
+  const ny = cy + 98 * scale + 92;
+  b += text(up(p.name), W / 2, ny, { font: F.black, size: 76, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - PAD * 2 });
+  b += text(`${up(p.club)}${p.coach ? `  ·  @${p.coach}` : ''}`, W / 2, ny + 46, { font: F.bold, size: 28, anchor: 'middle', fill: '#C9A7FF', tracking: 0.06, maxWidth: W - PAD * 2 });
+  // números
+  const boxes: Array<[string, string]> = [['NOTA', String(p.rating)], ['GOLS', String(p.goals)], ['ASSIST.', String(p.assists)], ['MINUTOS', String(p.minutes)]];
+  const bw = 200, gap = 18, bx0 = (W - (bw * 4 + gap * 3)) / 2, by = ny + 78;
+  boxes.forEach(([k, v], i) => {
+    const x = bx0 + i * (bw + gap);
+    const hot = i === 0 || (i === 1 && p.goals > 0) || (i === 2 && p.assists > 0);
+    b += `<rect x="${x}" y="${by}" width="${bw}" height="112" rx="18" fill="#0A0D12" fill-opacity="0.86" stroke="${hot ? '#FFD23F' : '#FFFFFF'}" stroke-opacity="${hot ? 0.9 : 0.12}" stroke-width="2"/>`;
+    b += text(v, x + bw / 2, by + 66, { font: F.black, size: 56, anchor: 'middle', fill: hot ? '#FFD23F' : '#FFFFFF' });
+    b += text(k, x + bw / 2, by + 96, { font: F.black, size: 18, anchor: 'middle', fill: '#AEB7C2', tracking: 0.12 });
+  });
+  // placar
+  const my = by + 140;
+  b += `<rect x="${PAD}" y="${my}" width="${W - PAD * 2}" height="74" rx="37" fill="#0A0D12" fill-opacity="0.86"/>`;
+  b += crest(s.match.homeCrest, s.match.home, PAD + 46, my + 37, 50) + crest(s.match.awayCrest, s.match.away, W - PAD - 46, my + 37, 50);
+  b += text(`${up(s.match.home)}  ${s.match.score}  ${up(s.match.away)}`, W / 2, my + 48, { font: F.black, size: 32, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - PAD * 2 - 150 });
+  if (s.match.pens) b += text(`PÊNALTIS ${s.match.pens}`, W / 2, my + 100, { font: F.black, size: 22, anchor: 'middle', fill: '#FFD23F', tracking: 0.1 });
+  // frase
+  if (s.line) {
+    const ly = my + (s.match.pens ? 118 : 96);
+    const lines = wrap(s.line, F.bodyBold, 28, W - PAD * 2 - 40, 2);
+    b += `<rect x="${PAD}" y="${ly}" width="${W - PAD * 2}" height="${28 + lines.length * 36}" rx="16" fill="url(#brand)" fill-opacity="0.92"/>`;
+    lines.forEach((l, i) => (b += text(l, W / 2, ly + 40 + i * 36, { font: F.bodyBold, size: 28, anchor: 'middle', fill: '#FFFFFF' })));
+  }
+  const kw = width(up(s.kicker), F.bold, 28, 0.12) + 40;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
+    <filter id="cardCrest" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity="0.35"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.08 0"/></filter>
+  </defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.7"/>
+  ${brandLockup(W / 2, 110)}
+  <rect x="${(W - Math.min(kw, W - 80)) / 2}" y="206" width="${Math.min(kw, W - 80)}" height="46" rx="23" fill="url(#brand)"/>
+  ${text(up(s.kicker), W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle', maxWidth: W - 120 })}
+  ${b}
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+  ${text(up(s.footer), PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
   ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
@@ -2276,6 +2334,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return timeRodadaArt(spec);
     case 'scout':
       return scoutArt(spec);
+    case 'destaque':
+      return destaqueArt(spec);
     case 'craque':
       return craqueArt(spec);
     case 'stat':

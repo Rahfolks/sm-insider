@@ -1077,3 +1077,11 @@ body { background: var(--bg); font-family: var(--body); }
 .cp-poll{align-self:center}
 .cp-final{border:1px solid #FFD23F55;background:linear-gradient(160deg,#FFD23F14,transparent 60%)}
 .cp-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+/* Destaque da partida: escolha do jogador */
+.ds-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}
+.ds-pl{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;border:1px solid var(--line,#2a2f3a);background:transparent;color:inherit;text-align:left;cursor:pointer}
+.ds-pl.on{border-color:#FFD23F;background:#FFD23F14}
+.ds-nota{min-width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-size:20px;background:#0A0D12;color:#FFD23F}
+.ds-nm{display:flex;flex-direction:column;min-width:0;flex:1}
+.ds-nm small{color:var(--muted,#8a8f98)}
+.ds-star{font-size:18px}

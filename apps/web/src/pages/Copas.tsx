@@ -251,6 +251,87 @@ function ScoutMaker({ m, onClose }: { m: M; onClose: () => void }) {
   );
 }
 
+type Pl = { id: string; club: string; name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean };
+
+/** Arte do destaque da partida: escolhe o jogador (craque do jogo já vem marcado) e gera a carta grande com os números. */
+function DestaqueMaker({ m, onClose }: { m: M; onClose: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const pl = useAsync(() => api<{ players: Pl[] }>(`/leagues/${league.id}/match/${m.sm_fix_id}/players`), [league.id, m.sm_fix_id]);
+  const [sel, setSel] = useState<string | null>(null);
+  const [aud, setAud] = useState<'tecnicos' | 'nenhum'>('tecnicos');
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ id: string; art: string | null; body: string; edited?: boolean } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const players = pl.data?.players ?? [];
+  const chosen = sel ?? players[0]?.id ?? null;
+  const pick = players.find((p) => p.id === chosen);
+  const name = `Destaque · ${pick?.name ?? ''}`;
+  const gerar = async () => {
+    setBusy(true);
+    try {
+      setOut(await api<{ id: string; art: string | null; body: string }>(`/leagues/${league.id}/destaque/${m.sm_fix_id}`, { method: 'POST', body: { ...(chosen ? { player: chosen } : {}), audience: aud } }));
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await approveWithEdits(out.id, name, out.body, !!out.edited);
+      setPublishing({ id: out.id, status: 'approved', title: name, body: '', tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'destaque_partida', name: 'Destaque da Partida' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  if (publishing)
+    return (
+      <>
+        <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar · {name}</h2>
+        <PublishPanel item={publishing} onDone={() => { toast('Destaque enviado.'); onClose(); }} />
+      </>
+    );
+  return (
+    <div className="stack">
+      <div>
+        <span className="bl-kick">⭐ Destaque da partida · {m.round_name ?? 'Copa'} · {m.comp_name}</span>
+        <h2 className="h2" style={{ margin: '6px 0 0', fontSize: 26 }}>{m.home_name} {m.home_score} × {m.away_score} {m.away_name}</h2>
+      </div>
+      {pl.loading && !pl.data ? <Loading lines={3} /> : !players.length ? (
+        <div className="sm muted">Ainda não tenho as notas dessa partida. Sincronize o SM depois do jogo.</div>
+      ) : (
+        <>
+          <div className="sm muted">Escolha o jogador. O craque do jogo já vem marcado; a lista está da maior nota para a menor.</div>
+          <div className="ds-list">
+            {players.slice(0, 12).map((p) => (
+              <button key={p.id} className={`ds-pl ${p.id === chosen ? 'on' : ''}`} onClick={() => setSel(p.id)}>
+                <span className="ds-nota">{p.rating}</span>
+                <span className="ds-nm"><b>{p.name}</b><small>{p.pos} · {p.club === m.home_id ? m.home_name : m.away_name}{p.goals ? ` · ${p.goals} gol${p.goals > 1 ? 's' : ''}` : ''}{p.assists ? ` · ${p.assists} ast.` : ''}</small></span>
+                {p.mom && <span className="ds-star">⭐</span>}
+              </button>
+            ))}
+          </div>
+          <div className="chips">
+            {([['tecnicos', '🎯 Marcar os técnicos'], ['nenhum', '👥 Sem marcar']] as const).map(([k, l]) => (
+              <button key={k} className={aud === k ? 'on' : ''} onClick={() => setAud(k)}>{l}</button>
+            ))}
+          </div>
+          <button className="btn pri" disabled={busy || !chosen} onClick={gerar}>{busy ? <span className="spin" /> : out ? 'Gerar de novo' : '⭐ Gerar arte do destaque'}</button>
+        </>
+      )}
+      {out && (
+        <div className="bl-out stack">
+          {out.art && <img className="bl-art" src={out.art} alt={`Destaque: ${pick?.name ?? ''}`} />}
+          <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
+          <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Copas da liga e copas SMFA com os clubes da liga: próximos jogos, resultados e a enquete da final. */
 export function Copas() {
   const { league, view } = useApp();
@@ -258,6 +339,7 @@ export function Copas() {
   const [poll, setPoll] = useState<M | null>(null);
   const [talk, setTalk] = useState<M | null>(null);
   const [scout, setScout] = useState<M | null>(null);
+  const [dest, setDest] = useState<M | null>(null);
   const coach = (id: string) => view?.coaches.find((c) => c.smClubId === id)?.name ?? null;
   if (d.error) return <ErrorBox error={d.error} retry={d.reload} />;
   if (d.loading && !d.data) return <Loading lines={4} />;
@@ -276,6 +358,7 @@ export function Copas() {
       <div className="cp-acts">
       {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pós-jogo</button>}
       {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setScout(m)}>📊 Scout</button>}
+      {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setDest(m)}>⭐ Destaque</button>}
       {!m.played && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pré-jogo</button>}
       {!m.played && <button className={`btn sm ${isFinal(m.round_name) ? 'pri' : ''} cp-poll`} onClick={() => setPoll(m)}>{isFinal(m.round_name) ? '🏆 Enquete da final' : '📊 Enquete'}</button>}
       </div>
@@ -319,6 +402,9 @@ export function Copas() {
       </Sheet>
       <Sheet open={!!scout} onClose={() => setScout(null)}>
         {scout && <ScoutMaker key={scout.sm_fix_id} m={scout} onClose={() => setScout(null)} />}
+      </Sheet>
+      <Sheet open={!!dest} onClose={() => setDest(null)}>
+        {dest && <DestaqueMaker key={dest.sm_fix_id} m={dest} onClose={() => setDest(null)} />}
       </Sheet>
     </div>
   );
