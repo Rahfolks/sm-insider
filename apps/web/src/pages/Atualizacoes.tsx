@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { api, fmtDate, useAsync } from '../lib';
+import { Empty, ErrorBox, Icon, Loading, Sheet, useApp, useToast } from '../ui';
+import { PublishPanel } from './Editorial';
+import type { ContentRow } from './Insider';
+
+type U = { id: string; name: string; kind: 'rating' | 'value' | 'club'; old: number | null; new: number | null; club: string; smClubId: string | null; coach: string | null; oldClub: string | null; oldCoach: string | null; at: string; posted: boolean };
+type Data = { lastSquadSync: string | null; total: number; up: U[]; down: U[]; valueUp: U[]; valueDown: U[]; moves: U[]; bestCoach: [string, number] | null; worstCoach: [string, number] | null };
+const money = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')}M` : `${Math.round(v / 1e3)} mil`);
+
+/** Atualização dos jogadores: o que mudou de nota, valor e clube entre uma leitura dos elencos e outra. */
+export function Atualizacoes() {
+  const { league } = useApp();
+  const toast = useToast();
+  const [days, setDays] = useState(7);
+  const d = useAsync(() => api<Data>(`/leagues/${league.id}/player-updates?days=${days}`), [league.id, days]);
+  const [sel, setSel] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ id: string; body: string; art: string | null } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+
+  const all = d.data ? [...d.data.up, ...d.data.down, ...d.data.valueUp, ...d.data.valueDown, ...d.data.moves] : [];
+  const chosen = sel ?? all.filter((u) => !u.posted).map((u) => u.id);
+  const toggle = (id: string) => setSel(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+
+  const montar = async () => {
+    setBusy(true);
+    try {
+      setOut(await api(`/leagues/${league.id}/player-updates/post`, { method: 'POST', body: { days, ids: chosen, art: true } }));
+      d.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await api(`/content/${out.id}/approve`, { method: 'POST' });
+      setPublishing({ id: out.id, status: 'approved', title: 'Atualização dos jogadores', body: out.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'atualizacoes', name: 'Atualização dos jogadores' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const row = (u: U, tone: 'up' | 'down' | 'value' | 'move') => (
+    <label key={u.id} className={`au-row au-${tone}${u.posted ? ' posted' : ''}`}>
+      <input type="checkbox" checked={chosen.includes(u.id)} onChange={() => toggle(u.id)} />
+      {u.smClubId ? <img src={`/crests/${u.smClubId}.png`} alt="" /> : <span />}
+      <span className="au-who"><b>{u.name}</b><small>{u.kind === 'club' ? `${u.oldClub ?? '?'}${u.oldCoach ? ` (@${u.oldCoach})` : ''} → ${u.club}${u.coach ? ` (@${u.coach})` : ''}` : `${u.club}${u.coach ? ` · @${u.coach}` : ''}`}{u.posted ? ' · já postado' : ''}</small></span>
+      {u.kind === 'rating' && <span className="au-num">{u.old} → <b>{u.new}</b> <em>{u.new! > u.old! ? '+' : ''}{u.new! - u.old!}</em></span>}
+      {u.kind === 'value' && <span className="au-num">{money(u.old!)} → <b>{money(u.new!)}</b></span>}
+    </label>
+  );
+
+  return (
+    <div className="wrap stack">
+      <header className="sec-head">
+        <div>
+          <p className="kicker">Atualização dos jogadores</p>
+          <h1 className="sec-title">Quem subiu, quem caiu</h1>
+          <p className="sm muted" style={{ margin: 0 }}>A cada leitura dos elencos no Soccer Manager o app compara com a anterior: nota do jogador, valor de mercado (mudança de 10% ou mais) e troca de clube dentro da liga.{d.data?.lastSquadSync ? ` Última leitura: ${fmtDate(d.data.lastSquadSync)}.` : ''}</p>
+        </div>
+        <div className="chips">{[3, 7, 14, 30].map((n) => <button key={n} className={days === n ? 'on' : ''} onClick={() => { setDays(n); setSel(null); }}>{n} dias</button>)}</div>
+      </header>
+      {d.error && <ErrorBox error={d.error} retry={d.reload} />}
+      {d.loading && !d.data ? <Loading lines={5} /> : d.data && (
+        d.data.total === 0 ? (
+          <Empty title="Nada mudou ainda">As mudanças aparecem a partir da próxima leitura dos elencos (sincronização com o Soccer Manager). A primeira leitura serve de base para comparar.</Empty>
+        ) : (
+          <>
+            {(d.data.bestCoach || d.data.worstCoach) && (
+              <div className="ig-stats">
+                {d.data.bestCoach && <div className="ig-stat"><b>📈 @{d.data.bestCoach[0]}</b><span>{d.data.bestCoach[1]} jogadores em alta</span></div>}
+                {d.data.worstCoach && <div className="ig-stat"><b>📉 @{d.data.worstCoach[0]}</b><span>{d.data.worstCoach[1]} jogadores em queda</span></div>}
+              </div>
+            )}
+            <div className="grid">
+              <section className="card c6 stack"><h2 className="h2">🟢 Subiram ({d.data.up.length})</h2>{d.data.up.length ? d.data.up.map((u) => row(u, 'up')) : <p className="sm muted">Ninguém subiu de nota.</p>}</section>
+              <section className="card c6 stack"><h2 className="h2">🔴 Caíram ({d.data.down.length})</h2>{d.data.down.length ? d.data.down.map((u) => row(u, 'down')) : <p className="sm muted">Ninguém caiu de nota.</p>}</section>
+              {(d.data.valueUp.length > 0 || d.data.valueDown.length > 0) && <section className="card c6 stack"><h2 className="h2">💰 Valor de mercado</h2>{[...d.data.valueUp, ...d.data.valueDown].map((u) => row(u, 'value'))}</section>}
+              {d.data.moves.length > 0 && <section className="card c6 stack"><h2 className="h2">🔁 Trocaram de clube</h2>{d.data.moves.map((u) => row(u, 'move'))}</section>}
+            </div>
+            <button className="btn pri" disabled={busy || !chosen.length} onClick={montar}>{busy ? <span className="spin" /> : `📊 Montar post com ${chosen.length} atualizações`}</button>
+          </>
+        )
+      )}
+      <Sheet open={!!out && !publishing} onClose={() => setOut(null)}>
+        {out && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}>📊 Atualização dos jogadores</h2>
+            {out.art && <img className="bl-art" src={out.art} alt="Arte da atualização dos jogadores" />}
+            <pre className="cq-body">{out.body}</pre>
+            <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+          </>
+        )}
+      </Sheet>
+      <Sheet open={!!publishing} onClose={() => { setPublishing(null); setOut(null); }}>
+        {publishing && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar atualização</h2>
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setOut(null); toast('Atualização enviada.'); }} />
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}

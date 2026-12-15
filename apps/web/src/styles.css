@@ -1053,3 +1053,15 @@ body { background: var(--bg); font-family: var(--body); }
 .tr-face > img:first-child { width: 58px; height: 58px; object-fit: cover; border-radius: 50%; background: #fff; border: 3px solid #fff; padding: 0; }
 .tr-chip.gold .tr-face > img:first-child { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
 .tr-face .tr-crest { position: absolute; right: -6px; bottom: -4px; width: 24px !important; height: 24px !important; border: 0 !important; padding: 1px !important; background: #fff; border-radius: 50%; box-shadow: none !important; }
+/* Atualização dos jogadores */
+.au-row { display: grid; grid-template-columns: auto 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--raised); border-left: 4px solid transparent; }
+.au-row img { width: 30px; height: 30px; object-fit: contain; }
+.au-row.au-up { border-left-color: #1fa855; } .au-row.au-down { border-left-color: #e0353d; } .au-row.au-value { border-left-color: #e8a317; } .au-row.au-move { border-left-color: var(--brand); }
+.au-row.posted { opacity: .6; }
+.au-who { display: grid; min-width: 0; }
+.au-who b, .au-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-who small { color: var(--muted); font-size: 12px; }
+.au-num { font-size: 14px; white-space: nowrap; color: var(--muted); }
+.au-num b { color: var(--ink); font-size: 18px; }
+.au-num em { font-style: normal; font-weight: 800; margin-left: 4px; }
+.au-up .au-num em { color: #1fa855; } .au-down .au-num em { color: #e0353d; }

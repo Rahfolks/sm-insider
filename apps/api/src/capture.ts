@@ -226,6 +226,26 @@ async function ingestRaw(ctx: AppContext, leagueId: string, raw: Array<{ url?: u
 }
 
 /** Elencos lidos das páginas de clube (g_oppclubinitdata.SquadList): id = playerdataid, o mesmo da artilharia. */
+/** Compara a captura nova com a anterior: nota mudou, valor mudou 10%+ (e 500 mil+), ou trocou de clube dentro da liga. */
+export function detectChanges(rows: Array<Record<string, unknown>>, before: Map<number, { rating: number | null; value: number | null; club: string | null }>, names: Map<number, string>) {
+  const out: Array<{ sm_player_id: number; name: string; club_id: string; kind: 'rating' | 'value' | 'club'; old_value: number | null; new_value: number | null; old_club_id: string | null }> = [];
+  const seen = new Set<number>();
+  for (const r of rows) {
+    const id = r.sm_player_id as number;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const b = before.get(id);
+    if (!b) continue;
+    const name = names.get(id) || String(r.name);
+    const club = r.club_id as string;
+    const nr = r.sm_rating as number | null, nv = r.value as number | null;
+    if (b.rating !== null && nr !== null && nr !== b.rating) out.push({ sm_player_id: id, name, club_id: club, kind: 'rating', old_value: b.rating, new_value: nr, old_club_id: null });
+    if (b.value && nv && Math.abs(nv - b.value) >= Math.max(500_000, b.value * 0.1)) out.push({ sm_player_id: id, name, club_id: club, kind: 'value', old_value: b.value, new_value: nv, old_club_id: null });
+    if (b.club && club && b.club !== club) out.push({ sm_player_id: id, name, club_id: club, kind: 'club', old_value: null, new_value: null, old_club_id: b.club });
+  }
+  return out;
+}
+
 export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Array<{ club?: unknown; players?: unknown }>) {
   const clubs = must(await ctx.db.from('clubs').select('id,sm_club_id').eq('league_id', leagueId), 'clubes') as Array<{ id: string; sm_club_id: number }>;
   const clubId = new Map(clubs.map((c) => [String(c.sm_club_id), c.id]));
@@ -245,14 +265,21 @@ export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Ar
       rows.push({ league_id: leagueId, sm_player_id: Number(id), club_id: cid, name: short || surname, sm_rating: num(p.rating), value: num(p.value), age: num(p.age), position: str(p.pos).slice(0, 40) || null, squad_synced_at: now });
     }
   }
-  if (!rows.length) return { clubs: 0, players: 0 };
+  if (!rows.length) return { clubs: 0, players: 0, changes: 0 };
   // quem já existe (artilheiros) mantém o nome completo; só os novos entram com o nome curto do elenco
   const ids = rows.map((r) => r.sm_player_id as number);
   const existing = new Map<number, string>();
+  const before = new Map<number, { rating: number | null; value: number | null; club: string | null }>();
   for (let i = 0; i < ids.length; i += 300) {
-    const { data } = await ctx.db.from('players').select('sm_player_id,name').eq('league_id', leagueId).in('sm_player_id', ids.slice(i, i + 300));
-    for (const d of data ?? []) existing.set(Number(d.sm_player_id), String(d.name ?? ''));
+    const { data } = await ctx.db.from('players').select('sm_player_id,name,sm_rating,value,club_id').eq('league_id', leagueId).in('sm_player_id', ids.slice(i, i + 300));
+    for (const d of data ?? []) {
+      existing.set(Number(d.sm_player_id), String(d.name ?? ''));
+      before.set(Number(d.sm_player_id), { rating: d.sm_rating === null ? null : Number(d.sm_rating), value: d.value === null ? null : Number(d.value), club: (d.club_id as string | null) ?? null });
+    }
   }
+  // o que mudou desde a última captura vira "atualização do jogador" (nota, valor de mercado, troca de clube na liga)
+  const changes = detectChanges(rows, before, existing);
+  for (let i = 0; i < changes.length; i += 300) must(await ctx.db.from('player_updates').insert(changes.slice(i, i + 300).map((c) => ({ ...c, league_id: leagueId }))), 'atualizações');
   const fresh = [...new Map(rows.filter((r) => !existing.has(r.sm_player_id as number)).map((r) => [r.sm_player_id, r])).values()];
   // o upsert precisa do nome (coluna obrigatória): quem já existe mantém o nome que tinha
   const old = [...new Map(rows.filter((r) => existing.has(r.sm_player_id as number)).map((r) => [r.sm_player_id, { ...r, name: existing.get(r.sm_player_id as number) || r.name }])).values()];
@@ -265,7 +292,7 @@ export async function ingestSquads(ctx: AppContext, leagueId: string, squads: Ar
   const gone = (stale ?? []).map((x) => Number(x.sm_player_id)).filter((x) => !seenIds.has(x));
   if (gone.length && nClubs === clubs.length) await ctx.db.from('players').update({ club_id: null }).eq('league_id', leagueId).in('sm_player_id', gone);
   await activity(ctx, { leagueId, action: 'capture.squads', entity: 'players', metadata: { clubs: nClubs, players: rows.length } });
-  return { clubs: nClubs, players: rows.length };
+  return { clubs: nClubs, players: rows.length, changes: changes.length };
 }
 
 
@@ -277,7 +304,7 @@ export async function ingestCapture(ctx: AppContext, league: LeagueRow, response
   let squadNote = '';
   if (squads.length) {
     const r = await ingestSquads(ctx, league.id, squads);
-    squadNote = ` Elencos: ${r.clubs} clubes, ${r.players} jogadores.`;
+    squadNote = ` Elencos: ${r.clubs} clubes, ${r.players} jogadores${r.changes ? `, ${r.changes} atualizações de jogador` : ""}.`;
   }
   if (raw.length) {
     const r = await ingestRaw(ctx, league.id, raw);
