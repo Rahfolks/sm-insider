@@ -340,6 +340,27 @@ export function Copas() {
   const [talk, setTalk] = useState<M | null>(null);
   const [scout, setScout] = useState<M | null>(null);
   const [dest, setDest] = useState<M | null>(null);
+  const [locked, setLocked] = useState<{ m: M; what: 'pos' | 'scout' | 'dest' } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const toast = useToast();
+  const verificar = async () => {
+    if (!locked) return;
+    setChecking(true);
+    try {
+      const r = await api<{ comps: Comp[] }>(`/leagues/${league.id}/cups`);
+      const fresh = r.comps.flatMap((c) => c.matches).find((x) => x.sm_fix_id === locked.m.sm_fix_id);
+      if (fresh?.played && fresh.home_score !== null) {
+        d.reload();
+        const w = locked.what;
+        setLocked(null);
+        (w === 'pos' ? setTalk : w === 'scout' ? setScout : setDest)(fresh);
+      } else toast('Ainda sem resultado no app. Se o jogo já acabou, sincronize o SM e verifique de novo.', true);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setChecking(false);
+    }
+  };
   const coach = (id: string) => view?.coaches.find((c) => c.smClubId === id)?.name ?? null;
   if (d.error) return <ErrorBox error={d.error} retry={d.reload} />;
   if (d.loading && !d.data) return <Loading lines={4} />;
@@ -360,6 +381,9 @@ export function Copas() {
       {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setScout(m)}>📊 Scout</button>}
       {m.played && m.home_score !== null && <button className="btn sm cp-poll" onClick={() => setDest(m)}>⭐ Destaque</button>}
       {!m.played && <button className="btn sm cp-poll" onClick={() => setTalk(m)}>🎙️ Entrevista pré-jogo</button>}
+      {!m.played && <button className="btn sm cp-poll cp-lock" onClick={() => setLocked({ m, what: 'pos' })} title="Libera depois do jogo">🎙️ Entrevista pós-jogo 🔒</button>}
+      {!m.played && isFinal(m.round_name) && <button className="btn sm cp-poll cp-lock" onClick={() => setLocked({ m, what: 'scout' })} title="Libera depois do jogo">📊 Scout 🔒</button>}
+      {!m.played && isFinal(m.round_name) && <button className="btn sm cp-poll cp-lock" onClick={() => setLocked({ m, what: 'dest' })} title="Libera depois do jogo">⭐ Destaque 🔒</button>}
       {!m.played && <button className={`btn sm ${isFinal(m.round_name) ? 'pri' : ''} cp-poll`} onClick={() => setPoll(m)}>{isFinal(m.round_name) ? '🏆 Enquete da final' : '📊 Enquete'}</button>}
       </div>
     </div>
@@ -405,6 +429,16 @@ export function Copas() {
       </Sheet>
       <Sheet open={!!dest} onClose={() => setDest(null)}>
         {dest && <DestaqueMaker key={dest.sm_fix_id} m={dest} onClose={() => setDest(null)} />}
+      </Sheet>
+      <Sheet open={!!locked} onClose={() => setLocked(null)}>
+        {locked && (
+          <div className="stack">
+            <span className="bl-kick">{locked.what === 'pos' ? '🎙️ Entrevista pós-jogo' : locked.what === 'scout' ? '📊 Scout da partida' : '⭐ Destaque da partida'}</span>
+            <h2 className="h2" style={{ margin: 0, fontSize: 26 }}>{locked.m.home_name} × {locked.m.away_name}</h2>
+            <div className="sm muted">Libera assim que o jogo terminar. Depois do apito final, sincronize o SM (favorito em Ajustes › Liga) e toque em verificar: o app puxa o placar, as notas oficiais e os números da partida e abre {locked.what === 'pos' ? 'a entrevista' : locked.what === 'scout' ? 'o scout' : 'o destaque'} direto.</div>
+            <button className="btn pri" disabled={checking} onClick={verificar}>{checking ? <span className="spin" /> : '🔄 Verificar resultado'}</button>
+          </div>
+        )}
       </Sheet>
     </div>
   );

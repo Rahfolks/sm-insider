@@ -1085,3 +1085,4 @@ body { background: var(--bg); font-family: var(--body); }
 .ds-nm{display:flex;flex-direction:column;min-width:0;flex:1}
 .ds-nm small{color:var(--muted,#8a8f98)}
 .ds-star{font-size:18px}
+.cp-lock{opacity:.6}
