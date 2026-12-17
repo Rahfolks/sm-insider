@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App, { UpdateBanner } from './App';
+import { Intro } from './Intro';
 import { ToastProvider } from './ui';
 import './styles.css';
 
@@ -22,6 +23,7 @@ createRoot(document.getElementById('root')!).render(
     <ToastProvider>
       <App />
       <UpdateBanner />
+      <Intro />
     </ToastProvider>
   </StrictMode>,
 );

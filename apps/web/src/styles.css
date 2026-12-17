@@ -1108,3 +1108,38 @@ body { background: var(--bg); font-family: var(--body); }
 .st-head b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-tag{align-self:flex-start;background:#E10600;color:#fff;font-weight:900;font-size:12px;letter-spacing:.06em;padding:3px 8px}
 .st-hl{font-weight:900;text-transform:uppercase}
+
+/* ---------- Abertura animada ---------- */
+.intro{position:fixed;inset:0;z-index:9999;background:#0A0A0C;overflow:hidden;display:grid;place-items:center;cursor:pointer;animation:intro-shake .32s .95s both}
+.intro.out{animation:intro-out .5s cubic-bezier(.6,0,.4,1) forwards}
+.intro-shard{position:absolute;background:linear-gradient(135deg,#7B2FF7,#A84DFF);opacity:.95}
+.intro-shard.a{top:-8vh;left:-30vw;width:70vw;height:22vh;transform:rotate(-24deg) translateX(-60vw);animation:shard-a .55s .1s cubic-bezier(.2,.9,.2,1) forwards;clip-path:polygon(0 0,100% 0,94% 40%,100% 70%,90% 100%,0 100%)}
+.intro-shard.b{bottom:-8vh;right:-30vw;width:70vw;height:22vh;transform:rotate(-24deg) translateX(60vw);animation:shard-b .55s .18s cubic-bezier(.2,.9,.2,1) forwards;clip-path:polygon(6% 0,100% 0,100% 100%,0 100%,8% 60%,0 30%)}
+.intro-chalk{position:absolute;left:max(3vw,10px);bottom:12vh;width:min(24vw,150px);opacity:.85}
+.intro-chalk .draw{stroke-dasharray:260;stroke-dashoffset:260;animation:chalk .7s .35s ease-out forwards}
+.intro-chalk .draw.d2{stroke-dasharray:60;stroke-dashoffset:60;animation-delay:1s;animation-duration:.25s}
+.intro-chalk .pop{opacity:0;transform-box:fill-box;transform-origin:center;animation:pop .25s ease-out forwards}
+.intro-chalk .p1{animation-delay:.55s}.intro-chalk .p2{animation-delay:.7s}.intro-chalk .p3{animation-delay:.85s}.intro-chalk .p4{animation-delay:1s}
+.intro-net{position:absolute;right:-2vw;top:-4vh;width:min(36vw,240px);opacity:0;animation:fadein .9s .25s ease forwards;mask-image:linear-gradient(200deg,#000 30%,transparent 85%);-webkit-mask-image:linear-gradient(200deg,#000 30%,transparent 85%)}
+.intro-burst{position:absolute;width:150vmax;height:150vmax;border-radius:50%;background:radial-gradient(circle,rgba(168,77,255,.75) 0,rgba(123,47,247,.35) 18%,transparent 45%);transform:scale(.2);opacity:0;animation:burst .9s .9s cubic-bezier(.1,.7,.2,1) forwards}
+.intro-stage{position:relative;display:flex;flex-direction:column;align-items:center;gap:2vh}
+.intro-logo{position:relative;width:min(86vw,62vh,560px);aspect-ratio:1;opacity:0;filter:blur(14px);transform:scale(1.35) rotate(-6deg);clip-path:inset(0 100% 0 0);animation:logo-in .62s .25s cubic-bezier(.2,.8,.2,1) forwards,logo-hit .45s .9s cubic-bezier(.3,1.6,.5,1) forwards;mask-image:radial-gradient(circle at 50% 50%,#000 52%,transparent 71%);-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 52%,transparent 71%)}
+.intro-logo img{width:100%;height:100%;display:block;object-fit:cover}
+.intro-shine{position:absolute;inset:-20%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.55) 50%,transparent 60%);transform:translateX(-120%);mix-blend-mode:screen;animation:shine .7s 1.35s ease-in-out forwards}
+.intro-tag{display:flex;flex-direction:column;align-items:center;gap:6px;font-family:'Barlow Condensed','Barlow',sans-serif;font-weight:800;font-size:clamp(18px,5vw,28px);letter-spacing:.22em;white-space:nowrap;color:#fff;opacity:0;transform:translateY(10px);animation:tag 0.5s 1.45s ease-out forwards}
+.intro-tag i{display:block;height:6px;width:0;border-radius:3px;background:linear-gradient(90deg,#7B2FF7,#C084FC);animation:brush .45s 1.75s ease-out forwards}
+@keyframes shard-a{to{transform:rotate(-24deg) translateX(0)}}
+@keyframes shard-b{to{transform:rotate(-24deg) translateX(0)}}
+@keyframes chalk{to{stroke-dashoffset:0}}
+@keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+@keyframes fadein{to{opacity:.55}}
+@keyframes logo-in{60%{clip-path:inset(0 0 0 0)}to{opacity:1;filter:blur(0);transform:scale(1.08) rotate(-2deg);clip-path:inset(0 0 0 0)}}
+@keyframes logo-hit{from{opacity:1;filter:blur(0);clip-path:inset(0 0 0 0);transform:scale(1.08) rotate(-2deg)}to{opacity:1;filter:blur(0);clip-path:inset(0 0 0 0);transform:scale(1) rotate(0)}}
+@keyframes burst{30%{opacity:1}to{opacity:0;transform:scale(1)}}
+@keyframes shine{to{transform:translateX(120%)}}
+@keyframes tag{to{opacity:1;transform:none}}
+@keyframes brush{to{width:70%}}
+@keyframes intro-shake{0%,100%{transform:none}20%{transform:translate(-6px,4px)}40%{transform:translate(5px,-5px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,3px)}}
+@keyframes intro-out{to{opacity:0;transform:scale(1.12);filter:blur(6px)}}
+.intro.calm,.intro.calm *{animation-duration:.01ms!important;animation-delay:0s!important}
+.intro.calm.out{animation:intro-out .4s ease forwards!important}

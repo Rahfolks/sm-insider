@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon-64.png', 'apple-touch-icon.png', 'logo-160.png'],
+      includeAssets: ['favicon-v2-64.png', 'apple-touch-icon-v2.png', 'logo-160.png', 'brand/logo-intro.jpg'],
       manifest: {
         name: 'Donos da Bola',
         short_name: 'Donos da Bola',
@@ -17,23 +17,23 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#F3EFE6',
+        background_color: '#0A0A0C',
         theme_color: '#F3EFE6',
         categories: ['sports', 'news'],
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-v2-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-v2-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-v2-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Classificação', url: '/#competicoes', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
-          { name: 'Central Editorial', url: '/#editorial', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'Classificação', url: '/#competicoes', icons: [{ src: 'icon-v2-192.png', sizes: '192x192' }] },
+          { name: 'Central Editorial', url: '/#editorial', icons: [{ src: 'icon-v2-192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {
         navigateFallback: '/index.html',
         importScripts: ['push-sw.js'],
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         runtimeCaching: [
           {
             // dados da liga: rede primeiro, cache como reserva offline
