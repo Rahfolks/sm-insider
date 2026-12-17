@@ -102,7 +102,7 @@ async function gptRumors(ctx: AppContext, leagueId: string, div: DivisionView, m
       instructions:
         'Você é o setorista de tabloide mais venenoso do Donos da Bola, liga de Soccer Manager entre amigos num grupo de WhatsApp. Escreve o PLANTÃO DO SETORISTA: um BOATO INVENTADO por jogo da rodada, no espírito de tabloide sensacionalista inglês, em português do Brasil. ' +
         'Cada boato é ficção assumida (o post avisa que é zoeira), mas PARTE de um fato real do pacote daquele jogo (posição, sequência, gols sofridos, último resultado, jogo do turno, diferença de pontos) e inventa só a reação absurda, seguindo o ÂNGULO indicado para o jogo. ' +
-        'Regras: só futebol e liga, nada de vida pessoal, família, aparência ou ofensa; todo número que aparecer tem de estar no pacote daquele jogo; cite pelo menos um técnico com o @ exatamente como no pacote; não use o nome de jogadores; cada jogo com estrutura, verbo de abertura e piada diferentes dos outros; nada de clichê ("hora da verdade", "mostra quem manda", "promete pegar fogo", "clássico", "jogo de seis pontos", "bora", "responde no grupo"). ' +
+        'NÃO escreva aviso de ficção, "zoeira", "boato inventado" ou "é brincadeira" dentro do boato: o post já avisa uma vez no topo; o boato tem de soar como furo de tabloide, sério e exagerado. Cite os dois técnicos quando der e termine com uma alfinetada direta. Regras: só futebol e liga, nada de vida pessoal, família, aparência ou ofensa; todo número que aparecer tem de estar no pacote daquele jogo; cite pelo menos um técnico com o @ exatamente como no pacote; não use o nome de jogadores; cada jogo com estrutura, verbo de abertura e piada diferentes dos outros; nada de clichê ("hora da verdade", "mostra quem manda", "promete pegar fogo", "clássico", "jogo de seis pontos", "bora", "responde no grupo"). ' +
         'Formato JSON: {"jogos":[{"manchete": manchete de tabloide em CAIXA ALTA, até 48 caracteres, com trocadilho ou exagero, "boato": 1 ou 2 frases (até 240 caracteres), "target": "mandante" ou "visitante" (quem é o alvo principal), "cred": 1 a 10 (credibilidade do boato, quanto mais absurdo menor)}] na mesma ordem dos jogos}.',
       input,
     });
@@ -111,7 +111,12 @@ async function gptRumors(ctx: AppContext, leagueId: string, div: DivisionView, m
       const g = jogos[p.i];
       if (!g || typeof g.manchete !== 'string' || typeof g.boato !== 'string') return null;
       const manchete = g.manchete.trim().replace(/^["“]|["”]$/g, '').toLocaleUpperCase('pt-BR').slice(0, 60);
-      const boato = g.boato.trim().replace(/^["“]|["”]$/g, '');
+      const boato = g.boato
+        .trim()
+        .replace(/^["“]|["”]$/g, '')
+        // tira aviso de ficção repetido no fim (o post já avisa no topo)
+        .replace(/([.!?])\s*(?:é\s+)?(?:(?:pura|só|tudo)\s+)?(?:ficção|zoeira|boato inventado|brincadeira)[^.!?]{0,40}[.!]*\s*$/i, '$1')
+        .trim();
       const facts = p.facts.join('\n');
       const all = `${manchete}\n${boato}`;
       if (!manchete || boato.length < 30 || boato.length > 320) return null;
