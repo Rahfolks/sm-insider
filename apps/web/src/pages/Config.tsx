@@ -10,6 +10,8 @@ export function Config() {
   const runs = useAsync(() => api<{ runs: Run[] }>(`/leagues/${league.id}/sync`), [league.id]);
   const [busy, setBusy] = useState(false);
   const [mark, setMark] = useState<string | null>(null);
+  const [auto, setAuto] = useState<string | null>(null);
+  const [every, setEvery] = useState(30);
   type Inbox = { id: string; status: string; created_at: string; applied_at: string | null; summary: { divisions?: Array<{ name: string; rows: number; played: number }>; raw?: number; squads?: number } };
   const inbox = useAsync(() => api<{ items: Inbox[] }>(`/leagues/${league.id}/capture/inbox`), [league.id]);
   const aplicar = async (iid: string) => {
@@ -34,6 +36,25 @@ export function Config() {
       toast(v ? 'Pós-jogo automático ligado.' : 'Pós-jogo automático desligado.');
     } catch (e) {
       toast((e as Error).message, true);
+    }
+  };
+  const genAuto = async () => {
+    try {
+      const r = await api<{ bookmarklet: string; autoSync: string }>(`/leagues/${league.id}/capture-token?every=${every}`, { method: 'POST' });
+      setAuto(r.autoSync);
+      setMark(r.bookmarklet);
+      toast('Link automático gerado. O atalho antigo parou de funcionar.');
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const copyAuto = async () => {
+    if (!auto) return;
+    try {
+      await navigator.clipboard.writeText(auto);
+      toast('Copiado. Cole no endereço de um favorito chamado "Donos Auto".');
+    } catch {
+      toast('Não consegui copiar. Segure no texto, selecione tudo e copie.', true);
     }
   };
   const genMark = async () => {
@@ -115,8 +136,28 @@ export function Config() {
           </div>
         )) : <Empty title="Nenhuma sincronização ainda" />}
       </section>
+      <section className="card c12 stack">
+        <h2 className="h2">🔄 Sincronização automática</h2>
+        <p className="sm" style={{ margin: 0 }}>Funciona sem você me pedir: um favorito que, tocado <b>uma vez</b> na aba do Soccer Manager já logada, puxa tabela, resultados, copas, notas e números das partidas e os elencos dos 20 clubes, <b>aplica direto no app</b> (sem tocar em Aplicar) e repete sozinho enquanto a aba ficar aberta. As atualizações dos jogadores disparam o aviso no celular.</p>
+        {runs.data?.runs?.[0] && <div className="sm faint">Última sincronização: {fmtDate(runs.data.runs[0].started_at, true)} ({runs.data.runs[0].status})</div>}
+        <div className="chips">
+          {[15, 30, 60].map((n) => <button key={n} className={every === n ? 'on' : ''} onClick={() => setEvery(n)}>A cada {n} min</button>)}
+        </div>
+        <ol className="stack sm" style={{ paddingLeft: 20, margin: 0 }}>
+          <li>Toque em <b>Gerar link automático</b> e depois em <b>Copiar</b>.</li>
+          <li>No navegador do computador (ou Chrome do celular), crie um favorito chamado <b>Donos Auto</b> e cole o link no endereço.</li>
+          <li>Abra o Soccer Manager logado, dentro da liga Os Donos da Bola, e toque no favorito <b>Donos Auto</b>.</li>
+          <li>Aparece uma caixinha roxa no canto: “sincronizado às… próxima às…”. <b>Deixe essa aba aberta</b> (no computador ela pode ficar em segundo plano). Para desligar, toque em <b>Parar</b> ou feche a aba.</li>
+        </ol>
+        <p className="sm faint" style={{ margin: 0 }}>Usa a sessão que já está aberta no navegador: nenhuma senha é guardada. Gerar um link novo invalida o anterior (e o atalho antigo do celular).</p>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn pri auto" onClick={genAuto}>{auto ? 'Gerar outro link' : 'Gerar link automático'}</button>
+          {auto && <button className="btn auto" onClick={copyAuto}>Copiar</button>}
+        </div>
+        {auto && <textarea readOnly value={auto} rows={3} style={{ width: '100%', fontSize: 12 }} onFocus={(e) => e.currentTarget.select()} />}
+      </section>
       <section className="card c12">
-        <h2 className="h2">Atualizar a tabela pelo celular</h2>
+        <h2 className="h2">Atualizar a tabela pelo celular (uma vez)</h2>
         <ol className="stack sm" style={{ paddingLeft: 20, margin: '0 0 12px' }}>
           <li>Toque em <b>Gerar atalho</b> e depois em <b>Copiar</b>. Se você já tinha o favorito, troque o endereço dele pelo novo: o antigo para de funcionar.</li>
           <li>No Chrome ou Brave do celular, salve qualquer página nos favoritos. Edite esse favorito: nome <b>Donos da Bola</b> e, no endereço, apague tudo e cole o que você copiou.</li>

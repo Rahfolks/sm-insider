@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
 import { ingestCups } from './cups.js';
+import { autoSyncBookmarklet } from './autoSync.js';
 import { notify } from './push.js';
 import { ingestReports, type Report } from './rodada.js';
 import { syncLeague, type LeagueRow } from './sync.js';
@@ -387,7 +388,12 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     await activity(ctx, { leagueId: id, actorId: u.id, action: 'capture.token', entity: 'leagues', entityId: id });
     const apiUrl = `${req.protocol}://${req.hostname}`;
     const cl = must(await ctx.db.from('clubs').select('sm_club_id').eq('league_id', id), 'clubes') as Array<{ sm_club_id: number }>;
-    return { bookmarklet: bookmarklet(apiUrl, token, cl.map((c) => String(c.sm_club_id))) };
+    const lg = must(await ctx.db.from('leagues').select('game_world_id').eq('id', id).single(), 'liga') as { game_world_id: number };
+    const { count: ndiv } = await ctx.db.from('competitions').select('id', { count: 'exact', head: true }).eq('league_id', id);
+    const every = Math.max(10, Math.min(240, Number((req.query as { every?: string })?.every) || 30));
+    const clubs = cl.map((c) => String(c.sm_club_id));
+    // os dois atalhos usam o mesmo token (gerar de novo invalida os anteriores)
+    return { bookmarklet: bookmarklet(apiUrl, token, clubs), autoSync: autoSyncBookmarklet(apiUrl, token, String(lg.game_world_id), clubs, every, ndiv || 2), every };
   });
 
   app.post('/capture', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
