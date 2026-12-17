@@ -1143,3 +1143,8 @@ body { background: var(--bg); font-family: var(--body); }
 @keyframes intro-out{to{opacity:0;transform:scale(1.12);filter:blur(6px)}}
 .intro.calm,.intro.calm *{animation-duration:.01ms!important;animation-delay:0s!important}
 .intro.calm.out{animation:intro-out .4s ease forwards!important}
+/* Atualização dos jogadores: seleção */
+.au-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);box-shadow:0 4px 14px rgba(0,0,0,.06)}
+.au-bar .sm{margin-right:auto}
+.au-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.au-head .h2{margin:0}

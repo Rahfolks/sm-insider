@@ -2198,40 +2198,60 @@ const moneyLabel = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 
 function atualizacoesArt(s: Extract<ArtSpec, { kind: 'atualizacoes' }>): string {
   const valor = s.mode === 'valor';
   const lab = (v: number) => (valor ? moneyLabel(v) : String(v));
-  const up = s.up.slice(0, 5), down = s.down.slice(0, 5);
+  // no máximo 8 linhas grandes (legíveis no celular); o resto vai no texto do post
+  const MAXR = 8;
+  const nu = Math.min(s.up.length, MAXR - Math.min(s.down.length, MAXR / 2));
+  const up = s.up.slice(0, nu), down = s.down.slice(0, MAXR - nu);
+  const extra = s.up.length + s.down.length - up.length - down.length;
   const rows = up.length + down.length;
   const sections = (up.length ? 1 : 0) + (down.length ? 1 : 0);
-  const top = 300, avail = H - 110 - top - sections * 70;
-  const rh = Math.min(118, Math.floor(avail / Math.max(rows, 1)));
+  const top = 300, avail = H - 100 - (extra > 0 ? 40 : 0) - top - sections * 74;
+  // linhas grandes para ler no celular: até 150 px, mínimo 84
+  const rh = Math.min(150, Math.floor(avail / Math.max(rows, 1)));
   let y = top, b = '';
   const section = (label: string, color: string, list: typeof up, sign: 1 | -1) => {
     if (!list.length) return;
-    b += `<rect x="${PAD}" y="${y}" width="${width(label, F.black, 34, 0.08) + 40}" height="52" rx="12" fill="${color}"/>`;
-    b += text(label, PAD + 20, y + 38, { font: F.black, size: 34, fill: '#FFFFFF', tracking: 0.08 });
-    y += 66;
+    b += `<rect x="${PAD - 12}" y="${y}" width="${width(label, F.black, 40, 0.08) + 48}" height="58" rx="14" fill="${color}"/>`;
+    b += text(label, PAD + 12, y + 43, { font: F.black, size: 40, fill: '#FFFFFF', tracking: 0.08 });
+    y += 72;
     for (const p of list) {
       const mid = y + rh / 2;
-      b += `<rect x="${PAD - 12}" y="${y + 4}" width="${W - PAD * 2 + 24}" height="${rh - 10}" rx="18" fill="#0B0820" fill-opacity="0.78" stroke="${color}" stroke-opacity="0.55" stroke-width="2"/>`;
-      const cs = Math.min(70, rh - 34);
-      b += p.crest ? `<image href="${p.crest}" x="${PAD + 6}" y="${mid - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, p.club, PAD + 6 + cs / 2, mid, cs * 0.8);
-      const tx = PAD + cs + 26;
-      b += text(up_(p.name), tx, mid - 2, { font: F.black, size: Math.min(36, rh * 0.32), fill: '#FFFFFF', maxWidth: W - tx - (valor ? 400 : 330) });
-      b += text(`${p.club}${p.coach ? ` · @${p.coach}` : ''}`, tx, mid + 30, { font: F.bold, size: 22, fill: '#C9A7FF', maxWidth: W - tx - (valor ? 400 : 330) });
-      // nota antiga → nova
-      const rx = W - PAD - 8;
+      const h = rh - 12;
+      b += `<rect x="${PAD - 12}" y="${y + 4}" width="${W - PAD * 2 + 24}" height="${h}" rx="20" fill="#0B0820" fill-opacity="0.86" stroke="${color}" stroke-opacity="0.8" stroke-width="3"/>`;
+      b += `<rect x="${PAD - 12}" y="${y + 4}" width="12" height="${h}" rx="6" fill="${color}"/>`;
+      const cs = Math.min(96, h - 22);
+      b += p.crest ? `<image href="${p.crest}" x="${PAD + 10}" y="${mid - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, p.club, PAD + 10 + cs / 2, mid, cs * 0.8);
+      // bloco da direita: antes → depois (selo grande) e a diferença num selo próprio
+      const rx = W - PAD - 4;
       const nl = lab(p.new), ol = lab(p.old);
-      const bwid = Math.max(88, width(nl, F.black, valor ? 40 : 50, 0) + 28);
-      b += `<rect x="${rx - bwid}" y="${mid - 36}" width="${bwid}" height="72" rx="14" fill="${color}"/>`;
-      b += text(nl, rx - bwid / 2, mid + (valor ? 14 : 18), { font: F.black, size: valor ? 40 : 50, anchor: 'middle', fill: '#FFFFFF' });
-      const ax = rx - bwid - 32;
-      b += `<path d="M${ax - 16} ${mid - 6} L${ax + 4} ${mid - 6} L${ax + 4} ${mid - 16} L${ax + 20} ${mid} L${ax + 4} ${mid + 16} L${ax + 4} ${mid + 6} L${ax - 16} ${mid + 6} Z" fill="${color}"/>`;
-      b += text(ol, ax - 26, mid + 14, { font: F.black, size: valor ? 32 : 40, anchor: 'end', fill: '#AEB7C2' });
+      const nsz = Math.min(valor ? 50 : 64, h * 0.5);
+      const bh = Math.min(96, h - 18);
+      const bwid = Math.max(110, width(nl, F.black, nsz, 0) + 34);
+      b += `<rect x="${rx - bwid}" y="${mid - bh / 2}" width="${bwid}" height="${bh}" rx="16" fill="${color}"/>`;
+      b += text(nl, rx - bwid / 2, mid + nsz * 0.36, { font: F.black, size: nsz, anchor: 'middle', fill: '#FFFFFF' });
+      const ax = rx - bwid - 30;
+      b += `<path d="M${ax - 20} ${mid - 8} L${ax + 4} ${mid - 8} L${ax + 4} ${mid - 20} L${ax + 24} ${mid} L${ax + 4} ${mid + 20} L${ax + 4} ${mid + 8} L${ax - 20} ${mid + 8} Z" fill="${color}"/>`;
+      const osz = Math.min(valor ? 38 : 46, h * 0.36);
+      const ow = width(ol, F.black, osz, 0);
+      b += text(ol, ax - 30, mid + (h >= 110 ? -2 : osz * 0.36), { font: F.black, size: osz, anchor: 'end', fill: '#C7CDD6' });
       const d = p.new - p.old;
-      const dl = valor ? `${d > 0 ? '+' : '-'}${moneyLabel(Math.abs(d))}` : `${d > 0 ? '+' : ''}${d}`;
-      b += text(dl, ax + 2, mid + 40, { font: F.black, size: 20, anchor: 'middle', fill: color });
+      const dl = valor ? `${d > 0 ? '+' : '−'}${moneyLabel(Math.abs(d))}` : `${d > 0 ? '+' : '−'}${Math.abs(d)}`;
+      if (h >= 110) {
+        const dw = width(dl, F.black, 26, 0) + 22;
+        b += `<rect x="${ax - 30 - Math.max(dw, ow) / 2 - dw / 2}" y="${mid + 12}" width="${dw}" height="36" rx="18" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="2"/>`;
+        b += text(dl, ax - 30 - Math.max(dw, ow) / 2, mid + 39, { font: F.black, size: 26, anchor: 'middle', fill: '#FFFFFF' });
+      }
+      const blockW = bwid + 30 + 30 + Math.max(ow, width(dl, F.black, 26, 0) + 22) + 30;
+      const tx = PAD + 10 + cs + 22;
+      const mw = W - PAD - blockW - tx;
+      const big = h >= 110;
+      const nameSz = big ? Math.min(46, h * 0.36) : Math.min(38, h * 0.42);
+      const subSz = big ? Math.min(28, h * 0.22) : 23;
+      b += text(up_x(p.name), tx, mid + (big ? -4 : -3), { font: F.black, size: nameSz, fill: '#FFFFFF', maxWidth: mw });
+      b += text(`${p.club}${p.coach ? ` · @${p.coach}` : ''}`, tx, mid + (big ? Math.min(40, h * 0.3) : 25), { font: F.bold, size: subSz, fill: '#D9C2FF', maxWidth: mw });
       y += rh;
     }
-    y += 4;
+    y += 6;
   };
   const up_ = (t: string) => up_x(t);
   section(valor ? 'VALORIZARAM' : 'SUBIRAM', '#1FA855', up, 1);
@@ -2245,10 +2265,11 @@ function atualizacoesArt(s: Extract<ArtSpec, { kind: 'atualizacoes' }>): string 
   ${brandLockup(W / 2, 110)}
   <rect x="${(W - kw) / 2}" y="206" width="${kw}" height="46" rx="23" fill="url(#brand)"/>
   ${text(head, W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
-  ${text(valor ? 'VALOR DO JOGADOR NO SOCCER MANAGER · ANTES E AGORA' : 'NOTA DO JOGADOR NO SOCCER MANAGER · ANTES E AGORA', W / 2, 282, { font: F.bold, size: 20, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
+  ${text(valor ? 'VALOR NO SOCCER MANAGER · ANTES E AGORA' : 'NOTA NO SOCCER MANAGER · ANTES E AGORA', W / 2, 284, { font: F.black, size: 24, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
-  ${text(up_x(s.date), PAD, H - 30, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 30, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${extra > 0 ? text(`+${extra} ${extra === 1 ? 'MUDANÇA' : 'MUDANÇAS'} NO TEXTO DO POST`, W / 2, H - 76, { font: F.black, size: 26, anchor: 'middle', fill: '#FFD23F', tracking: 0.08 }) : ''}
+  ${text(up_x(s.date), PAD, H - 30, { font: F.bold, size: 24, fill: '#AEB7C2', tracking: 0.1 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 30, { font: F.black, size: 24, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 const up_x = (t: string) => up(t);

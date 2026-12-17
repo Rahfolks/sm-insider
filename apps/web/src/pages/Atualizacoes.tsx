@@ -25,6 +25,19 @@ export function Atualizacoes() {
   const all = d.data ? [...d.data.up, ...d.data.down, ...d.data.valueUp, ...d.data.valueDown, ...d.data.moves] : [];
   const chosen = sel ?? all.filter((u) => !u.posted).map((u) => u.id);
   const toggle = (id: string) => setSel(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  // seleção em massa: tudo, nada ou um bloco inteiro (subiram, caíram, valor, trocas)
+  const setMany = (ids: string[], on: boolean) => setSel(on ? [...new Set([...chosen, ...ids])] : chosen.filter((x) => !ids.includes(x)));
+  const allOn = (ids: string[]) => ids.length > 0 && ids.every((x) => chosen.includes(x));
+  const head = (title: string, list: U[]) => {
+    const ids = list.map((u) => u.id);
+    const on = allOn(ids);
+    return (
+      <div className="au-head">
+        <h2 className="h2">{title} ({list.length})</h2>
+        {list.length > 0 && <button className="btn sm" onClick={() => setMany(ids, !on)}>{on ? 'Desmarcar todos' : 'Marcar todos'}</button>}
+      </div>
+    );
+  };
 
   const [focus, setFocus] = useState<'nota' | 'valor'>('nota');
   const valueIds = new Set([...(d.data?.valueUp ?? []), ...(d.data?.valueDown ?? [])].map((u) => u.id));
@@ -84,11 +97,17 @@ export function Atualizacoes() {
                 {d.data.worstCoach && <div className="ig-stat"><b>📉 @{d.data.worstCoach[0]}</b><span>{d.data.worstCoach[1]} jogadores em queda</span></div>}
               </div>
             )}
+            <div className="au-bar">
+              <span className="sm"><b>{chosen.length}</b> de {all.length} selecionados</span>
+              <button className="btn sm" onClick={() => setSel(all.map((u) => u.id))} disabled={chosen.length === all.length}>✓ Selecionar todos</button>
+              <button className="btn sm" onClick={() => setSel([])} disabled={!chosen.length}>Limpar seleção</button>
+              <button className="btn sm" onClick={() => setSel(all.filter((u) => !u.posted).map((u) => u.id))}>Só os não postados</button>
+            </div>
             <div className="grid">
-              <section className="card c6 stack"><h2 className="h2">🟢 Subiram ({d.data.up.length})</h2>{d.data.up.length ? d.data.up.map((u) => row(u, 'up')) : <p className="sm muted">Ninguém subiu de nota.</p>}</section>
-              <section className="card c6 stack"><h2 className="h2">🔴 Caíram ({d.data.down.length})</h2>{d.data.down.length ? d.data.down.map((u) => row(u, 'down')) : <p className="sm muted">Ninguém caiu de nota.</p>}</section>
-              {(d.data.valueUp.length > 0 || d.data.valueDown.length > 0) && <section className="card c6 stack"><h2 className="h2">💰 Valor de mercado</h2>{[...d.data.valueUp, ...d.data.valueDown].map((u) => row(u, 'value'))}</section>}
-              {d.data.moves.length > 0 && <section className="card c6 stack"><h2 className="h2">🔁 Trocaram de clube</h2>{d.data.moves.map((u) => row(u, 'move'))}</section>}
+              <section className="card c6 stack">{head('🟢 Subiram', d.data.up)}{d.data.up.length ? d.data.up.map((u) => row(u, 'up')) : <p className="sm muted">Ninguém subiu de nota.</p>}</section>
+              <section className="card c6 stack">{head('🔴 Caíram', d.data.down)}{d.data.down.length ? d.data.down.map((u) => row(u, 'down')) : <p className="sm muted">Ninguém caiu de nota.</p>}</section>
+              {(d.data.valueUp.length > 0 || d.data.valueDown.length > 0) && <section className="card c6 stack">{head('💰 Valor de mercado', [...d.data.valueUp, ...d.data.valueDown])}{[...d.data.valueUp, ...d.data.valueDown].map((u) => row(u, 'value'))}</section>}
+              {d.data.moves.length > 0 && <section className="card c6 stack">{head('🔁 Trocaram de clube', d.data.moves)}{d.data.moves.map((u) => row(u, 'move'))}</section>}
             </div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <button className="btn pri" disabled={busy || !nNota} onClick={() => montar('nota')}>{busy && focus === 'nota' ? <span className="spin" /> : `📊 Post das notas (${nNota})`}</button>
