@@ -28,7 +28,9 @@ export function ArteJogo() {
     if (!matchId) return toast('Escolha o jogo.', true);
     setBusy(true);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/arte-jogo`, { method: 'POST', body: { matchId, ...(headline.trim() ? { headline: headline.trim() } : {}) } });
+      // manda as perguntas já usadas para o GPT não repetir quando gera de novo
+      const avoid = res && res.mode === mode ? caption.split('\n').filter((l) => l.startsWith('❓')).map((l) => l.slice(0, 280)).slice(0, 12) : [];
+      const r = await api<Res>(`/leagues/${league.id}/arte-jogo`, { method: 'POST', body: { matchId, avoid, ...(headline.trim() ? { headline: headline.trim() } : {}) } });
       setRes(r);
       setCaption(r.caption);
       if (r.note) toast(r.note, true);
@@ -54,7 +56,7 @@ export function ArteJogo() {
     <div className="wrap aj">
       <section className="card">
         <h2 className="h2">Arte do jogo</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Capa provocativa com foto, manchete e placar, para anunciar o jogo ou zoar o resultado. Fica na Fila até você mandar para o grupo.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>Capa provocativa com manchete e placar, mais duas perguntas venenosas para cada técnico, separadas, usando os números do confronto. Fica na Fila até você mandar para o grupo.</p>
         <div className="chips" style={{ marginBottom: 12 }}>
           <button className={mode === 'pre' ? 'on' : ''} onClick={() => { setMode('pre'); setMatchId(''); setRes(null); }}>Pré-jogo</button>
           <button className={mode === 'pos' ? 'on' : ''} onClick={() => { setMode('pos'); setMatchId(''); setRes(null); }}>Pós-jogo</button>
@@ -74,7 +76,7 @@ export function ArteJogo() {
           <input className="in" value={headline} maxLength={80} onChange={(e) => setHeadline(e.target.value)} placeholder={mode === 'pre' ? 'ex.: Quem perder some do grupo' : 'ex.: Atropelo no clássico'} />
         </label>
         <button className="btn pri big" style={{ width: '100%', marginTop: 12 }} disabled={busy || !matchId} onClick={gerar}>
-          {busy ? <><span className="spin" /> Gerando a arte… (uns 20 s)</> : res ? 'Gerar outra arte' : 'Gerar arte'}
+          {busy ? <><span className="spin" /> Gerando a arte… (uns 20 s)</> : res ? '🎲 Gerar de novo (outras perguntas)' : 'Gerar arte com perguntas'}
         </button>
       </section>
 
@@ -83,8 +85,8 @@ export function ArteJogo() {
           <div className="aj-img">{res.url ? <img src={res.url} alt={res.headline} /> : <div className="meme-ph">Sem prévia</div>}</div>
           <div className="stack">
             <label className="f">
-              Legenda que vai junto no grupo
-              <textarea className="in" style={{ minHeight: 110 }} value={caption} maxLength={1000} onChange={(e) => setCaption(e.target.value)} />
+              Legenda com as perguntas de cada técnico (dá para editar)
+              <textarea className="in" style={{ minHeight: 260 }} value={caption} maxLength={1000} onChange={(e) => setCaption(e.target.value)} />
             </label>
             <button className="btn pri" onClick={publicar}>Aprovar e enviar para o grupo</button>
             <p className="sm faint" style={{ margin: 0 }}>Na próxima tela você escolhe o grupo, simula ou envia, e pode agendar.</p>

@@ -15,8 +15,13 @@ export interface Upd {
 
 const money = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace('.', ',')}M` : `${Math.round(v / 1e3)}mil`);
 
-export async function listUpdates(ctx: AppContext, leagueId: string, days: number, onlyNew: boolean): Promise<Upd[]> {
-  const since = new Date(Date.now() - days * 864e5).toISOString();
+export async function listUpdates(ctx: AppContext, leagueId: string, days: number, onlyNew: boolean, latest = false): Promise<Upd[]> {
+  let since = new Date(Date.now() - days * 864e5).toISOString();
+  if (latest) {
+    // só o último lote: tudo que a leitura de elencos mais recente detectou (janela de 15 min antes dela)
+    const { data: top } = await ctx.db.from('player_updates').select('detected_at').eq('league_id', leagueId).order('detected_at', { ascending: false }).limit(1);
+    if (top?.[0]) since = new Date(new Date(top[0].detected_at as string).getTime() - 15 * 60_000).toISOString();
+  }
   let q = ctx.db.from('player_updates').select('id,sm_player_id,name,kind,old_value,new_value,club_id,old_club_id,detected_at,posted_at').eq('league_id', leagueId).gte('detected_at', since).order('detected_at', { ascending: false }).limit(500);
   if (onlyNew) q = q.is('posted_at', null);
   const { data } = await q;
@@ -108,8 +113,8 @@ export function registerAtualizacoes(app: FastifyInstance, ctx: AppContext) {
   app.get('/leagues/:id/player-updates', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
-    const q = z.object({ days: z.coerce.number().int().min(1).max(60).default(7), onlyNew: z.coerce.boolean().default(false) }).parse(req.query);
-    const list = await listUpdates(ctx, id, q.days, q.onlyNew);
+    const q = z.object({ days: z.coerce.number().int().min(1).max(60).default(7), onlyNew: z.coerce.boolean().default(false), latest: z.coerce.boolean().default(false) }).parse(req.query);
+    const list = await listUpdates(ctx, id, q.days, q.onlyNew, q.latest);
     const { data: last } = await ctx.db.from('players').select('squad_synced_at').eq('league_id', id).order('squad_synced_at', { ascending: false, nullsFirst: false }).limit(1);
     return { lastSquadSync: last?.[0]?.squad_synced_at ?? null, total: list.length, ...groupUpdates(list) };
   });
@@ -118,8 +123,8 @@ export function registerAtualizacoes(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ days: z.number().int().min(1).max(60).default(7), ids: z.array(z.string().uuid()).max(80).default([]), art: z.boolean().default(true), focus: z.enum(['nota', 'valor']).default('nota') }).parse(req.body);
-    const all = await listUpdates(ctx, id, b.days, false);
+    const b = z.object({ days: z.number().int().min(1).max(60).default(7), latest: z.boolean().default(false), ids: z.array(z.string().uuid()).max(80).default([]), art: z.boolean().default(true), focus: z.enum(['nota', 'valor']).default('nota') }).parse(req.body);
+    const all = await listUpdates(ctx, id, b.days, false, b.latest);
     const picked = b.ids.length ? all.filter((x) => b.ids.includes(x.id)) : all.filter((x) => !x.posted);
     // post das notas (com trocas de clube) ou post só do valor de mercado
     const list = picked.filter((x) => (b.focus === 'valor' ? x.kind === 'value' : x.kind !== 'value'));

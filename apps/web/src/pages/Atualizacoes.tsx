@@ -14,8 +14,9 @@ const money = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',
 export function Atualizacoes() {
   const { league } = useApp();
   const toast = useToast();
-  const [days, setDays] = useState(7);
-  const d = useAsync(() => api<Data>(`/leagues/${league.id}/player-updates?days=${days}`), [league.id, days]);
+  // 0 = só a última atualização (o lote da leitura de elencos mais recente)
+  const [days, setDays] = useState(0);
+  const d = useAsync(() => api<Data>(`/leagues/${league.id}/player-updates?${days ? `days=${days}` : 'days=60&latest=true'}`), [league.id, days]);
   const [sel, setSel] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ id: string; body: string; art: string | null; edited?: boolean } | null>(null);
@@ -33,7 +34,7 @@ export function Atualizacoes() {
     setBusy(true);
     setFocus(f);
     try {
-      setOut(await api(`/leagues/${league.id}/player-updates/post`, { method: 'POST', body: { days, ids: chosen, art: true, focus: f } }));
+      setOut(await api(`/leagues/${league.id}/player-updates/post`, { method: 'POST', body: { days: days || 60, latest: days === 0, ids: chosen, art: true, focus: f } }));
       d.reload();
     } catch (e) {
       toast((e as Error).message, true);
@@ -68,7 +69,7 @@ export function Atualizacoes() {
           <h1 className="sec-title">Quem subiu, quem caiu</h1>
           <p className="sm muted" style={{ margin: 0 }}>A cada leitura dos elencos no Soccer Manager o app compara com a anterior: nota do jogador, valor de mercado (mudança de 10% ou mais) e troca de clube dentro da liga.{d.data?.lastSquadSync ? ` Última leitura: ${fmtDate(d.data.lastSquadSync)}.` : ''}</p>
         </div>
-        <div className="chips">{[3, 7, 14, 30].map((n) => <button key={n} className={days === n ? 'on' : ''} onClick={() => { setDays(n); setSel(null); }}>{n} dias</button>)}</div>
+        <div className="chips">{[0, 3, 7, 14, 30].map((n) => <button key={n} className={days === n ? 'on' : ''} onClick={() => { setDays(n); setSel(null); }}>{n ? `${n} dias` : '🆕 Última atualização'}</button>)}</div>
       </header>
       <PushToggle />
       {d.error && <ErrorBox error={d.error} retry={d.reload} />}
