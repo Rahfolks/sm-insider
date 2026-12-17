@@ -2267,7 +2267,7 @@ function atualizacoesArt(s: Extract<ArtSpec, { kind: 'atualizacoes' }>): string 
   ${text(head, W / 2, 239, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
   ${text(valor ? 'VALOR NO SOCCER MANAGER · ANTES E AGORA' : 'NOTA NO SOCCER MANAGER · ANTES E AGORA', W / 2, 284, { font: F.black, size: 24, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
-  ${extra > 0 ? text(`+${extra} ${extra === 1 ? 'MUDANÇA' : 'MUDANÇAS'} NO TEXTO DO POST`, W / 2, H - 76, { font: F.black, size: 26, anchor: 'middle', fill: '#FFD23F', tracking: 0.08 }) : ''}
+  ${extra > 0 ? text(`+${extra} ${extra === 1 ? 'MUDANÇA' : 'MUDANÇAS'} NA LEGENDA DO POST`, W / 2, H - 76, { font: F.black, size: 26, anchor: 'middle', fill: '#FFD23F', tracking: 0.08 }) : ''}
   ${text(up_x(s.date), PAD, H - 30, { font: F.bold, size: 24, fill: '#AEB7C2', tracking: 0.1 })}
   ${text('@DONOSDABOLA', W - PAD, H - 30, { font: F.black, size: 24, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;

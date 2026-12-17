@@ -91,8 +91,8 @@ export function registerAtualizacoes(app: FastifyInstance, ctx: AppContext) {
     }
     const blocks = ['💰 *VALOR DE MERCADO*\n_Quem ficou mais caro e quem ficou mais barato no Soccer Manager_'];
     if (quip) blocks.push(quip);
-    if (g.valueUp.length) blocks.push(`🟢 *VALORIZARAM* (+${money(total(g.valueUp))} no total)\n${g.valueUp.slice(0, 8).map(vrow).join('\n')}${g.valueUp.length > 8 ? `\n_+${g.valueUp.length - 8} jogadores valorizaram_` : ''}`);
-    if (g.valueDown.length) blocks.push(`🔴 *DESVALORIZARAM* (-${money(Math.abs(total(g.valueDown)))} no total)\n${g.valueDown.slice(0, 8).map(vrow).join('\n')}${g.valueDown.length > 8 ? `\n_+${g.valueDown.length - 8} jogadores desvalorizaram_` : ''}`);
+    if (g.valueUp.length) blocks.push(`🟢 *VALORIZARAM* (+${money(total(g.valueUp))} no total)\n${g.valueUp.slice(0, 15).map(vrow).join('\n')}${g.valueUp.length > 15 ? `\n_+${g.valueUp.length - 15} jogadores valorizaram_` : ''}`);
+    if (g.valueDown.length) blocks.push(`🔴 *DESVALORIZARAM* (-${money(Math.abs(total(g.valueDown)))} no total)\n${g.valueDown.slice(0, 15).map(vrow).join('\n')}${g.valueDown.length > 15 ? `\n_+${g.valueDown.length - 15} jogadores desvalorizaram_` : ''}`);
     if (byCoach[0] && byCoach[0][1] > 0) blocks.push(`📈 Elenco que mais valorizou: @${byCoach[0][0]} (+${money(byCoach[0][1])})`);
     const last = byCoach[byCoach.length - 1];
     if (last && last[1] < 0) blocks.push(`📉 Elenco que mais perdeu valor: @${last[0]} (-${money(Math.abs(last[1]))})`);
@@ -101,7 +101,7 @@ export function registerAtualizacoes(app: FastifyInstance, ctx: AppContext) {
     const pick = (x: Upd) => ({ name: x.name, club: x.club, smClubId: x.smClubId, coach: x.coach, old: x.old, new: x.new });
     const saved = await saveContent(ctx, league, {
       program: 'atualizacoes', scope: {}, tone: 'provocativo', title: `Valor de mercado · ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, body,
-      data: { plain: true, atualizacoes: { mode: 'valor', up: g.valueUp.slice(0, 5).map(pick), down: g.valueDown.slice(0, 5).map(pick) }, updateIds: list.map((x) => x.id), topic: { key: `valor:${Date.now()}`, title: 'Valor de mercado', kind: 'atualizacoes' } },
+      data: { plain: true, atualizacoes: { mode: 'valor', up: g.valueUp.slice(0, 40).map(pick), down: g.valueDown.slice(0, 40).map(pick) }, updateIds: list.map((x) => x.id), topic: { key: `valor:${Date.now()}`, title: 'Valor de mercado', kind: 'atualizacoes' } },
       missing: [], actorId, externalKey: `valor:${id}:${Date.now()}`,
     });
     must(await ctx.db.from('player_updates').update({ posted_at: new Date().toISOString() }).in('id', list.map((x) => x.id)), 'marcar');
@@ -155,9 +155,9 @@ export function registerAtualizacoes(app: FastifyInstance, ctx: AppContext) {
     }
     const blocks = ['📊 *ATUALIZAÇÃO DOS JOGADORES*\n_O que mudou no Soccer Manager desde a última leitura dos elencos_'];
     if (quip) blocks.push(quip);
-    if (g.up.length) blocks.push(`🟢 *SUBIRAM*\n${g.up.slice(0, 8).map((x) => row(x, '↗')).join('\n')}${g.up.length > 8 ? `\n_+${g.up.length - 8} jogadores subiram_` : ''}`);
-    if (g.down.length) blocks.push(`🔴 *CAÍRAM*\n${g.down.slice(0, 8).map((x) => row(x, '↘')).join('\n')}${g.down.length > 8 ? `\n_+${g.down.length - 8} jogadores caíram_` : ''}`);
-    if (g.moves.length) blocks.push(`🔁 *TROCARAM DE CLUBE NA LIGA*\n${g.moves.slice(0, 6).map((x) => `• *${x.name}* · ${x.oldClub ?? '?'}${x.oldCoach ? ` (@${x.oldCoach})` : ''} → ${x.club}${x.coach ? ` (@${x.coach})` : ''}`).join('\n')}`);
+    if (g.up.length) blocks.push(`🟢 *SUBIRAM*\n${g.up.slice(0, 15).map((x) => row(x, '↗')).join('\n')}${g.up.length > 15 ? `\n_+${g.up.length - 15} jogadores subiram_` : ''}`);
+    if (g.down.length) blocks.push(`🔴 *CAÍRAM*\n${g.down.slice(0, 15).map((x) => row(x, '↘')).join('\n')}${g.down.length > 15 ? `\n_+${g.down.length - 15} jogadores caíram_` : ''}`);
+    if (g.moves.length) blocks.push(`🔁 *TROCARAM DE CLUBE NA LIGA*\n${g.moves.slice(0, 15).map((x) => `• *${x.name}* · ${x.oldClub ?? '?'}${x.oldCoach ? ` (@${x.oldCoach})` : ''} → ${x.club}${x.coach ? ` (@${x.coach})` : ''}`).join('\n')}`);
     if (g.bestCoach && g.bestCoach[1] >= 2) blocks.push(`📈 Quem mais ganhou com a atualização: @${g.bestCoach[0]} (${g.bestCoach[1]} jogadores em alta)`);
     if (g.worstCoach && g.worstCoach[1] >= 2) blocks.push(`📉 Quem mais perdeu: @${g.worstCoach[0]} (${g.worstCoach[1]} jogadores em queda)`);
     const body = blocks.join('\n\n');
@@ -165,7 +165,7 @@ export function registerAtualizacoes(app: FastifyInstance, ctx: AppContext) {
     const pick = (x: Upd) => ({ name: x.name, club: x.club, smClubId: x.smClubId, coach: x.coach, old: x.old, new: x.new });
     const saved = await saveContent(ctx, league, {
       program: 'atualizacoes', scope: {}, tone: 'provocativo', title: `Atualização dos jogadores · ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, body,
-      data: { plain: true, atualizacoes: { mode: 'nota', up: g.up.slice(0, 5).map(pick), down: g.down.slice(0, 5).map(pick) }, updateIds: list.map((x) => x.id), topic: { key: `atualizacoes:${Date.now()}`, title: 'Atualização dos jogadores', kind: 'atualizacoes' } },
+      data: { plain: true, atualizacoes: { mode: 'nota', up: g.up.slice(0, 40).map(pick), down: g.down.slice(0, 40).map(pick) }, updateIds: list.map((x) => x.id), topic: { key: `atualizacoes:${Date.now()}`, title: 'Atualização dos jogadores', kind: 'atualizacoes' } },
       missing: [], actorId: u.id, externalKey: `atualizacoes:${id}:${Date.now()}`,
     });
     must(await ctx.db.from('player_updates').update({ posted_at: new Date().toISOString() }).in('id', list.map((x) => x.id)), 'marcar');
