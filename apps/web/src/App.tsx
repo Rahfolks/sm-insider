@@ -145,7 +145,8 @@ function Shell({ me }: { me: Me }) {
   const allowed = ROUTES.filter((r) => atLeast(role, r.min));
   const current = allowed.find((r) => r.key === route) ?? allowed[0]!;
   const Page = current.page;
-  const nav = allowed.filter((r) => r.key !== 'ajustes');
+  // Ajustes fica na lista principal (antes ficava escondido no rodapé da barra lateral)
+  const nav = allowed;
   const settings = allowed.find((r) => r.key === 'ajustes');
 
   return (
@@ -161,14 +162,6 @@ function Shell({ me }: { me: Me }) {
               </a>
             ))}
           </nav>
-          {settings && (
-            <nav className="nav nav-foot">
-              <a href="#ajustes" className={current.key === 'ajustes' ? 'on' : ''}>
-                <Icon k="cog" />
-                <span>Ajustes</span>
-              </a>
-            </nav>
-          )}
         </aside>
         <main>
           <header className="top">

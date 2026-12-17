@@ -204,12 +204,13 @@ export function Liga() {
     { key: 'tabela', label: 'Tabela e jogos' },
     { key: 'copas', label: 'Copas' },
     { key: 'treinadores', label: 'Treinadores', show: atLeast(role, 'league_admin') },
+    { key: 'sincronizacao', label: '🔄 Sincronização', show: atLeast(role, 'league_admin') },
   ];
   const sub = useSub(tabs);
   return (
     <>
       <SubNav base="liga" tabs={tabs} current={sub} />
-      {sub === 'treinadores' ? <Treinadores /> : sub === 'copas' ? <Copas /> : <Competicoes />}
+      {sub === 'sincronizacao' ? <Config /> : sub === 'treinadores' ? <Treinadores /> : sub === 'copas' ? <Copas /> : <Competicoes />}
     </>
   );
 }
