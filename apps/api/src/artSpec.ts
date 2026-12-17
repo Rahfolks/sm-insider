@@ -454,9 +454,21 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     }
 
     case 'setorista_fake': {
-      type It = { club: string; tag: string; text: string; manchete: string; cred: number };
+      type It = { club: string; tag: string; text: string; manchete: string; cred: number; homeId?: string; awayId?: string; home?: string; away?: string };
       const its = (Array.isArray(c.data.items) ? c.data.items : []) as It[];
       if (!its.length) break;
+      // Plantão por confronto: capa de tabloide
+      if (c.data.tabloid && its[0]!.homeId && its[0]!.awayId) {
+        const L = its[0]!;
+        const two = async (x: string | undefined) => { const k = x ? await crestColors(x) : []; return [k[0] ?? '', k[1] ?? k[0] ?? ''] as [string, string]; };
+        return {
+          kind: 'tabloid',
+          division: typeof c.data.division === 'string' ? c.data.division : 'Liga',
+          round: Number(c.data.round) || 0,
+          lead: { home: L.home ?? '', away: L.away ?? '', homeCrest: await crestDataUri(L.homeId!), awayCrest: await crestDataUri(L.awayId!), homeColors: await two(L.homeId), awayColors: await two(L.awayId), manchete: L.manchete, boato: L.text, tag: L.tag, cred: L.cred },
+          others: await Promise.all(its.slice(1, 5).map(async (o) => ({ home: o.home ?? '', away: o.away ?? '', homeCrest: o.homeId ? await crestDataUri(o.homeId) : null, awayCrest: o.awayId ? await crestDataUri(o.awayId) : null, manchete: o.manchete, tag: o.tag }))),
+        } as ArtSpec;
+      }
       const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
       const title = typeof c.data.division === 'string' ? c.data.division : 'Liga';
       const m = its[0]!;

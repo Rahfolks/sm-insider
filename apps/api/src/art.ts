@@ -269,6 +269,7 @@ export type ArtSpec =
   | { kind: 'scout'; kicker: string; footer: string; venue: string | null; verdict: string | null; home: ScoutSide; away: ScoutSide; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; crest: string | null; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> }
   | { kind: 'destaque'; kicker: string; footer: string; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; crest: string | null; club: string; coach: string | null }; match: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; pens: string | null }; line: string | null; colors: [string, string] }
   | { kind: 'mercadoBola'; date: string; source: string; rows: Array<{ player: string; from: string | null; to: string | null; fromCrest: string | null; toCrest: string | null; status: string; league: string | null }> }
+  | { kind: 'tabloid'; division: string; round: number; lead: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; homeColors: [string, string]; awayColors: [string, string]; manchete: string; boato: string; tag: string; cred: number }; others: Array<{ home: string; away: string; homeCrest: string | null; awayCrest: string | null; manchete: string; tag: string }> }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
@@ -2039,6 +2040,111 @@ function mercadoBolaArt(s: Extract<ArtSpec, { kind: 'mercadoBola' }>): string {
 </svg>`;
 }
 
+/** Estrela de "exclusivo" de tabloide. */
+function starburst(cx: number, cy: number, r: number, spikes = 16) {
+  const pts: string[] = [];
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = (Math.PI * i) / spikes - Math.PI / 2;
+    const rr = i % 2 ? r * 0.78 : r;
+    pts.push(`${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+/* ---------- Plantão do Setorista em tabloide: capa de jornal sensacionalista, marca própria ---------- */
+function tabloidArt(s: Extract<ArtSpec, { kind: 'tabloid' }>): string {
+  const RED = '#E10600', INK = '#0B0B0B', PAPER = '#F7F4EC', YEL = '#FFE11A';
+  const hx = (x: string | undefined, d: string) => (!x ? d : x.startsWith('#') ? x : kitHex(x));
+  const L = s.lead;
+  let b = '';
+  // cabeçalho vermelho
+  b += `<rect x="0" y="0" width="${W}" height="186" fill="${RED}"/>`;
+  b += brandAvatar(PAD + 40, 93, 46);
+  b += `<g transform="translate(${PAD + 104} 0) skewX(-8)">${text('O SETORISTA', 0, 132, { font: F.black, size: 112, fill: '#FFFFFF', tracking: -0.01, maxWidth: W - PAD * 2 - 330 })}</g>`;
+  const ed = `RODADA ${s.round}`;
+  b += `<rect x="${W - PAD - 200}" y="40" width="200" height="104" fill="#FFFFFF"/>`;
+  b += text(ed, W - PAD - 100, 86, { font: F.black, size: 34, anchor: 'middle', fill: RED, maxWidth: 180 });
+  b += text(up(s.division), W - PAD - 100, 122, { font: F.black, size: 22, anchor: 'middle', fill: INK, tracking: 0.04, maxWidth: 180 });
+  b += `<rect x="0" y="186" width="${W}" height="44" fill="${INK}"/>`;
+  b += text('PLANTÃO DO DONOS DA BOLA · BOATOS 100% INVENTADOS · EDIÇÃO EXTRA', W / 2, 216, { font: F.black, size: 22, anchor: 'middle', fill: YEL, tracking: 0.1, maxWidth: W - 60 });
+
+  // manchete principal: faixa diagonal com as cores dos dois clubes e os escudos
+  const ly = 250;
+  const [h1] = [hx(L.homeColors[0], '#444')], [a1] = [hx(L.awayColors[0], '#222')];
+  b += `<polygon points="${PAD - 20},${ly} ${W / 2 + 60},${ly} ${W / 2 - 60},${ly + 210} ${PAD - 20},${ly + 210}" fill="${h1}"/>`;
+  b += `<polygon points="${W / 2 + 60},${ly} ${W - PAD + 20},${ly} ${W - PAD + 20},${ly + 210} ${W / 2 - 60},${ly + 210}" fill="${a1}"/>`;
+  b += `<rect x="${PAD - 20}" y="${ly}" width="${W - PAD * 2 + 40}" height="210" fill="url(#dots)"/>`;
+  b += crest(L.homeCrest, L.home, PAD + 130, ly + 105, 170) + crest(L.awayCrest, L.away, W - PAD - 130, ly + 105, 170);
+  b += `<circle cx="${W / 2}" cy="${ly + 105}" r="54" fill="${INK}" stroke="#FFFFFF" stroke-width="5"/>`;
+  b += text('X', W / 2, ly + 126, { font: F.black, size: 60, anchor: 'middle', fill: '#FFFFFF' });
+  // estrela EXCLUSIVO
+  const sx = W - PAD - 64, sy = ly + 206;
+  b += `<g transform="rotate(-12 ${sx} ${sy})"><polygon points="${starburst(sx, sy, 78)}" fill="${YEL}" stroke="${INK}" stroke-width="4"/>`;
+  b += text('EXCLU-', sx, sy - 6, { font: F.black, size: 26, anchor: 'middle', fill: INK });
+  b += text('SIVO!', sx, sy + 22, { font: F.black, size: 26, anchor: 'middle', fill: RED }) + '</g>';
+  // selo do tipo de boato
+  const tg = up(L.tag);
+  const tw = width(tg, F.black, 26, 0.08) + 36;
+  b += `<g transform="rotate(-3 ${PAD + tw / 2} ${ly + 226})"><rect x="${PAD - 10}" y="${ly + 204}" width="${tw}" height="46" fill="${RED}"/>`;
+  b += text(tg, PAD + 8, ly + 236, { font: F.black, size: 26, fill: '#FFFFFF', tracking: 0.08 }) + '</g>';
+  // MANCHETE gigante
+  const hl = wrap(up(L.manchete), F.black, 96, W - PAD * 2 - 120, 3);
+  const size = hl.length >= 3 ? 84 : 96;
+  const hlines = size === 96 ? hl : wrap(up(L.manchete), F.black, 84, W - PAD * 2 + 10, 3);
+  let y = ly + 262;
+  hlines.forEach((l, i) => {
+    const lw = Math.min(width(l, F.black, size), W - PAD * 2 + 10);
+    if (i === 0) b += `<rect x="${PAD - 14}" y="${y + 6}" width="${lw + 28}" height="${size * 0.98}" fill="${YEL}"/>`;
+    b += text(l, PAD, y + size * 0.88, { font: F.black, size, fill: INK, maxWidth: W - PAD * 2 + 10, tracking: -0.01 });
+    y += size * 1.0;
+  });
+  // linha fina + boato
+  y += 14;
+  b += `<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="4" fill="${INK}"/>`;
+  const dl = wrap(L.boato.replace(/@/g, '@'), F.bodyBold, 29, W - PAD * 2, 3);
+  dl.forEach((l, i) => (b += text(l, PAD, y + 42 + i * 37, { font: F.bodyBold, size: 29, fill: '#2A2A2A' })));
+  y += 42 + dl.length * 37;
+  // credibilidade
+  b += text('CREDIBILIDADE', PAD, y + 22, { font: F.black, size: 22, fill: RED, tracking: 0.1 });
+  for (let i = 0; i < 10; i++) b += `<rect x="${PAD + 196 + i * 34}" y="${y + 2}" width="28" height="24" fill="${i <= L.cred ? RED : INK}" fill-opacity="${i <= L.cred ? 1 : 0.12}"/>`;
+  b += text(`${L.cred + 1}/10`, PAD + 196 + 10 * 34 + 10, y + 23, { font: F.black, size: 24, fill: INK });
+  y += 50;
+
+  // outras manchetes: grade 2×2
+  const others = s.others.slice(0, 4);
+  if (others.length) {
+    const gy = y + 10;
+    const cols = 2, gap = 16, cw = (W - PAD * 2 + 20 - gap) / cols;
+    const rows = Math.ceil(others.length / cols);
+    const ch = Math.min(210, (H - 74 - gy - gap * (rows - 1)) / rows);
+    others.forEach((o, i) => {
+      const x = PAD - 10 + (i % cols) * (cw + gap), yy = gy + Math.floor(i / cols) * (ch + gap);
+      b += `<rect x="${x}" y="${yy}" width="${cw}" height="${ch}" fill="#FFFFFF" stroke="${INK}" stroke-width="3"/>`;
+      b += `<rect x="${x}" y="${yy}" width="${cw}" height="38" fill="${INK}"/>`;
+      b += crest(o.homeCrest, o.home, x + 24, yy + 19, 26) + crest(o.awayCrest, o.away, x + 54, yy + 19, 26);
+      b += text(`${up(o.home)} × ${up(o.away)}`, x + 76, yy + 27, { font: F.black, size: 18, fill: '#FFFFFF', tracking: 0.04, maxWidth: cw - 90 });
+      const t = up(o.tag);
+      b += `<rect x="${x + 14}" y="${yy + 50}" width="${width(t, F.black, 16, 0.08) + 18}" height="26" fill="${RED}"/>`;
+      b += text(t, x + 23, yy + 69, { font: F.black, size: 16, fill: '#FFFFFF', tracking: 0.08 });
+      const fs = ch >= 180 ? 36 : 30;
+      const ol = wrap(up(o.manchete), F.black, fs, cw - 28, ch >= 180 ? 3 : 2);
+      ol.forEach((l, j) => (b += text(l, x + 14, yy + 88 + fs + j * (fs + 2), { font: F.black, size: fs, fill: INK, maxWidth: cw - 28 })));
+    });
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="2.6" fill="#000" fill-opacity="0.22"/></pattern>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.07 0"/></filter>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${PAPER}"/>
+  ${b}
+  <rect x="0" y="${H - 58}" width="${W}" height="58" fill="${INK}"/>
+  ${text('NOTÍCIAS INVENTADAS · QUALQUER SEMELHANÇA É ZOEIRA', PAD, H - 21, { font: F.black, size: 20, fill: '#FFFFFF', tracking: 0.08, maxWidth: W - PAD * 2 - 230 })}
+  ${text('@DONOSDABOLA', W - PAD, H - 21, { font: F.black, size: 22, anchor: 'end', fill: YEL, tracking: 0.1 })}
+  <rect width="${W}" height="${H}" filter="url(#grain)"/>
+</svg>`;
+}
+
 function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   const top = 300, bot = H - 190, x0 = 50, x1 = W - 50; // legenda da nota fica logo acima do campo
   const rowsY: Record<string, number> = { ATT: top + 112, MID: top + 322, DEF: top + 532, GK: top + 742 };
@@ -2411,6 +2517,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return destaqueArt(spec);
     case 'mercadoBola':
       return mercadoBolaArt(spec);
+    case 'tabloid':
+      return tabloidArt(spec);
     case 'craque':
       return craqueArt(spec);
     case 'stat':

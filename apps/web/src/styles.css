@@ -1098,3 +1098,13 @@ body { background: var(--bg); font-family: var(--body); }
 .mb-main .mb-hook{color:#C79A00;font-weight:700}
 .mb-st{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;white-space:nowrap;flex:none}
 .mb-st.ok{background:#2FD07F26;color:#1E9E5E}.mb-st.warn{background:#FFD23F33;color:#9A7A00}.mb-st.info{background:#4DA3FF26;color:#2A7BD6}.mb-st.bad{background:#FF5A5F26;color:#D23B40}.mb-st.muted{background:#8a8f9826;color:#6b7280}.mb-st.pur{background:#B98CFF26;color:#7B4FD6}
+/* Plantão do Setorista por confronto */
+.st-list{display:flex;flex-direction:column;gap:10px}
+.st-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--line,#2a2f3a)}
+.st-card.on{border-color:#E10600}
+.st-card.lead{box-shadow:inset 4px 0 0 #FFE11A}
+.st-head{display:flex;align-items:center;gap:8px;min-width:0}
+.st-head img{width:24px;height:24px;object-fit:contain}
+.st-head b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-tag{align-self:flex-start;background:#E10600;color:#fff;font-weight:900;font-size:12px;letter-spacing:.06em;padding:3px 8px}
+.st-hl{font-weight:900;text-transform:uppercase}

@@ -22,6 +22,7 @@ import { Copas } from './Copas';
 import { TimeRodada } from './TimeRodada';
 import { Atualizacoes } from './Atualizacoes';
 import { MercadoBola } from './MercadoBola';
+import { Setorista } from './Setorista';
 import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
 import { Papo } from './Papo';
@@ -111,7 +112,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
     tiles: [
       { key: 'arte', title: 'Arte do jogo', text: 'Capa provocativa de pré ou pós-jogo, com foto e placar.' },
       { key: 'cara_a_cara', title: 'Entrevista', text: 'Uma pergunta para cada técnico do confronto.' },
-      { key: 'setorista_fake', title: 'Plantão do Setorista', text: 'Boatos inventados a partir de fatos reais: promessas absurdas, áudios vazados e crises, marcando os técnicos.', hot: true },
+      { key: 'setorista_fake', title: 'Plantão do Setorista', text: 'Um boato de tabloide para cada confronto da rodada (áudio vazado, espionagem, aposta…), refazível jogo a jogo, com capa estilo jornal sensacionalista.', hot: true },
       { key: 'classificados_da_bola', title: 'Classificados da Bola', text: 'VENDE-SE zaga, PROCURA-SE atacante, ALUGA-SE lanterna: anúncios com os números reais, marcando cada técnico.', hot: true },
       { key: 'jornal_da_rodada', title: 'Diário da Bola', text: 'O giro provocativo da rodada: todos os confrontos com dados reais, técnicos marcados e resenha aberta.', hot: true },
       { key: 'outros', title: 'Outros formatos', text: 'Zebra, goleada, crise, prévia, resultados, ranking e mercado.' },
@@ -172,6 +173,7 @@ export function Criar() {
   if (k === 'enquete') return <>{back}<Enquete /></>;
   if (k === 'mercado') return <>{back}<MercadoDia /></>;
   if (k === 'mercadobola') return <>{back}<MercadoBola /></>;
+  if (k === 'setorista_fake') return <>{back}<Setorista /></>;
   if (k === 'stats') return <>{back}<Stats /></>;
   if (k === 'curiosidades') return <>{back}<Stats mode="curiosidades" /></>;
   if (k === 'real') return <>{back}<Tendencias only="real" /></>;
