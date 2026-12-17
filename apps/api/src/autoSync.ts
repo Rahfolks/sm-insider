@@ -8,9 +8,10 @@
 /** Script que roda na página do SM (sem crase nem ${} dentro: vai embutido num template). */
 export function autoSyncCode(apiUrl: string, token: string, gw: string, clubs: string[], everyMin: number, divs = 2) {
   const C = JSON.stringify(clubs.map(String));
+  const once = everyMin <= 0;
   return `(async()=>{
-if(window.__dbAuto){window.__dbAuto.run();return}
-const T=${JSON.stringify(token)},A=${JSON.stringify(apiUrl + '/capture')},GW=${JSON.stringify(gw)},C=${C},EVERY=${Math.max(10, Math.min(240, everyMin))};
+${once ? 'window.__dbSyncDone=null;' : 'if(window.__dbAuto){window.__dbAuto.run();return}'}
+const ONCE=${once},T=${JSON.stringify(token)},A=${JSON.stringify(apiUrl + (token ? '/capture' : '/capture/inbox'))},GW=${JSON.stringify(gw)},C=${C},EVERY=${once ? 0 : Math.max(10, Math.min(240, everyMin))};
 const B=document.createElement('div');B.style.cssText='position:fixed;z-index:2147483647;right:12px;bottom:12px;max-width:340px;padding:12px 14px;border-radius:12px;background:#4B1E8C;color:#fff;font:600 14px/1.35 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';document.body.appendChild(B);
 const say=m=>{B.innerHTML='';const t=document.createElement('div');t.textContent='Donos da Bola · '+m;B.appendChild(t);const x=document.createElement('button');x.textContent='Parar';x.style.cssText='margin-top:8px;padding:4px 10px;border:0;border-radius:8px;background:#fff;color:#4B1E8C;font-weight:800;cursor:pointer';x.onclick=()=>{clearInterval(st.timer);B.remove();delete window.__dbAuto};B.appendChild(x)};
 const j=u=>fetch(u,{credentials:'include'}).then(r=>r.json()).catch(()=>null);
@@ -29,9 +30,9 @@ if(!responses.length&&!raw.length){say('não achei a liga. Abra o SM dentro do g
 const r=await fetch(A,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token:T,gw:GW,responses:responses.slice(0,10),raw:raw.slice(0,30),squads,reports})});
 const k=await r.json().catch(()=>({}));st.last=new Date();
 const nx=new Date(Date.now()+EVERY*60000);
-say(r.ok?('sincronizado às '+st.last.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' ('+squads.length+' elencos, '+reports.length+' partidas). Próxima às '+nx.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. Deixe esta aba aberta.'):('erro: '+(k.error||k.message||r.status)))
+say(r.ok?('sincronizado às '+st.last.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' ('+squads.length+' elencos, '+reports.length+' partidas)'+(ONCE?'':'. Próxima às '+nx.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))+(ONCE?'.':'. Deixe esta aba aberta.')):('erro: '+(k.error||k.message||r.status)))
 }catch(x){say('erro: '+(x&&x.message||x))}st.busy=false};
-st.run=run;window.__dbAuto=st;st.timer=setInterval(run,EVERY*60000);run();
+if(ONCE){await run();window.__dbSyncDone=B.textContent;return}st.run=run;window.__dbAuto=st;st.timer=setInterval(run,EVERY*60000);run();
 })()`;
 }
 

@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
 import { ingestCups } from './cups.js';
-import { autoSyncBookmarklet } from './autoSync.js';
+import { autoSyncBookmarklet, autoSyncCode } from './autoSync.js';
 import { notify } from './push.js';
 import { ingestReports, type Report } from './rodada.js';
 import { syncLeague, type LeagueRow } from './sync.js';
@@ -394,6 +394,22 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     const clubs = cl.map((c) => String(c.sm_club_id));
     // os dois atalhos usam o mesmo token (gerar de novo invalida os anteriores)
     return { bookmarklet: bookmarklet(apiUrl, token, clubs), autoSync: autoSyncBookmarklet(apiUrl, token, String(lg.game_world_id), clubs, every, ndiv || 2), every };
+  });
+
+  /**
+   * Script de uma leitura só, sem token: manda tudo para a caixa "Dados recebidos" (um admin aplica no app).
+   * Usado pela tarefa agendada no navegador do Rafael. Não carrega segredo nenhum.
+   */
+  app.get('/capture/sync-script', async (req, reply) => {
+    const gw = String((req.query as { gw?: string })?.gw ?? '').replace(/\D/g, '');
+    if (!gw) return reply.code(400).send({ error: 'Informe o game world (gw).' });
+    const lg = (await ctx.db.from('leagues').select('id').eq('game_world_id', Number(gw)).limit(1).maybeSingle()).data as { id: string } | null;
+    if (!lg) return reply.code(404).send({ error: 'Liga não encontrada.' });
+    const cl = must(await ctx.db.from('clubs').select('sm_club_id').eq('league_id', lg.id), 'clubes') as Array<{ sm_club_id: number }>;
+    const { count: ndiv } = await ctx.db.from('competitions').select('id', { count: 'exact', head: true }).eq('league_id', lg.id);
+    const apiUrl = `${req.protocol}://${req.hostname}`;
+    reply.header('access-control-allow-origin', '*').header('cache-control', 'no-store').type('text/javascript; charset=utf-8');
+    return autoSyncCode(apiUrl, '', gw, cl.map((c) => String(c.sm_club_id)), 0, ndiv || 2);
   });
 
   app.post('/capture', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
