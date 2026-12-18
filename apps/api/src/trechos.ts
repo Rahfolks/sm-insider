@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { coachIndex } from './central.js';
-import { saveContent } from './content.js';
+import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
 import { loadLeagueView } from './leagueView.js';
 import type { TeamData } from './scout.js';
@@ -127,9 +127,14 @@ export function trechosPost(round: number, division: string, chosen: Chosen, aud
     const vs = [tag(it.homeCoach), tag(it.awayCoach)].filter(Boolean).join(' × ');
     return `⚽ *${it.home} ${it.hg}×${it.ag} ${it.away}*${vs ? `\n${vs}` : ''}\n${tr.context}`;
   });
-  const body = [`🗳️ *ENQUETES DA RODADA ${round} · ${division.toUpperCase()}*`, '_Os lances que deram o que falar. Vota aí embaixo e defende teu voto._', lines.join('\n\n'), '👇 Um toque em cada enquete. Técnico que votar contra o próprio time vai ser cobrado.'].join('\n\n');
+  const intros = ['a rodada %R deixou umas coisas mal resolvidas aí 👀', 'rodada %R ainda tá dando o que falar…', 'separei os lances da rodada %R que ninguém explicou ainda 👀'];
+  const outros = ['vota aí embaixo, é um toque só. técnico que votar contra o próprio time eu vou cobrar 😂', 'um toque em cada enquete. quero ver quem tem coragem de votar contra o próprio time kkkk', 'bora votar. e quem for do jogo e ficar quieto, vou lembrar depois 👀'];
+  const seed = chosen.map((c) => c.it.matchId).join('');
+  const k = seed.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  const body = [intros[k % intros.length]!.replace('%R', String(round)), lines.join('\n\n'), outros[k % outros.length]!].join('\n\n');
   const polls = chosen.map(({ it, tr }) => ({ question: tr.question, options: tr.options, meta: { kind: 'trecho', trecho: tr.kind, matchId: it.matchId, round, division, home: it.home, away: it.away } }));
-  return { body, polls };
+  const enquete = { round, division, items: chosen.map(({ it, tr }) => ({ home: it.home, away: it.away, homeId: it.homeId, awayId: it.awayId, score: `${it.hg}×${it.ag}`, context: tr.context, question: tr.question })) };
+  return { body, polls, enquete };
 }
 
 /** Peso de cada tipo de lance para a escolha automática (o mais "pessoal" primeiro). */
@@ -171,12 +176,13 @@ export function registerTrechos(app: FastifyInstance, ctx: AppContext) {
       return it && tr ? { it, tr } : null;
     }).filter((x): x is NonNullable<typeof x> => !!x);
     if (!chosen.length) throw new HttpError(400, 'Nenhum jogo escolhido.');
-    const { body, polls } = trechosPost(d.round, b.division, chosen, b.audience);
+    const { body, polls, enquete } = trechosPost(d.round, b.division, chosen, b.audience);
     const saved = await saveContent(ctx, league, {
       program: 'enquete_trechos', scope: { division: b.division }, tone: 'provocativo', title: `Enquetes da Rodada ${d.round} · ${b.division}`, body,
-      data: { plain: true, polls, topic: { key: `trechos:${b.division}:${d.round}`, title: `Enquetes da Rodada ${d.round}`, kind: 'enquete' } },
+      data: { plain: true, polls, enquete, topic: { key: `trechos:${b.division}:${d.round}`, title: `Enquetes da Rodada ${d.round}`, kind: 'enquete' } },
       missing: [], actorId: u.id,
     });
-    return { id: saved.id, body, polls };
+    const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league)).catch(() => null))?.signedUrl ?? null;
+    return { id: saved.id, body, polls, art };
   });
 }

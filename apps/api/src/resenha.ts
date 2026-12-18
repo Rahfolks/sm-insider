@@ -31,6 +31,15 @@ export function attachResenhaCapture(ctx: AppContext) {
     return map;
   };
 
+  // leitura das mensagens do app: guarda só técnico × publicação × hora (para cutucar quem viu e não participou)
+  ctx.wa.onReceipt?.(async (r) => {
+    const { data: pub } = await ctx.db.from('publications').select('id,league_id').eq('wa_message_id', r.messageId).maybeSingle();
+    if (!pub) return;
+    const who = (await contacts()).get(r.userJid.replace(/:\d+@/, '@'));
+    if (!who || who.optOut) return;
+    await ctx.db.from('wa_reads').upsert({ publication_id: pub.id, coach_id: who.coachId, read_at: r.at.toISOString() }, { onConflict: 'publication_id,coach_id', ignoreDuplicates: true });
+  });
+
   ctx.wa.onMessage(async (m: IncomingMessage) => {
     const { data: group } = await ctx.db.from('wa_groups').select('id,league_id,listen').eq('jid', m.groupJid).maybeSingle();
     if (!group?.listen) return;

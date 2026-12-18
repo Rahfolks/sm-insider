@@ -1,7 +1,7 @@
 import { dedupeKey, lastPlayedRound, roundMatches } from '@sm/core';
 import { cobrancaBody, cobrancaData } from './cobranca.js';
 import { activity, must, type AppContext } from './context.js';
-import { saveContent } from './content.js';
+import { createArtwork, saveContent } from './content.js';
 import { loadLeagueView } from './leagueView.js';
 import type { LeagueRow } from './sync.js';
 import { autoChoose, roundData, trechosPost } from './trechos.js';
@@ -48,8 +48,10 @@ export async function autoResenha(ctx: AppContext, league: LeagueRow & { timezon
     const saved = await saveContent(ctx, league, { program, scope: { division }, tone: 'provocativo', title, body, data: { ...data, auto: true }, missing: [], status: send ? 'approved' : 'draft', externalKey });
     if (!saved.created) return;
     created++;
+    const withArt = program === 'enquete_trechos';
+    if (withArt) await createArtwork(ctx, league, saved.id, view).catch((e: Error) => ctx.log.warn({ err: e.message }, 'arte da enquete falhou'));
     if (!send) return;
-    const ins = await ctx.db.from('publications').insert({ league_id: league.id, content_id: saved.id, group_id: group!.id, mode: 'live', status: 'scheduled', scheduled_at: slot.toISOString(), with_art: false, dedupe_key: dedupeKey(saved.id, group!.id, 1) });
+    const ins = await ctx.db.from('publications').insert({ league_id: league.id, content_id: saved.id, group_id: group!.id, mode: 'live', status: 'scheduled', scheduled_at: slot.toISOString(), with_art: withArt, dedupe_key: dedupeKey(saved.id, group!.id, 1) });
     if (ins.error) await activity(ctx, { leagueId: league.id, action: 'resenha.blocked', entity: 'content_items', entityId: saved.id, metadata: { error: ins.error.message } });
     else await ctx.db.from('content_items').update({ status: 'scheduled' }).eq('id', saved.id);
     slot = nextAllowed(new Date(slot.getTime() + GAP_MIN * 60_000), league.timezone ?? 'America/Sao_Paulo');
@@ -77,8 +79,8 @@ export async function autoResenha(ctx: AppContext, league: LeagueRow & { timezon
       const d = await roundData(ctx, league, div.name, r);
       const chosen = autoChoose(d.items, 3);
       if (chosen.length) {
-        const { body, polls } = trechosPost(r, div.name, chosen, 'tecnicos');
-        await queue('enquete_trechos', div.name, r, `Enquetes da Rodada ${r} · ${div.name}`, body, { plain: true, polls, topic: { key: `trechos:${div.name}:${r}`, title: `Enquetes da Rodada ${r}`, kind: 'enquete' } }, 'trechos:auto');
+        const { body, polls, enquete } = trechosPost(r, div.name, chosen, 'tecnicos');
+        await queue('enquete_trechos', div.name, r, `Enquetes da Rodada ${r} · ${div.name}`, body, { plain: true, polls, enquete, topic: { key: `trechos:${div.name}:${r}`, title: `Enquetes da Rodada ${r}`, kind: 'enquete' } }, 'trechos:auto');
       }
     } catch (e) {
       ctx.log.warn({ err: (e as Error).message, division: div.name }, 'enquetes automáticas falharam');

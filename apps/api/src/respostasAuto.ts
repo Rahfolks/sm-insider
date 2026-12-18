@@ -33,20 +33,60 @@ export function stanceOf(option: string, me: string, rival: string | null): Stan
   return 'neutral';
 }
 
+// Tom de quem está no grupo: minúscula, curto, sem título, sem "prezado". Cada situação tem várias falas.
 const VOTE_LINES: Record<Stance, Array<(c: string, opt: string, r: string) => string>> = {
-  selfPraise: [(c, o) => `🪞 ${c} votou em “${o}”. Votou em si mesmo, claro.`, (c, o) => `🪞 ${c} cravou “${o}”. Autoestima em dia.`],
-  selfBlame: [(c, o) => `🫡 ${c} votou em “${o}”. Assumiu a culpa em público. Respeito.`],
-  praiseRival: [(c, o, r) => `🏳️ ${c} votou em “${o}”. Deu o braço a torcer pro ${r}.`],
-  blameRival: [(c, o, r) => `🎯 ${c} votou em “${o}”. Jogou a culpa no ${r}.`],
-  neutral: [(c, o) => `🧱 ${c} votou em “${o}”. Em cima do muro.`, (c, o) => `🧱 ${c} foi de “${o}”. Não quis se comprometer.`],
+  selfPraise: [
+    (c, o) => `kkkkk o ${c} votou nele mesmo 😂 “${o}”… confiança é tudo né`,
+    (c) => `${c} votando em si mesmo na enquete 🤡 nem disfarçou kkkk`,
+    (c, o) => `o ${c} foi lá e marcou “${o}” 😂 sem vergonha nenhuma`,
+  ],
+  selfBlame: [
+    (c) => `olha o ${c} assumindo a culpa no voto 🫡 pelo menos é sincero`,
+    (c, o) => `${c} votou “${o}”… se entregou sozinho kkkk`,
+  ],
+  praiseRival: [
+    (c, _o, r) => `o ${c} votou que foi mérito do ${r} 😳 entregou de bandeja`,
+    (c, _o, r) => `${c} deu o braço a torcer pro ${r} na enquete kkkk respeito`,
+  ],
+  blameRival: [
+    (c, _o, r) => `${c} votou jogando a culpa no ${r} kkkk clássico`,
+    (c, _o, r) => `o ${c} já votou colocando na conta do ${r} 😂`,
+  ],
+  neutral: [
+    (c, o) => `${c} foi de “${o}”… em cima do muro né 🧱`,
+    (c) => `o ${c} votou mas não quis se comprometer kkkk`,
+  ],
 };
+const MISSING = [
+  (ns: string) => `e o ${ns}? nem votou ainda 👀`,
+  (ns: string) => `${ns} sumiu da enquete kkkk cadê?`,
+  (ns: string) => `${ns}, tô esperando teu voto hein 👀`,
+];
+const LURK = [
+  (ns: string) => `${ns} eu sei que vcs viram 👀 um toque só na enquete, bora`,
+  (ns: string) => `vi que o ${ns} leu e ficou quieto kkkk vota aí, custa nada`,
+  (ns: string) => `${ns} visualizou e saiu de fininho 😂 cadê o voto?`,
+];
 
-export function parcialBody(head: string, votes: Array<{ coach: string; option: string; rival: string | null }>, missing: string[], counts: Array<{ option: string; votes: number }>, seed: string) {
+export function parcialBody(head: string, votes: Array<{ coach: string; option: string; rival: string | null }>, missing: string[], counts: Array<{ option: string; votes: number }>, seed: string, lurkers: string[] = []) {
+  void head;
   const lines = votes.map((v) => pick(VOTE_LINES[stanceOf(v.option, v.coach, v.rival)], seed + v.coach)(`@${v.coach}`, v.option, v.rival ? `@${v.rival}` : 'rival'));
-  const miss = missing.length ? `\n${missing.map((m) => `@${m}`).join(' e ')}, ainda sem voto. Vai deixar assim?` : '';
+  const list = (ns: string[]) => (ns.length > 1 ? `${ns.slice(0, -1).join(', ')} e ${ns[ns.length - 1]}` : ns[0] ?? '');
+  if (missing.length) lines.push(pick(MISSING, seed + 'm')(list(missing.map((m) => `@${m}`))));
+  if (lurkers.length) lines.push(pick(LURK, seed + 'l')(list(lurkers.map((m) => `@${m}`))));
   const total = counts.reduce((a, c) => a + c.votes, 0);
-  const tally = total ? `\n\n📊 Parcial (${total} voto${total > 1 ? 's' : ''}): ${counts.filter((c) => c.votes).map((c) => `${c.option} ${c.votes}`).join(' · ')}` : '';
-  return `🗳️ *${head}*\n${lines.join('\n')}${miss}${tally}`;
+  const lead = [...counts].sort((a, b) => b.votes - a.votes);
+  if (total >= 2 && lead[0]) {
+    const tie = lead[1] && lead[1].votes === lead[0].votes;
+    lines.push(tie ? `até agora tá empatado: ${lead[0].votes} a ${lead[1]!.votes} 👀` : `por enquanto “${lead[0].option}” tá ganhando, ${lead[0].votes} de ${total} votos`);
+  }
+  return lines.join('\n');
+}
+
+/** Cutucada só para quem viu e não participou. */
+export function lurkBody(lurkers: string[], seed: string) {
+  const list = lurkers.length > 1 ? `${lurkers.slice(0, -1).map((n) => `@${n}`).join(', ')} e @${lurkers[lurkers.length - 1]}` : `@${lurkers[0]}`;
+  return pick(LURK, seed)(list);
 }
 
 /** Fala pesada (ofensa, briga de verdade) não é repassada. */
@@ -60,9 +100,10 @@ export function excerpt(t: string, max = 150) {
 }
 
 const REPLY_LINES = [
-  (r: string, c: string, q: string, club: string) => `🎙️ ${r}, o ${c} respondeu:\n_“${q}”_\nVai deixar o ${club} falar sozinho?`,
-  (r: string, c: string, q: string) => `🎙️ Direito de resposta, ${r}. O ${c} mandou essa:\n_“${q}”_\nA bola tá contigo.`,
-  (r: string, c: string, q: string) => `🎙️ ${r}, olha o que o ${c} falou:\n_“${q}”_\nConcorda ou vai rebater?`,
+  (r: string, c: string, q: string) => `${r} o ${c} mandou essa aqui ó: “${q}” 😂 vai responder ou vai ficar quieto?`,
+  (r: string, c: string, q: string) => `eita ${r}, o ${c} falou que “${q}”… tu concorda? 👀`,
+  (r: string, c: string, q: string) => `${r} tu viu o que o ${c} falou? “${q}” kkkkk`,
+  (r: string, c: string, q: string, club: string) => `${r} o ${c} tá dizendo que “${q}”. vai deixar o ${club} falar sozinho? 👀`,
 ];
 
 export async function runRespostas(ctx: AppContext) {
@@ -136,6 +177,26 @@ async function respostasLiga(ctx: AppContext, league: LeagueRow & { timezone?: s
     for (const f of fresh) must(await ctx.db.from('auto_replies').insert({ league_id: league.id, ref: `vote:${p.id}:${f.id}` }), 'registro do voto');
   }
 
+  // 3) quem viu e não participou: uma cutucada por post, 40 min a 3 h depois do envio
+  const pubs = must(await ctx.db.from('publications').select('id,content_id,sent_at').eq('group_id', group.id).eq('mode', 'live').eq('status', 'sent').gte('sent_at', new Date(now.getTime() - 3 * 3600_000).toISOString()).lte('sent_at', new Date(now.getTime() - 40 * 60_000).toISOString()), 'posts') as Array<{ id: string; content_id: string }>;
+  for (const pb of pubs) {
+    if (budget <= 0) return;
+    if (has(`lurk:${pb.id}`)) continue;
+    const pp = must(await ctx.db.from('wa_polls').select('id,meta').eq('content_id', pb.content_id), 'enquetes do post') as Array<{ id: string; meta: { home?: string; away?: string } | null }>;
+    if (!pp.length) continue; // só posts com enquete (participar = 1 toque)
+    const reads = must(await ctx.db.from('wa_reads').select('coach_id').eq('publication_id', pb.id), 'leituras') as Array<{ coach_id: string }>;
+    if (!reads.length) continue;
+    const vs = must(await ctx.db.from('wa_poll_votes').select('voter').in('poll_id', pp.map((x) => x.id)), 'votos') as Array<{ voter: string }>;
+    const voted = new Set(vs.map((v) => contacts.get(v.voter.replace(/:\d+@/, '@'))?.coachId).filter(Boolean));
+    const talk = must(await ctx.db.from('wa_messages').select('coach_id').eq('quoted_publication_id', pb.id), 'falas') as Array<{ coach_id: string | null }>;
+    for (const t of talk) if (t.coach_id) voted.add(t.coach_id);
+    const involved = new Set(pp.flatMap((x) => [x.meta?.home, x.meta?.away]).map((n) => (n ? coachOfClubName(n)?.id : null)).filter(Boolean));
+    const names = new Map([...coachesByClub.values()].map((c) => [c.id, c.name]));
+    const lurkers = [...new Set(reads.map((r) => r.coach_id))].filter((id) => !voted.has(id)).sort((a, b) => Number(involved.has(b)) - Number(involved.has(a))).slice(0, 3).map((id) => names.get(id)).filter((n): n is string => !!n);
+    if (!lurkers.length) continue;
+    await post(`lurk:${pb.id}`, `Cutucada · ${lurkers.join(', ')}`, lurkBody(lurkers, pb.id));
+  }
+
   // 2) técnico do confronto respondeu citando um post do app → devolve para o rival
   const msgs = must(await ctx.db.from('wa_messages').select('id,coach_id,text,quoted_publication_id,received_at').eq('league_id', league.id).eq('group_id', group.id).eq('hidden', false).not('coach_id', 'is', null).not('quoted_publication_id', 'is', null).gte('received_at', new Date(now.getTime() - 3 * 3600_000).toISOString()).order('received_at'), 'falas') as Array<{ id: number; coach_id: string; text: string; quoted_publication_id: string }>;
   for (const m of msgs) {
@@ -155,7 +216,7 @@ async function respostasLiga(ctx: AppContext, league: LeagueRow & { timezone?: s
       if (me) break;
     }
     if (!me || !rival) continue;
-    const body = pick(REPLY_LINES, String(m.id))(`@${rival.name}`, `@${me.name}`, excerpt(m.text), club);
+    const body = pick(REPLY_LINES, String(m.id))(`@${rival.name}`, `@${me.name}`, excerpt(m.text).replace(/[.!]+$/, ''), club);
     await post(`reply:${m.id}`, `Direito de resposta · ${me.name}`, body);
     must(await ctx.db.from('auto_replies').insert({ league_id: league.id, ref: `replypub:${m.quoted_publication_id}:${m.coach_id}` }), 'registro da fala');
   }

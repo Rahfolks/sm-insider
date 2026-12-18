@@ -303,6 +303,12 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const dress = async (x: (typeof a.up)[number]) => ({ name: x.name, club: x.club, coach: x.coach, old: Number(x.old), new: Number(x.new), crest: x.smClubId ? (await ref(x.club, x.smClubId)).crest ?? null : null });
       return { kind: 'atualizacoes', mode: a.mode ?? 'nota', date: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }), up: await Promise.all(a.up.map(dress)), down: await Promise.all(a.down.map(dress)) };
     }
+    case 'enquete_trechos': {
+      const e = c.data.enquete as { round: number; division: string; items: Array<{ home: string; away: string; homeId: string; awayId: string; score: string; context: string; question: string }> } | undefined;
+      if (!e?.items?.length) break;
+      const items = await Promise.all(e.items.map(async (it) => ({ ...it, homeCrest: (await ref(it.home, it.homeId)).crest ?? null, awayCrest: (await ref(it.away, it.awayId)).crest ?? null })));
+      return { kind: 'enquete', round: e.round, division: e.division, items } as ArtSpec;
+    }
     case 'tecnicos_ranking': {
       const t = c.data.tecnicos as { mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: Array<{ pic?: string | null; coach: string; club: string; clubId: string; points: number; avg: number; games: number; rank: number; titles: number; list: string }> } | undefined;
       if (!t) break;

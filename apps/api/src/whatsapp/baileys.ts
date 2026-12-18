@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
 import QRCode from 'qrcode';
 import { migrateLegacyToKeys, useSupabaseAuthState } from './authState.js';
-import type { IncomingMessage, RawPollVote, WaGroupInfo, WaParticipant, WhatsAppDriver, WaStatus } from './types.js';
+import type { IncomingMessage, RawPollVote, ReadReceipt, WaGroupInfo, WaParticipant, WhatsAppDriver, WaStatus } from './types.js';
 
 const MAX_RETRIES = 6;
 
@@ -21,6 +21,7 @@ export class BaileysDriver implements WhatsAppDriver {
   private st: WaStatus = { driver: 'baileys', state: 'disabled', since: new Date().toISOString() };
   private handlers: Array<(m: IncomingMessage) => void | Promise<void>> = [];
   private pollHandlers: Array<(v: RawPollVote) => void | Promise<void>> = [];
+  private receiptHandlers: Array<(r: ReadReceipt) => void | Promise<void>> = [];
   private retries = 0;
   private stopping = false;
 
@@ -100,6 +101,23 @@ export class BaileysDriver implements WhatsAppDriver {
         const wait = Math.min(60_000, 2_000 * 2 ** this.retries);
         this.set({ state: 'reconnecting', lastError: `Conexão caiu (código ${code ?? '?'}). Nova tentativa em ${wait / 1000}s.` });
         setTimeout(() => this.start().catch((e: Error) => this.set({ state: 'error', lastError: e.message })), wait);
+      }
+    });
+
+    // quem leu as mensagens do app nos grupos (só chega de quem deixa a confirmação de leitura ligada)
+    sock.ev.on('message-receipt.update', async (updates) => {
+      for (const u of updates) {
+        const jid = u.key.remoteJid ?? '';
+        const rc = u.receipt as { userJid?: string; readTimestamp?: number | { toNumber(): number } | null } | undefined;
+        if (!jid.endsWith('@g.us') || !u.key.fromMe || !u.key.id || !rc?.userJid || !rc.readTimestamp) continue;
+        const r: ReadReceipt = { groupJid: jid, messageId: u.key.id, userJid: jidNormalizedUser(rc.userJid), at: new Date(Number(rc.readTimestamp) * 1000) };
+        for (const h of this.receiptHandlers) {
+          try {
+            await h(r);
+          } catch (e) {
+            this.log.warn({ err: (e as Error).message }, 'falha ao processar leitura');
+          }
+        }
       }
     });
 
@@ -208,6 +226,10 @@ export class BaileysDriver implements WhatsAppDriver {
     const secret = randomBytes(32);
     const r = await this.ready().sendMessage(jid, { poll: { name: question, values: options.slice(0, 12), selectableCount: 1, messageSecret: secret } });
     return { messageId: r?.key.id ?? '', secret: secret.toString('base64') };
+  }
+
+  onReceipt(handler: (r: ReadReceipt) => void | Promise<void>) {
+    this.receiptHandlers.push(handler);
   }
 
   onPollVote(handler: (v: RawPollVote) => void | Promise<void>) {

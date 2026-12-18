@@ -69,4 +69,8 @@ export interface WhatsAppDriver {
   onMessage(handler: (m: IncomingMessage) => void | Promise<void>): void;
   /** Voto (criptografado) numa enquete; quem recebe decifra com a chave guardada no envio. */
   onPollVote?(handler: (v: RawPollVote) => void | Promise<void>): void;
+  /** Confirmação de leitura (quem tem a confirmação ligada) de uma mensagem enviada pelo app num grupo. */
+  onReceipt?(handler: (r: ReadReceipt) => void | Promise<void>): void;
 }
+
+export interface ReadReceipt { groupJid: string; messageId: string; userJid: string; at: Date }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { excerpt, parcialBody, stanceOf, tooHeavy } from './respostasAuto.js';
+import { excerpt, lurkBody, parcialBody, stanceOf, tooHeavy } from './respostasAuto.js';
 
 describe('respostas automáticas', () => {
   it('lê o voto do técnico', () => {
@@ -11,8 +11,12 @@ describe('respostas automáticas', () => {
   it('monta a parcial cobrando quem não votou', () => {
     const b = parcialBody('Parcial · Arsenal 1×1 Chelsea', [{ coach: 'Daniel Souza', option: 'Mérito do Daniel Souza', rival: 'Leandro Souza' }], ['Leandro Souza'], [{ option: 'Mérito do Daniel Souza', votes: 2 }, { option: 'Posse', votes: 1 }], 'x');
     expect(b).toContain('@Daniel Souza');
-    expect(b).toContain('@Leandro Souza, ainda sem voto');
-    expect(b).toContain('Parcial (3 votos)');
+    expect(b).toContain('@Leandro Souza');
+    expect(b).toContain('2 de 3 votos');
+    expect(b).not.toMatch(/Parcial ·|\*/);
+  });
+  it('cutuca quem viu e não votou', () => {
+    expect(lurkBody(['Alex Flu', 'Yan'], 'p1')).toMatch(/@Alex Flu.*@Yan|@Alex Flu e @Yan/);
   });
   it('corta a fala e barra fala pesada', () => {
     expect(excerpt('nessa partida, o Chelsea mostrou que teria time para brigar pelas cabeças. Mas futebol são detalhes.')).toBe('nessa partida, o Chelsea mostrou que teria time para brigar pelas cabeças.');

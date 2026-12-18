@@ -271,6 +271,7 @@ export type ArtSpec =
   | { kind: 'mercadoBola'; date: string; source: string; rows: Array<{ player: string; from: string | null; to: string | null; fromCrest: string | null; toCrest: string | null; status: string; league: string | null }> }
   | { kind: 'tabloid'; division: string; round: number; lead: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; homeColors: [string, string]; awayColors: [string, string]; manchete: string; boato: string; tag: string; cred: number }; others: Array<{ home: string; away: string; homeCrest: string | null; awayCrest: string | null; manchete: string; tag: string }> }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null }
+  | { kind: 'enquete'; round: number; division: string; items: Array<{ home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; context: string; question: string }> }
   | { kind: 'tecnicos'; mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: TecRow[] }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
@@ -1979,6 +1980,54 @@ function cupGlyph(cx: number, cy: number, h: number, fill: string): string {
 }
 
 
+/** Enquete da Rodada: o lance em destaque (escudos, placar, o número que deu o que falar e a pergunta). */
+function enqueteArt(s: Extract<ArtSpec, { kind: 'enquete' }>): string {
+  const items = s.items.slice(0, 3);
+  const one = items.length === 1;
+  const cs = one ? 190 : items.length === 2 ? 120 : 96;
+  const cSize = one ? 44 : 32, cLh = one ? 54 : 40, qSize = one ? 36 : 27, qLh = one ? 46 : 34;
+  const blocks = items.map((it) => {
+    const ctx = wrap(it.context, F.black, cSize, W - PAD * 2 - 20, 2);
+    const qt = it.question.replace(/^[^:]+:\s*/, '').split(/(?<=[.!])\s+/).filter(Boolean).at(-1) ?? it.question;
+    const q = wrap(qt, F.black, one ? qSize + 10 : qSize, W - PAD * 2 - 40, 2);
+    const h = 40 + cs + 46 + 30 + ctx.length * cLh + 14 + q.length * qLh + 34;
+    return { it, ctx, q, h };
+  });
+  const gap = 24, top = 300, bottom = H - 130;
+  const total = blocks.reduce((a, b) => a + b.h, 0) + gap * (blocks.length - 1);
+  let y = top + Math.max(0, (bottom - top - total) / 2);
+  let b = '';
+  for (const { it, ctx, q, h } of blocks) {
+    b += `<rect x="${PAD - 24}" y="${y}" width="${W - PAD * 2 + 48}" height="${h}" rx="28" fill="#0B0820" fill-opacity="0.9" stroke="#FFD23F" stroke-opacity="0.55" stroke-width="3"/>`;
+    const cy = y + 40 + cs / 2;
+    const lx = PAD + 40 + cs / 2, rx = W - PAD - 40 - cs / 2;
+    b += it.homeCrest ? `<image href="${it.homeCrest}" x="${lx - cs / 2}" y="${cy - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, it.home, lx, cy, cs * 0.8);
+    b += it.awayCrest ? `<image href="${it.awayCrest}" x="${rx - cs / 2}" y="${cy - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, it.away, rx, cy, cs * 0.8);
+    b += text(it.score.replace('×', ' × '), W / 2, cy + (one ? 40 : 28), { font: F.black, size: one ? 120 : 84, anchor: 'middle', fill: '#FFFFFF' });
+    b += text(up(it.home), lx, cy + cs / 2 + 34, { font: F.bold, size: one ? 26 : 21, anchor: 'middle', fill: '#D9C2FF', maxWidth: cs + 140 });
+    b += text(up(it.away), rx, cy + cs / 2 + 34, { font: F.bold, size: one ? 26 : 21, anchor: 'middle', fill: '#D9C2FF', maxWidth: cs + 140 });
+    let ty = cy + cs / 2 + 46 + 30 + cSize * 0.6;
+    for (const l of ctx) { b += text(l, W / 2, ty, { font: F.black, size: cSize, anchor: 'middle', fill: '#FFD23F' }); ty += cLh; }
+    ty += 14;
+    for (const l of q) { b += text(l, W / 2, ty + (one ? 10 : 0), { font: F.black, size: one ? qSize + 10 : qSize, anchor: 'middle', fill: '#FFFFFF' }); ty += qLh + (one ? 10 : 0); }
+    y += h + gap;
+  }
+  const head = items.length === 1 ? 'A ENQUETE DA RODADA' : 'AS ENQUETES DA RODADA';
+  const kw = width(head, F.bold, 30, 0.12) + 44;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient></defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.6"/>
+  ${brandLockup(W / 2, 110)}
+  <rect x="${(W - kw) / 2}" y="200" width="${kw}" height="50" rx="25" fill="url(#brand)"/>
+  ${text(head, W / 2, 236, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
+  ${text(`RODADA ${s.round} · ${up(s.division)}`, W / 2, 280, { font: F.black, size: 22, fill: '#FFD23F', tracking: 0.1, anchor: 'middle' })}
+  ${b}
+  <rect x="${(W - 520) / 2}" y="${H - 112}" width="520" height="56" rx="28" fill="#FFD23F"/>
+  ${text('VOTA NA ENQUETE AQUI EMBAIXO', W / 2, H - 74, { font: F.black, size: 26, fill: '#0A0D12', anchor: 'middle', tracking: 0.06 })}
+</svg>`;
+}
+
 /** Silhueta neutra para quem não tem foto no SM. */
 function silhouette(cx: number, cy: number, r: number): string {
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#D9DEE5"/><circle cx="${cx}" cy="${cy - r * 0.22}" r="${r * 0.34}" fill="#8A929E"/><path d="M${cx - r * 0.62} ${cy + r * 0.78} Q${cx - r * 0.6} ${cy + r * 0.18} ${cx} ${cy + r * 0.16} Q${cx + r * 0.6} ${cy + r * 0.18} ${cx + r * 0.62} ${cy + r * 0.78} Z" fill="#8A929E"/>`;
@@ -2709,6 +2758,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return destaqueArt(spec);
     case 'tecnicos':
       return tecnicosArt(spec);
+    case 'enquete':
+      return enqueteArt(spec);
     case 'mercadoBola':
       return mercadoBolaArt(spec);
     case 'tabloid':
