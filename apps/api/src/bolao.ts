@@ -98,7 +98,7 @@ const palpiteLink = (token: string) => `${(process.env.WEB_ORIGIN ?? '').split('
 const optionFor = (m: { homeGoals: number | null; awayGoals: number | null }) => (m.homeGoals === null || m.awayGoals === null ? null : m.homeGoals > m.awayGoals ? 0 : m.homeGoals === m.awayGoals ? 1 : 2);
 
 /** Palpites de placar dados no link do Bolão: coachId → matchId → placar. */
-async function appPicks(ctx: AppContext, leagueId: string) {
+export async function appPicks(ctx: AppContext, leagueId: string) {
   const { data: rounds } = await ctx.db.from('bolao_rounds').select('id').eq('league_id', leagueId);
   const ids = (rounds ?? []).map((r) => r.id as string);
   if (!ids.length) return new Map<string, Map<string, { h: number; a: number }>>();

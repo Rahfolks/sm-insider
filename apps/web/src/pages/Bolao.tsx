@@ -145,6 +145,56 @@ function DivCard({ dv, onSent }: { dv: Div; onSent: () => void }) {
   );
 }
 
+/** Cobrança do Bolão: depois do jogo, provoca quem errou, quem votou contra o próprio time e quem não palpitou. */
+function Cobranca() {
+  const { league } = useApp();
+  const toast = useToast();
+  const r = useAsync(() => api<{ rounds: Array<{ division: string; round: number }> }>(`/leagues/${league.id}/bolao/cobranca`), [league.id]);
+  const [busy, setBusy] = useState('');
+  const [out, setOut] = useState<{ id: string; body: string; edited?: boolean; label: string } | null>(null);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const gerar = async (division: string, round: number) => {
+    setBusy(`${division}|${round}`);
+    try {
+      const x = await api<{ id: string; body: string; pending: number }>(`/leagues/${league.id}/bolao/cobranca`, { method: 'POST', body: { division, round } });
+      setOut({ id: x.id, body: x.body, label: `Cobrança do Bolão R${round} · ${division}` });
+      if (x.pending) toast(`${x.pending} jogo(s) desse bolão ainda sem resultado ficaram de fora.`);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy('');
+    }
+  };
+  const enviar = async () => {
+    if (!out) return;
+    try {
+      await approveWithEdits(out.id, out.label, out.body, !!out.edited);
+      setPublishing({ id: out.id, status: 'approved', title: out.label, body: out.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'bolao_cobranca', name: 'Cobrança do Bolão' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  return (
+    <section className="card c12 stack">
+      <h2 className="h2">📣 Cobrança do Bolão</h2>
+      <p className="sm muted" style={{ margin: 0 }}>Depois do jogo: marca quem votou contra o próprio time, quem confiou e perdeu, quem cravou o placar, o vidente e o pé-frio da rodada, e quem não palpitou. Só usa votos e palpites reais.</p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {(r.data?.rounds ?? []).map((x) => (
+          <button key={`${x.division}|${x.round}`} className="btn" disabled={!!busy} onClick={() => gerar(x.division, x.round)}>{busy === `${x.division}|${x.round}` ? <span className="spin" /> : `Rodada ${x.round} · ${x.division}`}</button>
+        ))}
+        {r.data && !r.data.rounds.length && <span className="sm faint">Nenhum bolão enviado ainda.</span>}
+      </div>
+      {out && !publishing && (
+        <div className="bl-out stack">
+          <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
+          <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
+        </div>
+      )}
+      {publishing && <PublishPanel item={publishing} onDone={() => { toast('Enviado.'); setPublishing(null); setOut(null); }} />}
+    </section>
+  );
+}
+
 /** Bolão da Rodada por divisão: título provocativo, arte, enquetes e link para os técnicos cravarem o placar. */
 export function Bolao() {
   const { league } = useApp();
@@ -190,6 +240,7 @@ export function Bolao() {
           ) : <Empty title="Sem jogos em aberto">Quando a próxima rodada estiver na tabela capturada, os jogos das duas divisões aparecem aqui.</Empty>}
 
           <div className="grid">
+            <Cobranca />
             <section className="card c7 stack">
               <h2 className="h2">Ranking da temporada</h2>
               {d.data?.ranking.length ? (
