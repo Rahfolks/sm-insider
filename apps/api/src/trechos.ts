@@ -70,8 +70,12 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
   // 6) expulsão
   const [rh, ra] = t?.red ?? [0, 0];
   if ((rh ?? 0) + (ra ?? 0) > 0) {
-    const team = (rh ?? 0) > 0 ? m.home : m.away, coach = (rh ?? 0) > 0 ? hc : ac;
-    res.push({ kind: 'expulsao', context: `${team} teve jogador expulso.`, question: `${head}: ${team} ficou com um a menos. Mudou o jogo?`, options: ['Mudou tudo', `Não, o ${coach} já tava perdido`, 'Nem fez diferença'] });
+    const homeRed = (rh ?? 0) > 0;
+    const team = homeRed ? m.home : m.away, coach = homeRed ? hc : ac, rival = homeRed ? ac : hc;
+    const g = homeRed ? m.hg : m.ag, g2 = homeRed ? m.ag : m.hg;
+    res.push(g < g2
+      ? { kind: 'expulsao', context: `${team} teve jogador expulso e perdeu.`, question: `${head}: ${team} ficou com um a menos. Mudou o jogo?`, options: ['Mudou tudo', `Não, o ${coach} já tava perdido`, 'Nem fez diferença'] }
+      : { kind: 'expulsao', context: `${team} teve jogador expulso e mesmo assim ${g > g2 ? 'venceu' : 'empatou'}.`, question: `${head}: ${team} ficou com um a menos e ${g > g2 ? 'venceu' : 'segurou o empate'}. Foi…`, options: [`Mérito do ${coach}`, `${rival} não soube aproveitar`, 'Nem fez diferença'] });
   }
   // 7) artilheiro do jogo
   const byName = new Map<string, { n: number; side: 'h' | 'a' }>();

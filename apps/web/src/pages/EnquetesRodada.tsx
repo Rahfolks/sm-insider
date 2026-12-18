@@ -55,7 +55,7 @@ export function EnquetesRodada() {
     return (
       <div className="wrap">
         <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar · {publishing.title}</h2>
-        <PublishPanel item={publishing} onDone={() => { toast('Enviado.'); setPublishing(null); setOut(null); }} />
+        <PublishPanel item={publishing} onDone={() => { toast('Pronto.'); setPublishing(null); setOut(null); }} />
       </div>
     );
 

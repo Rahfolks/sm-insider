@@ -190,7 +190,7 @@ function Cobranca() {
           <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
         </div>
       )}
-      {publishing && <PublishPanel item={publishing} onDone={() => { toast('Enviado.'); setPublishing(null); setOut(null); }} />}
+      {publishing && <PublishPanel item={publishing} onDone={() => { toast('Pronto.'); setPublishing(null); setOut(null); }} />}
     </section>
   );
 }
