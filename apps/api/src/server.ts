@@ -119,6 +119,8 @@ export function startJobs(ctx: AppContext) {
   every('publisher', 60_000, () => runPublisher(ctx));
   every('autopilot', 5 * 60_000, () => runAutopilot(ctx));
   every('papo', 5 * 60_000, () => runPapo(ctx));
+  // respostas automáticas a votos e falas dos técnicos (liga com auto_respostas)
+  every('respostas', 2 * 60_000, async () => (await import('./respostasAuto.js')).runRespostas(ctx));
   // manchetes do futebol real: a cada 3 horas (leitura leve, respeitando o robots.txt)
   every('tendencias', 3 * 3600_000, () => collectAllTrends(ctx));
   // campeonatos reais (football-data.org): jogos a cada 30 min, tabelas a cada 6 h

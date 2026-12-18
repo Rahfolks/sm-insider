@@ -244,7 +244,7 @@ const LEVELS: Array<[string, string]> = [['leve', 'Leve'], ['provocativo', 'Prov
 function Automaticos() {
   const { league } = useApp();
   const toast = useToast();
-  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number; auto_diario?: 'off' | 'fila' | 'enviar'; auto_resenha?: 'off' | 'fila' | 'enviar' }>(`/leagues/${league.id}/settings`), [league.id]);
+  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number; auto_diario?: 'off' | 'fila' | 'enviar'; auto_resenha?: 'off' | 'fila' | 'enviar'; auto_respostas?: boolean }>(`/leagues/${league.id}/settings`), [league.id]);
   const memes = useAsync(() => api<{ auto: boolean; level: string }>(`/leagues/${league.id}/memes/ideas?only=__none__`), [league.id]);
   const save = async (fn: () => Promise<unknown>, ok: string, reload: () => void) => {
     try {
@@ -284,6 +284,10 @@ function Automaticos() {
             {(pos.data?.auto_resenha ?? 'off') !== 'off' && <button className="btn sm" style={{ marginTop: 8 }} onClick={() => save(async () => { const r = await api<{ created: number }>(`/leagues/${league.id}/resenha/run`, { method: 'POST' }); if (!r.created) throw new Error('Nada novo: a rodada mais recente já tem cobrança e enquetes, ou ainda não fechou.'); }, 'Resenha da última rodada montada. Veja na Fila.', pos.reload)}>▶ Rodar agora com a última rodada</button>}
             <p className="sm faint" style={{ margin: '6px 0 0' }}>Por divisão, assim que todos os jogos da rodada tiverem placar: a cobrança do Bolão (se teve palpite) e uma enquete para cada um dos 3 lances mais quentes, marcando os técnicos. Nada sai entre 23h e 9h (vai para as 10h), 20 minutos entre um post e outro, e o limite diário vale.</p>
           </div>
+          <label className="check">
+            <input type="checkbox" checked={!!pos.data?.auto_respostas} disabled={!pos.data} onChange={(e) => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_respostas: e.target.checked } }), e.target.checked ? 'Respostas automáticas ligadas no grupo oficial.' : 'Respostas automáticas desligadas.', pos.reload)} />
+            Responder sozinho no grupo oficial quando um técnico do confronto votar ou responder a um post do app (parcial da enquete e direito de resposta para o rival). Até 8 por dia, nada entre 23h e 9h, fala pesada não é repassada.
+          </label>
           <label className="check">
             <input type="checkbox" checked={!!memes.data?.auto} disabled={!memes.data} onChange={(e) => save(() => api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { auto_memes: e.target.checked } }), e.target.checked ? 'Memes automáticos ligados.' : 'Memes automáticos desligados.', memes.reload)} />
             Três memes quando a rodada termina
