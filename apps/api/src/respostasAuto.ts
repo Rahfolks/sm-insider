@@ -94,12 +94,13 @@ async function respostasLiga(ctx: AppContext, league: LeagueRow & { timezone?: s
   };
   const contacts = await contactIndex(ctx, league.id);
   let budget = MAX_PER_DAY - done.length;
+  let sentNow = 0; // espaça as respostas da mesma rodada em 3 minutos
 
   const post = async (ref: string, title: string, body: string) => {
     const saved = await saveContent(ctx, league, { program: 'resposta_auto', scope: {}, tone: 'provocativo', title: title.slice(0, 160), body, data: { plain: true, auto: true }, missing: [], status: 'approved', externalKey: `auto_reply:${league.id}:${ref}` });
     if (!saved.created) return;
     must(await ctx.db.from('auto_replies').insert({ league_id: league.id, ref, content_id: saved.id }), 'registro da resposta');
-    const ins = await ctx.db.from('publications').insert({ league_id: league.id, content_id: saved.id, group_id: group.id, mode: 'live', status: 'scheduled', scheduled_at: new Date().toISOString(), with_art: false, dedupe_key: `auto_reply:${saved.id}` });
+    const ins = await ctx.db.from('publications').insert({ league_id: league.id, content_id: saved.id, group_id: group.id, mode: 'live', status: 'scheduled', scheduled_at: new Date(Date.now() + sentNow++ * 3 * 60_000).toISOString(), with_art: false, dedupe_key: `auto_reply:${saved.id}` });
     if (!ins.error) await ctx.db.from('content_items').update({ status: 'scheduled' }).eq('id', saved.id);
     budget--;
     await activity(ctx, { leagueId: league.id, action: 'resposta.auto', entity: 'content_items', entityId: saved.id, metadata: { ref } });
