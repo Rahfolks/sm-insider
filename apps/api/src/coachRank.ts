@@ -15,7 +15,7 @@ import type { LeagueRow } from './sync.js';
  */
 
 type Arr = Array<string | number | null>;
-export interface BestRaw { custID: Arr; custName: Arr; clubID: Arr; clubName: Arr; points: Arr; avgPoints: Arr; numGames: Arr; SetupID?: string | number }
+export interface BestRaw { pics?: Record<string, string | null>; custID: Arr; custName: Arr; clubID: Arr; clubName: Arr; points: Arr; avgPoints: Arr; numGames: Arr; SetupID?: string | number }
 export interface HonoursRaw { custID: Arr; custName: Arr; clubID: Arr; clubName: Arr; compName: Arr }
 export interface Season { id: string; name: string; honours: HonoursRaw }
 
@@ -34,7 +34,7 @@ export function trophyWeight(comp: string): number {
 const s = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 
 export interface CoachRow {
-  custId: string; smName: string; coach: string; clubId: string; club: string;
+  custId: string; pic: string | null; smName: string; coach: string; clubId: string; club: string;
   points: number; avg: number; games: number; rank: number;
   titles: Array<{ comp: string; season: string; club: string }>; weight: number;
 }
@@ -42,7 +42,7 @@ export interface CoachRow {
 /** Junta ranking oficial e taças por técnico (custID). Só entram os técnicos atuais da liga. */
 export function buildCoachTable(best: BestRaw, seasons: Season[], names: Map<string, string> = new Map()): CoachRow[] {
   const rows: CoachRow[] = (best.custID ?? []).map((id, i) => ({
-    custId: s(id), smName: s(best.custName[i]), coach: names.get(s(best.clubID[i])) ?? s(best.custName[i]).replace(/\s*\.$/, ''),
+    custId: s(id), pic: best.pics?.[s(id)] ?? null, smName: s(best.custName[i]), coach: names.get(s(best.clubID[i])) ?? s(best.custName[i]).replace(/\s*\.$/, ''),
     clubId: s(best.clubID[i]), club: s(best.clubName[i]),
     points: Number(best.points[i]) || 0, avg: Number(best.avgPoints[i]) || 0, games: Number(best.numGames[i]) || 0, rank: 0, titles: [], weight: 0,
   }));
@@ -135,7 +135,7 @@ export async function ingestHistory(ctx: AppContext, leagueId: string, gw: strin
     if (!d) continue;
     if (/action=GWBestManagers/.test(url) && d.CurrManagers) {
       const cm = d.CurrManagers as BestRaw;
-      if (String(cm.SetupID ?? gw) === gw) best = cm;
+      if (String(cm.SetupID ?? gw) === gw) best = { ...cm, pics: (d.ProfilePics ?? {}) as Record<string, string | null> };
     } else if (/action=GWHistory/.test(url) && d.Honours && String(d.SetupID ?? gw) === gw) {
       const sid = String(d.season ?? new URL(url).searchParams.get('sid') ?? '');
       const ids = ((d.SeasonID ?? []) as Arr).map(String), names = (d.SeasonName ?? []) as Arr;
@@ -176,7 +176,7 @@ export function registerCoachRank(app: FastifyInstance, ctx: AppContext) {
     const ties = b.mode === 'top' && third ? d.rows.filter((r) => !d.top.includes(r) && r.titles.length === third.titles.length) : [];
     const body = b.mode === 'ranking' ? rankingBody(list, tag) : titlesBody(b.mode, list, tag, ties);
     const title = b.mode === 'ranking' ? 'Ranking dos técnicos' : b.mode === 'top' ? 'Os donos das taças' : 'A fila do título';
-    const pack = (r: CoachRow) => ({ coach: r.coach.replace(/\s*\.$/, ''), club: r.club, clubId: r.clubId, points: r.points, avg: r.avg, games: r.games, rank: r.rank, titles: r.titles.length, list: titleList(r, 4), comps: r.titles.map((t) => t.comp) });
+    const pack = (r: CoachRow) => ({ pic: r.pic && /^[\w.-]+\.(jpe?g|png|gif|webp)$/i.test(r.pic) ? r.pic : null, coach: r.coach.replace(/\s*\.$/, ''), club: r.club, clubId: r.clubId, points: r.points, avg: r.avg, games: r.games, rank: r.rank, titles: r.titles.length, list: titleList(r, 4), comps: r.titles.map((t) => t.comp) });
     const saved = await saveContent(ctx, league, {
       program: 'tecnicos_ranking', scope: {}, tone: 'provocativo', title, body,
       data: {

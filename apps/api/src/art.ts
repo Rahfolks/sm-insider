@@ -1970,7 +1970,7 @@ function destaqueArt(s: Extract<ArtSpec, { kind: 'destaque' }>): string {
 }
 
 
-export interface TecRow { coach: string; club: string; crest: string | null; points: number; avg: number; games: number; rank: number; titles: number; list: string }
+export interface TecRow { photo?: string | null; coach: string; club: string; crest: string | null; points: number; avg: number; games: number; rank: number; titles: number; list: string }
 
 /** Troféu desenhado (sem emoji): taça cheia na cor pedida. */
 function cupGlyph(cx: number, cy: number, h: number, fill: string): string {
@@ -1978,41 +1978,64 @@ function cupGlyph(cx: number, cy: number, h: number, fill: string): string {
   return `<g transform="translate(${cx - 12 * s} ${cy - 12 * s}) scale(${s})"><path d="M6 2h12v6a6 6 0 0 1-12 0z" fill="${fill}"/><path d="M6 4H2.5v2a4 4 0 0 0 4 4M18 4h3.5v2a4 4 0 0 1-4 4" fill="none" stroke="${fill}" stroke-width="1.8"/><rect x="10.6" y="13.5" width="2.8" height="4.5" fill="${fill}"/><rect x="7" y="18" width="10" height="3.6" rx="1" fill="${fill}"/></g>`;
 }
 
+
+/** Silhueta neutra para quem não tem foto no SM. */
+function silhouette(cx: number, cy: number, r: number): string {
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#D9DEE5"/><circle cx="${cx}" cy="${cy - r * 0.22}" r="${r * 0.34}" fill="#8A929E"/><path d="M${cx - r * 0.62} ${cy + r * 0.78} Q${cx - r * 0.6} ${cy + r * 0.18} ${cx} ${cy + r * 0.16} Q${cx + r * 0.6} ${cy + r * 0.18} ${cx + r * 0.62} ${cy + r * 0.78} Z" fill="#8A929E"/>`;
+}
+
+/** Top 10 de técnicos em lista escalonada: número grande, escudo, foto do perfil do SM e o nome numa faixa inclinada. */
+function rankingTecArt(s: Extract<ArtSpec, { kind: 'tecnicos' }>): string {
+  const rows = s.rows.slice(0, 10);
+  const top = 318, rh = 88, skew = 22;
+  let b = '', defs = '';
+  rows.forEach((r, i) => {
+    const y = top + i * rh, mid = y + rh / 2;
+    const shift = Math.round(Math.abs(i - 4.5) < 5 ? (i < 5 ? 0 : (i - 4) * 10) : 0);
+    const nx = 168 + shift;
+    const medal = ['#F2C230', '#D9DEE5', '#D08A4E'][i];
+    // número
+    b += text(String(r.rank), nx, mid + 26, { font: F.black, size: i === 0 ? 78 : 70, anchor: 'end', fill: '#FFFFFF' });
+    // escudo pequeno atrás e foto no círculo
+    const pr = 36, px = nx + 104, cx0 = nx + 46;
+    b += r.crest ? `<image href="${r.crest}" x="${cx0 - 24}" y="${mid - 24}" width="48" height="48" preserveAspectRatio="xMidYMid meet"/>` : '';
+    defs += `<clipPath id="ph${i}"><circle cx="${px}" cy="${mid}" r="${pr}"/></clipPath>`;
+    b += `<circle cx="${px}" cy="${mid}" r="${pr + 4}" fill="${medal ?? '#FFFFFF'}"/>`;
+    b += r.photo ? `<circle cx="${px}" cy="${mid}" r="${pr}" fill="#1A1A1F"/><image href="${r.photo}" x="${px - pr}" y="${mid - pr}" width="${pr * 2}" height="${pr * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#ph${i})"/>` : silhouette(px, mid, pr);
+    // faixa inclinada com o nome
+    const bx = px + pr + 16, bw = W - PAD - bx - (rows.length - 1 - i) * 0 - 10, bh = 60, by = mid - bh / 2;
+    b += `<path d="M${bx + skew} ${by} L${bx + bw} ${by} L${bx + bw - skew} ${by + bh} L${bx} ${by + bh} Z" fill="#111116" fill-opacity="0.92" stroke="${medal ?? '#FFFFFF'}" stroke-width="${medal ? 3.5 : 2.5}"/>`;
+    const pts = `${r.points} PTS`;
+    const pw = width(pts, F.black, 24, 0.04);
+    b += text(up(r.coach), bx + skew + 16, mid + 12, { font: F.black, size: 34, fill: '#FFFFFF', maxWidth: bw - pw - skew * 2 - 50 });
+    b += text(pts, bx + bw - skew - 14, mid + 9, { font: F.black, size: 24, anchor: 'end', fill: medal ?? '#FFD23F', tracking: 0.04 });
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <radialGradient id="tg" cx="0.5" cy="0.32" r="0.8"><stop offset="0" stop-color="#2A1450"/><stop offset="0.55" stop-color="#0E0B16"/><stop offset="1" stop-color="#050507"/></radialGradient>
+    <filter id="tn" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.07 0"/></filter>
+    ${defs}
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#tg)"/>
+  <path d="M-80 ${H - 260} Q${W / 2} ${H - 520} ${W + 80} ${H - 300}" fill="none" stroke="#8E2DE2" stroke-opacity="0.35" stroke-width="2"/>
+  <path d="M-80 ${H - 200} Q${W / 2} ${H - 470} ${W + 80} ${H - 240}" fill="none" stroke="#FFD23F" stroke-opacity="0.18" stroke-width="2"/>
+  <rect width="${W}" height="${H}" filter="url(#tn)"/>
+  ${text('OS 10 MELHORES', W / 2, 128, { font: F.black, size: 86, anchor: 'middle', fill: '#FFD23F' })}
+  ${text('TÉCNICOS DO DONOS', W / 2, 218, { font: F.black, size: 86, anchor: 'middle', fill: '#FFD23F' })}
+  ${text(`RANKING DE TÉCNICOS DO SOCCER MANAGER · TEMPORADA ${s.season}`, W / 2, 268, { font: F.bold, size: 24, anchor: 'middle', fill: '#C9A7FF', tracking: 0.08 })}
+  ${b}
+  ${brandAvatar(W / 2 - 132, H - 70, 34)}
+  ${text('@DONOSDABOLA', W / 2 - 86, H - 58, { font: F.black, size: 34, fill: '#FFFFFF', tracking: 0.08 })}
+</svg>`;
+}
+
 /** Técnicos: ranking oficial do SM (top 10) ou os 3 com mais/menos títulos, em cartões grandes. */
 function tecnicosArt(s: Extract<ArtSpec, { kind: 'tecnicos' }>): string {
+  if (s.mode === 'ranking') return rankingTecArt(s);
   const avg = (n: number) => n.toFixed(2).replace('.', ',');
   let b = '';
   let head = '', sub = '';
-  if (s.mode === 'ranking') {
-    head = 'RANKING DOS TÉCNICOS';
-    sub = 'PONTOS DE TÉCNICO NO SOCCER MANAGER';
-    const top = 300, rh = Math.floor((H - 110 - top) / Math.max(10, s.rows.length));
-    s.rows.forEach((r, i) => {
-      const y = top + i * rh, mid = y + rh / 2, h = rh - 10;
-      const medal = ['#F2C230', '#C9D1DB', '#D08A4E'][i];
-      b += `<rect x="${PAD - 24}" y="${y + 5}" width="${W - PAD * 2 + 48}" height="${h}" rx="18" fill="#0B0820" fill-opacity="0.86" stroke="${medal ?? '#FFFFFF'}" stroke-opacity="${medal ? 0.9 : 0.12}" stroke-width="${medal ? 3 : 2}"/>`;
-      b += text(String(r.rank), PAD + 22, mid + 17, { font: F.black, size: 48, anchor: 'middle', fill: medal ?? '#AEB7C2' });
-      const cs = Math.min(70, h - 14);
-      b += r.crest ? `<image href="${r.crest}" x="${PAD + 60}" y="${mid - cs / 2}" width="${cs}" height="${cs}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, r.club, PAD + 60 + cs / 2, mid, cs * 0.8);
-      const tx = PAD + 60 + cs + 20, rx = W - PAD + 8;
-      // direita: pontos grandes + média/jogos + taças
-      const pts = String(r.points);
-      const pw = width(pts, F.black, 50, 0);
-      b += text(pts, rx - 46, mid + 8, { font: F.black, size: 50, anchor: 'end', fill: '#FFFFFF' });
-      b += text('PTS', rx, mid + 8, { font: F.black, size: 20, anchor: 'end', fill: '#AEB7C2', tracking: 0.08 });
-      b += text(`${avg(r.avg)} POR JOGO · ${r.games} J`, rx, mid + 36, { font: F.bold, size: 19, anchor: 'end', fill: '#C9A7FF', tracking: 0.04 });
-      let used = Math.max(pw + 46, width(`${avg(r.avg)} POR JOGO · ${r.games} J`, F.bold, 19, 0.04)) + 24;
-      if (r.titles) {
-        const tx2 = rx - used - 10;
-        b += cupGlyph(tx2 - 52, mid, 40, GOLD);
-        b += text(String(r.titles), tx2 - 26, mid + 14, { font: F.black, size: 40, fill: GOLD });
-        used += 96;
-      }
-      const mw = rx - used - tx - 10;
-      b += text(up(r.coach), tx, mid - 2, { font: F.black, size: Math.min(36, h * 0.4), fill: '#FFFFFF', maxWidth: mw });
-      b += text(r.club, tx, mid + 30, { font: F.bold, size: 22, fill: '#D9C2FF', maxWidth: mw });
-    });
-  } else {
+  {
     const top3 = s.mode === 'top';
     head = top3 ? 'OS DONOS DAS TAÇAS' : 'A FILA DO TÍTULO';
     sub = top3 ? 'OS 3 TÉCNICOS COM MAIS TÍTULOS NA LIGA' : 'OS 3 TÉCNICOS COM MENOS TÍTULOS NA LIGA';
@@ -2052,7 +2075,7 @@ function tecnicosArt(s: Extract<ArtSpec, { kind: 'tecnicos' }>): string {
   ${text(head, W / 2, 240, { font: F.bold, size: 30, fill: s.mode === 'top' ? '#0A0D12' : '#fff', tracking: 0.12, anchor: 'middle' })}
   ${text(sub, W / 2, 284, { font: F.black, size: 22, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
-  ${text(`TEMPORADA ${s.season} · DADOS DO SOCCER MANAGER${s.mode === 'ranking' && s.total > s.rows.length ? ` · TOP ${s.rows.length} DE ${s.total}` : ''}`, PAD, H - 36, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
+  ${text(`TEMPORADA ${s.season} · DADOS DO SOCCER MANAGER`, PAD, H - 36, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
   ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }

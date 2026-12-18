@@ -1,3 +1,5 @@
+import { fetchRemoteImage } from './remoteImage.js';
+import sharp from 'sharp';
 import { cupStage } from './cups.js';
 import {
   bestRated,
@@ -302,9 +304,9 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'atualizacoes', mode: a.mode ?? 'nota', date: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }), up: await Promise.all(a.up.map(dress)), down: await Promise.all(a.down.map(dress)) };
     }
     case 'tecnicos_ranking': {
-      const t = c.data.tecnicos as { mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: Array<{ coach: string; club: string; clubId: string; points: number; avg: number; games: number; rank: number; titles: number; list: string }> } | undefined;
+      const t = c.data.tecnicos as { mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: Array<{ pic?: string | null; coach: string; club: string; clubId: string; points: number; avg: number; games: number; rank: number; titles: number; list: string }> } | undefined;
       if (!t) break;
-      const rows = await Promise.all(t.rows.map(async (r) => ({ ...r, crest: (await ref(r.club, r.clubId)).crest ?? null })));
+      const rows = await Promise.all(t.rows.map(async (r) => ({ ...r, crest: (await ref(r.club, r.clubId)).crest ?? null, photo: r.pic ? await coachPhoto(r.pic) : null })));
       return { kind: 'tecnicos', mode: t.mode, season: t.season, total: t.total, rows } as ArtSpec;
     }
     case 'time_rodada': {
@@ -793,4 +795,16 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     .filter((l) => l && !l.startsWith('•'))
     .slice(0, 2);
   return { kind: 'headline', kicker: c.programName, title: c.title, footer, lines: firstLines };
+}
+
+/** Foto de perfil do técnico no SM (a que ele mesmo escolheu), recortada em quadrado para o círculo da arte. */
+async function coachPhoto(file: string): Promise<string | null> {
+  const buf = await fetchRemoteImage(`https://smimgs.com/images/customerpics/${encodeURIComponent(file)}`, 8000);
+  if (!buf) return null;
+  try {
+    const sq = await sharp(buf).resize(220, 220, { fit: 'cover', position: 'attention' }).jpeg({ quality: 88 }).toBuffer();
+    return `data:image/jpeg;base64,${sq.toString('base64')}`;
+  } catch {
+    return null;
+  }
 }
