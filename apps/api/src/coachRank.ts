@@ -111,7 +111,7 @@ export function titlesBody(mode: 'top' | 'bottom', list: CoachRow[], tag: (r: Co
   return [
     '🪦 *A FILA DO TÍTULO*',
     '_Os 3 técnicos com menos títulos e menos pontos no game world (dados do Soccer Manager)._',
-    list.map((r, i) => `${i + 1}. *${tag(r)}* · ${r.club}\n   ${r.titles.length ? `${pl(r.titles.length, 'título', 'títulos')}: ${titleList(r, 3)}` : 'nenhuma taça'} · ${r.points} pts em ${pl(r.games, 'jogo', 'jogos')}`).join('\n\n'),
+    list.map((r, i) => `${i + 1}. *${tag(r)}* · ${r.club}\n   ${r.titles.length ? `${pl(r.titles.length, 'título', 'títulos')}: ${titleList(r, 3)}` : 'nenhuma taça'} · ${pl(r.points, 'ponto', 'pontos')} em ${pl(r.games, 'jogo', 'jogos')}`).join('\n\n'),
     'A estante está vazia, mas a temporada ainda não acabou. Ou acabou?',
   ].join('\n\n');
 }
