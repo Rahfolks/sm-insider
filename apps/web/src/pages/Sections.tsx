@@ -281,6 +281,7 @@ function Automaticos() {
                 <button key={k} className={(pos.data?.auto_resenha ?? 'off') === k ? 'on' : ''} disabled={!pos.data} onClick={() => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_resenha: k } }), k === 'off' ? 'Resenha automática desligada.' : k === 'fila' ? 'Resenha automática: rascunho na Fila.' : 'Resenha automática: envio sozinho ao grupo oficial.', pos.reload)}>{l}</button>
               ))}
             </div>
+            {(pos.data?.auto_resenha ?? 'off') !== 'off' && <button className="btn sm" style={{ marginTop: 8 }} onClick={() => save(async () => { const r = await api<{ created: number }>(`/leagues/${league.id}/resenha/run`, { method: 'POST' }); if (!r.created) throw new Error('Nada novo: a rodada mais recente já tem cobrança e enquetes, ou ainda não fechou.'); }, 'Resenha da última rodada montada. Veja na Fila.', pos.reload)}>▶ Rodar agora com a última rodada</button>}
             <p className="sm faint" style={{ margin: '6px 0 0' }}>Por divisão, assim que todos os jogos da rodada tiverem placar: a cobrança do Bolão (se teve palpite) e uma enquete para cada um dos 3 lances mais quentes, marcando os técnicos. Nada sai entre 23h e 9h (vai para as 10h), 20 minutos entre um post e outro, e o limite diário vale.</p>
           </div>
           <label className="check">
