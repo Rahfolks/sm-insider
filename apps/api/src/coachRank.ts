@@ -176,7 +176,7 @@ export function registerCoachRank(app: FastifyInstance, ctx: AppContext) {
     const ties = b.mode === 'top' && third ? d.rows.filter((r) => !d.top.includes(r) && r.titles.length === third.titles.length) : [];
     const body = b.mode === 'ranking' ? rankingBody(list, tag) : titlesBody(b.mode, list, tag, ties);
     const title = b.mode === 'ranking' ? 'Ranking dos técnicos' : b.mode === 'top' ? 'Os donos das taças' : 'A fila do título';
-    const pack = (r: CoachRow) => ({ coach: r.coach, club: r.club, clubId: r.clubId, points: r.points, avg: r.avg, games: r.games, rank: r.rank, titles: r.titles.length, list: titleList(r, 4), comps: r.titles.map((t) => t.comp) });
+    const pack = (r: CoachRow) => ({ coach: r.coach.replace(/\s*\.$/, ''), club: r.club, clubId: r.clubId, points: r.points, avg: r.avg, games: r.games, rank: r.rank, titles: r.titles.length, list: titleList(r, 4), comps: r.titles.map((t) => t.comp) });
     const saved = await saveContent(ctx, league, {
       program: 'tecnicos_ranking', scope: {}, tone: 'provocativo', title, body,
       data: {
