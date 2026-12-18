@@ -86,8 +86,7 @@ export function Tecnicos() {
               <div key={r.custId} className={`tc-row ${r.rank <= 3 ? 'm' + r.rank : ''}`}>
                 <span className="tc-r">{r.rank}</span>
                 <img src={crestSrc(r.clubId)} alt="" />
-                <span className="tc-name"><b>{r.coach}</b><small>{r.club}</small></span>
-                {r.titles.length > 0 && <span className="tc-cup" title={titlesTxt(r)}>🏆 {r.titles.length}</span>}
+                <span className="tc-name"><b>{r.coach}</b><small>{r.club}{r.titles.length > 0 && <span className="tc-cup" title={titlesTxt(r)}> · 🏆 {r.titles.length}</span>}</small></span>
                 <span className="tc-pts"><b>{r.points}</b><small>{avg(r.avg)}/j · {r.games} j</small></span>
               </div>
             ))}
