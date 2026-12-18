@@ -81,7 +81,15 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
     const team = star[1].side === 'h' ? m.home : m.away, coach = star[1].side === 'h' ? hc : ac;
     res.push({ kind: 'artilheiro', context: `${star[0]} fez ${star[1].n} gols pelo ${team}.`, question: `${head}: ${star[0]} fez ${star[1].n}. O ${team} depende dele?`, options: [`Depende, sem ele o ${coach} não ganha`, 'Não, o time é bom', 'Foi a defesa rival que ajudou'] });
   }
-  // 8) empate com gols / fallback
+  // 8) venceu com menos chances
+  if (!draw && sh !== null && sa !== null) {
+    const [ws, ls] = winH ? [sh, sa] : [sa, sh];
+    if (ls >= ws + 4) res.push({ kind: 'eficiencia', context: `${W} venceu com ${ws} chutes contra ${ls}.`, question: `${head}: ${W} venceu chutando ${ws} vezes contra ${ls}. Foi…`, options: [`Eficiência do ${wc}`, `Azar do ${lc}`, 'Goleiro salvou o jogo'] });
+  }
+  // 9) jogo pegado
+  const [yh, ya] = t?.yellow ?? [0, 0];
+  if ((yh ?? 0) + (ya ?? 0) >= 6) res.push({ kind: 'pegado', context: `${(yh ?? 0) + (ya ?? 0)} cartões amarelos no jogo.`, question: `${head}: ${(yh ?? 0) + (ya ?? 0)} amarelos. Quem bateu mais?`, options: [`Time do ${hc}`, `Time do ${ac}`, 'O juiz que inventou'] });
+  // 10) empate com gols / fallback
   if (draw && m.hg >= 2) res.push({ kind: 'empate', context: `Empate de ${sc} com gol para os dois lados.`, question: `${head}: quem saiu mais no lucro?`, options: [`${hc}`, `${ac}`, 'Os dois perderam pontos'] });
   res.push({ kind: 'merito', context: draw ? `Empate em ${sc}.` : `${W} venceu por ${sc}.`, question: `${head}: o placar foi justo?`, options: draw ? [`${hc} merecia mais`, `${ac} merecia mais`, 'Justo, ninguém foi melhor'] : [`Justo, ${wc} foi melhor`, `${lc} merecia mais`, 'Placar mentiu'] });
   return res.map((r) => ({ ...r, question: cut(r.question, 250), options: [...new Set(r.options.map((o) => cut(o, 95)))] }));
