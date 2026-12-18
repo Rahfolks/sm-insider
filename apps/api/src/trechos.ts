@@ -99,7 +99,7 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
   return res.map((r) => ({ ...r, question: cut(r.question, 250), options: [...new Set(r.options.map((o) => cut(o, 95)))] }));
 }
 
-async function roundData(ctx: AppContext, league: LeagueRow, division: string, round?: number) {
+export async function roundData(ctx: AppContext, league: LeagueRow, division: string, round?: number) {
   const view = await loadLeagueView(ctx, league);
   const dv = view.divisions.find((d) => d.name === division);
   if (!dv) throw new HttpError(400, 'Divisão não encontrada.');
@@ -116,6 +116,36 @@ async function roundData(ctx: AppContext, league: LeagueRow, division: string, r
     return { ...tm, trechos: trechos(tm, (rep?.data as TeamData | undefined) ?? null) };
   });
   return { division, round: r, items };
+}
+
+type Chosen = Array<{ it: TMatch; tr: Trecho }>;
+
+/** Texto + enquetes do post (um bloco e uma enquete por jogo). */
+export function trechosPost(round: number, division: string, chosen: Chosen, audience: 'tecnicos' | 'nenhum') {
+  const tag = (n: string | null) => (n && audience === 'tecnicos' ? `@${n}` : null);
+  const lines = chosen.map(({ it, tr }) => {
+    const vs = [tag(it.homeCoach), tag(it.awayCoach)].filter(Boolean).join(' × ');
+    return `⚽ *${it.home} ${it.hg}×${it.ag} ${it.away}*${vs ? `\n${vs}` : ''}\n${tr.context}`;
+  });
+  const body = [`🗳️ *ENQUETES DA RODADA ${round} · ${division.toUpperCase()}*`, '_Os lances que deram o que falar. Vota aí embaixo e defende teu voto._', lines.join('\n\n'), '👇 Um toque em cada enquete. Técnico que votar contra o próprio time vai ser cobrado.'].join('\n\n');
+  const polls = chosen.map(({ it, tr }) => ({ question: tr.question, options: tr.options, meta: { kind: 'trecho', trecho: tr.kind, matchId: it.matchId, round, division, home: it.home, away: it.away } }));
+  return { body, polls };
+}
+
+/** Peso de cada tipo de lance para a escolha automática (o mais "pessoal" primeiro). */
+const KIND_W: Record<string, number> = { virada: 10, fim: 9, dominou: 8, goleada: 7, expulsao: 7, zebra: 6, eficiencia: 6, artilheiro: 5, empate: 4, pegado: 3, merito: 0 };
+
+/** Escolha automática: o melhor lance de cada jogo, só jogos com lance de verdade, no máximo `max`. */
+export function autoChoose(items: Array<TMatch & { trechos: Trecho[] }>, max = 3): Chosen {
+  return items
+    .map((it) => {
+      const tr = [...it.trechos].sort((a, b) => (KIND_W[b.kind] ?? 0) - (KIND_W[a.kind] ?? 0))[0];
+      return tr ? { it, tr, w: KIND_W[tr.kind] ?? 0 } : null;
+    })
+    .filter((x): x is { it: TMatch & { trechos: Trecho[] }; tr: Trecho; w: number } => !!x && x.w > 0)
+    .sort((a, b) => b.w - a.w)
+    .slice(0, max)
+    .map(({ it, tr }) => ({ it, tr }));
 }
 
 export function registerTrechos(app: FastifyInstance, ctx: AppContext) {
@@ -141,13 +171,7 @@ export function registerTrechos(app: FastifyInstance, ctx: AppContext) {
       return it && tr ? { it, tr } : null;
     }).filter((x): x is NonNullable<typeof x> => !!x);
     if (!chosen.length) throw new HttpError(400, 'Nenhum jogo escolhido.');
-    const tag = (n: string | null) => (n && b.audience === 'tecnicos' ? `@${n}` : null);
-    const lines = chosen.map(({ it, tr }) => {
-      const vs = [tag(it.homeCoach), tag(it.awayCoach)].filter(Boolean).join(' × ');
-      return `⚽ *${it.home} ${it.hg}×${it.ag} ${it.away}*${vs ? `\n${vs}` : ''}\n${tr.context}`;
-    });
-    const body = [`🗳️ *ENQUETES DA RODADA ${d.round} · ${b.division.toUpperCase()}*`, '_Os lances que deram o que falar. Vota aí embaixo e defende teu voto._', lines.join('\n\n'), '👇 Um toque em cada enquete. Técnico que votar contra o próprio time vai ser cobrado.'].join('\n\n');
-    const polls = chosen.map(({ it, tr }) => ({ question: tr.question, options: tr.options, meta: { kind: 'trecho', trecho: tr.kind, matchId: it.matchId, round: d.round, division: b.division, home: it.home, away: it.away } }));
+    const { body, polls } = trechosPost(d.round, b.division, chosen, b.audience);
     const saved = await saveContent(ctx, league, {
       program: 'enquete_trechos', scope: { division: b.division }, tone: 'provocativo', title: `Enquetes da Rodada ${d.round} · ${b.division}`, body,
       data: { plain: true, polls, topic: { key: `trechos:${b.division}:${d.round}`, title: `Enquetes da Rodada ${d.round}`, kind: 'enquete' } },

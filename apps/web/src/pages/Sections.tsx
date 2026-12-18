@@ -244,7 +244,7 @@ const LEVELS: Array<[string, string]> = [['leve', 'Leve'], ['provocativo', 'Prov
 function Automaticos() {
   const { league } = useApp();
   const toast = useToast();
-  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number; auto_diario?: 'off' | 'fila' | 'enviar' }>(`/leagues/${league.id}/settings`), [league.id]);
+  const pos = useAsync(() => api<{ auto_pos_jogo: boolean; max_sends_per_day?: number; auto_diario?: 'off' | 'fila' | 'enviar'; auto_resenha?: 'off' | 'fila' | 'enviar' }>(`/leagues/${league.id}/settings`), [league.id]);
   const memes = useAsync(() => api<{ auto: boolean; level: string }>(`/leagues/${league.id}/memes/ideas?only=__none__`), [league.id]);
   const save = async (fn: () => Promise<unknown>, ok: string, reload: () => void) => {
     try {
@@ -273,6 +273,15 @@ function Automaticos() {
               ))}
             </div>
             <p className="sm faint" style={{ margin: '6px 0 0' }}>Uma edição por divisão, com arte, assim que todos os jogos da rodada tiverem placar no app. No envio automático, a 2ª divisão sai 15 minutos depois da 1ª.</p>
+          </div>
+          <div>
+            <div className="eyebrow">🗳️ Resenha quando a rodada termina: cobrança do Bolão + enquetes dos lances</div>
+            <div className="chips">
+              {([['off', 'Desligado'], ['fila', 'Rascunho na Fila'], ['enviar', 'Enviar sozinho ao grupo oficial']] as const).map(([k, l]) => (
+                <button key={k} className={(pos.data?.auto_resenha ?? 'off') === k ? 'on' : ''} disabled={!pos.data} onClick={() => save(() => api(`/leagues/${league.id}/settings`, { method: 'PATCH', body: { auto_resenha: k } }), k === 'off' ? 'Resenha automática desligada.' : k === 'fila' ? 'Resenha automática: rascunho na Fila.' : 'Resenha automática: envio sozinho ao grupo oficial.', pos.reload)}>{l}</button>
+              ))}
+            </div>
+            <p className="sm faint" style={{ margin: '6px 0 0' }}>Por divisão, assim que todos os jogos da rodada tiverem placar: a cobrança do Bolão (se teve palpite) e uma enquete para cada um dos 3 lances mais quentes, marcando os técnicos. Nada sai entre 23h e 9h (vai para as 10h), 20 minutos entre um post e outro, e o limite diário vale.</p>
           </div>
           <label className="check">
             <input type="checkbox" checked={!!memes.data?.auto} disabled={!memes.data} onChange={(e) => save(() => api(`/leagues/${league.id}/memes/settings`, { method: 'PATCH', body: { auto_memes: e.target.checked } }), e.target.checked ? 'Memes automáticos ligados.' : 'Memes automáticos desligados.', memes.reload)} />

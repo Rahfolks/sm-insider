@@ -260,6 +260,12 @@ export async function syncLeague(ctx: AppContext, league: LeagueRow, opts: { for
       ctx.log.error({ err: (e as Error).message }, 'Diário da Bola automático falhou');
     }
     try {
+      const { autoResenha } = await import('./resenhaAuto.js');
+      await autoResenha(ctx, league);
+    } catch (e) {
+      ctx.log.error({ err: (e as Error).message }, 'resenha automática falhou');
+    }
+    try {
       const { autoMemes } = await import('./memefab.js');
       await autoMemes(ctx, league);
     } catch (e) {
