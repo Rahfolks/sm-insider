@@ -94,13 +94,13 @@ export function Tecnicos() {
         </section>
         <section className="card c5 stack">
           <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <h2 className="h2" style={{ margin: 0 }}>🏆 Mais títulos</h2>
-            {btn('top', 'Post com arte')}
+            <h2 className="h2" style={{ margin: 0 }}>🏆 3 melhores com títulos</h2>
+            {btn('top', '🏆 Arte dos 3 campeões')}
           </div>
           {data.top.map((r, i) => card(r, i, 'top'))}
           <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-            <h2 className="h2" style={{ margin: 0 }}>🪦 Fila do título</h2>
-            {btn('bottom', 'Post com arte')}
+            <h2 className="h2" style={{ margin: 0 }}>🪦 3 piores sem título</h2>
+            {btn('bottom', '🪦 Arte dos 3 sem taça')}
           </div>
           {data.bottom.map((r, i) => card(r, i, 'bottom'))}
           <div className="sm muted">Mais títulos: desempate pelo peso da taça (liga vale mais que supercopa) e depois pelos pontos. Fila do título: menos taças e menos pontos.</div>
