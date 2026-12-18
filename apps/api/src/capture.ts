@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { activity, must, type AppContext } from './context.js';
 import { ingestCups } from './cups.js';
+import { ingestHistory } from './coachRank.js';
 import { autoSyncBookmarklet, autoSyncCode } from './autoSync.js';
 import { notify } from './push.js';
 import { ingestReports, type Report } from './rodada.js';
@@ -327,6 +328,8 @@ export async function ingestCapture(ctx: AppContext, league: LeagueRow, response
     if (r.players) squadNote += ` Outras páginas: ${r.players} jogadores.`;
     const c = await ingestCups(ctx, league.id, raw);
     if (c.matches) squadNote += ` Copas: ${c.matches} jogos (${c.comps.join(', ')}).`;
+    const hi = await ingestHistory(ctx, league.id, String(league.game_world_id), raw).catch(() => null);
+    if (hi) squadNote += ` Técnicos: ${hi.managers} no ranking, ${hi.seasons} temporadas de títulos.`;
   }
   if (!responses.length) {
     if (reports.length) {
@@ -424,7 +427,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
     }
     const token = typeof body?.token === 'string' ? body.token : '';
     const responses = arr(body?.responses).slice(0, 10);
-    const raw = arr(body?.raw).slice(0, 30) as Array<{ url?: unknown; data?: unknown }>;
+    const raw = arr(body?.raw).slice(0, 40) as Array<{ url?: unknown; data?: unknown }>;
     const squads = arr(body?.squads).slice(0, 40) as Array<{ club?: unknown; players?: unknown }>;
     const reports = arr(body?.reports).slice(0, 40) as Report[];
     if (!token || (!responses.length && !raw.length && !squads.length && !reports.length)) throw new HttpError(400, 'Nada para gravar.');
@@ -456,7 +459,7 @@ export function registerCapture(app: FastifyInstance, ctx: AppContext) {
       }
     }
     const responses = arr(body?.responses).slice(0, 10);
-    const raw = arr(body?.raw).slice(0, 30);
+    const raw = arr(body?.raw).slice(0, 40);
     const squads = arr(body?.squads).slice(0, 40);
     const reports = arr(body?.reports).slice(0, 40);
     const gw = String(body?.gw ?? responses.map((r: Any) => r?.gwData?.setupID).find(Boolean) ?? '');

@@ -22,6 +22,7 @@ import { Copas } from './Copas';
 import { TimeRodada } from './TimeRodada';
 import { Atualizacoes } from './Atualizacoes';
 import { MercadoBola } from './MercadoBola';
+import { Tecnicos } from './Tecnicos';
 import { Setorista } from './Setorista';
 import { Mesa } from './Mesa';
 import { Tendencias } from './Tendencias';
@@ -104,6 +105,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
       { key: 'atualizacoes', title: 'Atualização dos jogadores', text: 'Quem subiu e quem caiu de nota no SM, valor de mercado e trocas, marcando o técnico.', hot: true },
       { key: 'time', title: 'Time da Rodada', text: 'Melhor 11 pelas notas do SM, craque, técnico e bagre da rodada.', hot: true },
       { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, votação no grupo e arte do vencedor.' },
+      { key: 'tecnicos', title: 'Ranking dos Técnicos', text: 'Ranking oficial do SM, os 3 com mais títulos e a fila do título, com arte e os técnicos marcados.', hot: true },
     ],
   },
   {
@@ -173,6 +175,7 @@ export function Criar() {
   if (k === 'enquete') return <>{back}<Enquete /></>;
   if (k === 'mercado') return <>{back}<MercadoDia /></>;
   if (k === 'mercadobola') return <>{back}<MercadoBola /></>;
+  if (k === 'tecnicos') return <>{back}<Tecnicos /></>;
   if (k === 'setorista_fake') return <>{back}<Setorista /></>;
   if (k === 'stats') return <>{back}<Stats /></>;
   if (k === 'curiosidades') return <>{back}<Stats mode="curiosidades" /></>;
@@ -203,6 +206,7 @@ export function Liga() {
   const tabs: Tab[] = [
     { key: 'tabela', label: 'Tabela e jogos' },
     { key: 'copas', label: 'Copas' },
+    { key: 'tecnicos', label: '🧠 Ranking de técnicos' },
     { key: 'treinadores', label: 'Treinadores', show: atLeast(role, 'league_admin') },
     { key: 'sincronizacao', label: '🔄 Sincronização', show: atLeast(role, 'league_admin') },
   ];
@@ -210,7 +214,7 @@ export function Liga() {
   return (
     <>
       <SubNav base="liga" tabs={tabs} current={sub} />
-      {sub === 'sincronizacao' ? <Config /> : sub === 'treinadores' ? <Treinadores /> : sub === 'copas' ? <Copas /> : <Competicoes />}
+      {sub === 'sincronizacao' ? <Config /> : sub === 'tecnicos' ? <Tecnicos /> : sub === 'treinadores' ? <Treinadores /> : sub === 'copas' ? <Copas /> : <Competicoes />}
     </>
   );
 }

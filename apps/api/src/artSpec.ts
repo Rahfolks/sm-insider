@@ -269,11 +269,11 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   }
 
   // Destaque da partida: carta grande do jogador
-  if (c.programKey === 'destaque_partida' && c.data.destaque) {
-    const d = c.data.destaque as { kicker: string; footer: string; line: string | null; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; club: string; clubId: string; coach: string | null }; match: { home: string; away: string; homeId: string; awayId: string; score: string; pens: string | null } };
+  if ((c.programKey === 'destaque_partida' || c.programKey === 'craque_rodada_card') && c.data.destaque) {
+    const d = c.data.destaque as { kicker: string; footer: string; line: string | null; gold?: boolean; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; club: string; clubId: string; coach: string | null; donos?: number }; match: { home: string; away: string; homeId: string; awayId: string; score: string; pens: string | null } };
     const cc = await crestColors(d.player.clubId);
     return {
-      kind: 'destaque', kicker: d.kicker, footer: d.footer, line: d.line,
+      kind: 'destaque', kicker: d.kicker, footer: d.footer, line: d.line, gold: !!d.gold,
       player: { ...d.player, crest: (await ref(d.player.club, d.player.clubId)).crest ?? null },
       match: { home: d.match.home, away: d.match.away, homeCrest: (await ref(d.match.home, d.match.homeId)).crest ?? null, awayCrest: (await ref(d.match.away, d.match.awayId)).crest ?? null, score: d.match.score, pens: d.match.pens },
       colors: [kitHex(cc[0] ?? ''), kitHex(cc[1] ?? cc[0] ?? '')],
@@ -300,6 +300,12 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       if (!a) break;
       const dress = async (x: (typeof a.up)[number]) => ({ name: x.name, club: x.club, coach: x.coach, old: Number(x.old), new: Number(x.new), crest: x.smClubId ? (await ref(x.club, x.smClubId)).crest ?? null : null });
       return { kind: 'atualizacoes', mode: a.mode ?? 'nota', date: new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }), up: await Promise.all(a.up.map(dress)), down: await Promise.all(a.down.map(dress)) };
+    }
+    case 'tecnicos_ranking': {
+      const t = c.data.tecnicos as { mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: Array<{ coach: string; club: string; clubId: string; points: number; avg: number; games: number; rank: number; titles: number; list: string }> } | undefined;
+      if (!t) break;
+      const rows = await Promise.all(t.rows.map(async (r) => ({ ...r, crest: (await ref(r.club, r.clubId)).crest ?? null })));
+      return { kind: 'tecnicos', mode: t.mode, season: t.season, total: t.total, rows } as ArtSpec;
     }
     case 'time_rodada': {
       const tr = c.data.timeRodada as { round: number; formation: string; craque: string; coachLine: string | null; players: Array<{ name: string; smClubId: string; club: string; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }> } | undefined;

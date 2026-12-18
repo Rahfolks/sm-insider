@@ -6,7 +6,7 @@ import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
 import { cupStage, type CupMatch } from './cups.js';
 import { loadLeagueView } from './leagueView.js';
-import { posLabel, prettyName, type PosGroup } from './rodada.js';
+import { posLabel, prettyName, roundAwards, type PosGroup } from './rodada.js';
 import type { LeagueRow } from './sync.js';
 
 type N2 = [number | null, number | null];
@@ -179,6 +179,53 @@ export function registerScout(app: FastifyInstance, ctx: AppContext) {
       },
       missing: [],
       actorId: u.id,
+    });
+    const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league)).catch(() => null))?.signedUrl ?? null;
+    return { id: saved.id, body, art };
+  });
+
+  /** Arte do Craque da Rodada: o melhor do Time da Rodada (maior Nota Donos), carta grande com nota oficial e Nota Donos. */
+  app.post('/leagues/:id/rodada-awards/craque-card', async (req) => {
+    const { id } = req.params as { id: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ round: z.number().int().min(1).max(60).optional(), player: z.number().int().optional(), audience: z.enum(['tecnicos', 'nenhum']).default('tecnicos') }).parse(req.body ?? {});
+    const a = await roundAwards(ctx, id, b.round);
+    if (!a || !a.team.length) throw new HttpError(404, 'Sem notas suficientes para montar o Time dessa rodada. Sincronize o SM.');
+    const pick = (b.player ? a.team.find((p) => p.sm_player_id === b.player) : null) ?? a.craque;
+    const fix = Number((pick as unknown as { sm_fix_id: number }).sm_fix_id);
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const { data: rep } = await ctx.db.from('match_reports').select('home_club,away_club,home_score,away_score').eq('league_id', id).eq('sm_fix_id', fix).maybeSingle();
+    const club = String(pick.sm_club_id), rivalId = String(pick.opp_club_id);
+    const homeId = rep ? String(rep.home_club) : club, awayId = rep ? String(rep.away_club) : rivalId;
+    const hs = rep ? Number(rep.home_score) : pick.team_goals, as = rep ? Number(rep.away_score) : pick.opp_goals;
+    const { data: clubs } = await ctx.db.from('clubs').select('sm_club_id,name').eq('league_id', id).in('sm_club_id', [homeId, awayId]);
+    const nm = (cid: string) => (clubs ?? []).find((x) => String(x.sm_club_id) === cid)?.name ?? 'Clube';
+    const coaches = await coachIndex(ctx, id);
+    const coach = b.audience === 'tecnicos' ? coaches.get(club)?.name ?? null : null;
+    const rival = b.audience === 'tecnicos' ? coaches.get(rivalId)?.name ?? null : null;
+    const won = pick.team_goals > pick.opp_goals ? true : pick.team_goals < pick.opp_goals ? false : null;
+    const name = prettyName(pick.name);
+    const pos = posLabel((pick as unknown as { pos_code?: number }).pos_code ?? 0, pick.pos_group as PosGroup);
+    const line = destaqueLine({ name, rating: Number(pick.rating), goals: pick.goals, assists: pick.assists, minutes: pick.minutes, mom: pick.mom }, coach, rival, won);
+    const second = a.team.filter((p) => p.sm_player_id !== pick.sm_player_id).sort((x, y) => y.nota - x.nota)[0];
+    const stat = [pick.goals ? `${pick.goals} gol${pick.goals > 1 ? 's' : ''}` : '', pick.assists ? `${pick.assists} assistência${pick.assists > 1 ? 's' : ''}` : '', `${pick.minutes} min`].filter(Boolean).join(' · ');
+    const body = [
+      `🏆 *CRAQUE DA RODADA ${a.round}*`,
+      `*${name}* (${pos}) · ${nm(club)}${coach ? ` · @${coach}` : ''}`,
+      `Nota oficial *${pick.rating}* · Nota Donos *${pick.nota}* · ${stat}${pick.mom ? ' · craque do jogo' : ''}`,
+      `${nm(homeId)} ${hs}×${as} ${nm(awayId)}`,
+      second ? `_Melhor do Time da Rodada (${a.formation}). Segundo lugar: ${prettyName(second.name)}, Nota Donos ${second.nota}._` : `_Melhor do Time da Rodada (${a.formation})._`,
+      ...(line ? ['', line] : []),
+    ].join('\n');
+    const saved = await saveContent(ctx, league, {
+      program: 'craque_rodada_card', scope: {}, tone: 'provocativo', title: `Craque da Rodada ${a.round}: ${name}`.slice(0, 160), body,
+      data: {
+        plain: true,
+        destaque: { kicker: `Craque da Rodada ${a.round}`, footer: `Time da Rodada ${a.round} · ${a.formation} · Temporada ${league.season}`, line, gold: true, player: { name, pos, rating: Number(pick.rating), goals: pick.goals, assists: pick.assists, minutes: pick.minutes, mom: pick.mom, club: nm(club), clubId: club, coach, donos: pick.nota }, match: { home: nm(homeId), away: nm(awayId), homeId, awayId, score: `${hs}×${as}`, pens: null } },
+        topic: { key: `craque_card:${a.round}:${pick.sm_player_id}`, title: `Craque da Rodada · ${name}`, kind: 'craque', coachIds: [coaches.get(club)?.id].filter(Boolean) },
+      },
+      missing: [], actorId: u.id,
     });
     const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league)).catch(() => null))?.signedUrl ?? null;
     return { id: saved.id, body, art };

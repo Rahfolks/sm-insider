@@ -41,7 +41,8 @@ export function TimeRodada() {
   const d = useAsync(() => api<Data>(`/leagues/${league.id}/rodada-awards${round ? `?round=${round}` : ''}`), [league.id, round]);
   const [bagre, setBagre] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [out, setOut] = useState<{ id: string; body: string; art: string | null; edited?: boolean } | null>(null);
+  const [out, setOut] = useState<{ id: string; body: string; art: string | null; edited?: boolean; label?: string } | null>(null);
+  const [busyC, setBusyC] = useState(false);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
 
   const montar = async () => {
@@ -55,11 +56,24 @@ export function TimeRodada() {
       setBusy(false);
     }
   };
+  const craqueArte = async () => {
+    if (!d.data) return;
+    setBusyC(true);
+    try {
+      const r = await api<{ id: string; body: string; art: string | null }>(`/leagues/${league.id}/rodada-awards/craque-card`, { method: 'POST', body: { round: d.data.round } });
+      setOut({ ...r, label: 'Craque da Rodada' });
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusyC(false);
+    }
+  };
   const enviar = async () => {
     if (!out) return;
+    const lbl = out.label ?? 'Time da Rodada';
     try {
-      await approveWithEdits(out.id, 'Time da Rodada', out.body, !!out.edited);
-      setPublishing({ id: out.id, status: 'approved', title: 'Time da Rodada', body: out.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'time_rodada', name: 'Time da Rodada' }, publications: [] });
+      await approveWithEdits(out.id, lbl, out.body, !!out.edited);
+      setPublishing({ id: out.id, status: 'approved', title: lbl, body: out.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: out.label ? 'craque_rodada_card' : 'time_rodada', name: lbl }, publications: [] });
     } catch (e) {
       toast((e as Error).message, true);
     }
@@ -87,7 +101,8 @@ export function TimeRodada() {
             </div>
           </section>
           <section className="card c5 stack">
-            <div className="tr-award gold"><span>🏆 Craque da rodada</span><b>{d.data.craque.name}</b><small>{stat(d.data.craque)}</small></div>
+            <div className="tr-award gold"><span>🏆 Craque da rodada · Nota Donos {String(d.data.craque.nota).replace('.', ',')}</span><b>{d.data.craque.name}</b><small>{stat(d.data.craque)}</small></div>
+            <button className="btn" disabled={busyC} onClick={craqueArte}>{busyC ? <span className="spin" /> : '🏆 Arte do Craque da Rodada'}</button>
             {d.data.topClub && d.data.topClub.players >= 2 && <div className="tr-award"><span>🧠 Técnico da rodada</span><b>{d.data.topClub.coach ? `@${d.data.topClub.coach}` : d.data.topClub.club}</b><small>{d.data.topClub.club} emplacou {d.data.topClub.players} no time</small></div>}
             {d.data.bagre && <div className="tr-award bad"><span>🐟 Bagre da rodada</span><b>{d.data.bagre.name}</b><small>{stat(d.data.bagre)}</small></div>}
             <label className="check"><input type="checkbox" checked={bagre} onChange={(e) => setBagre(e.target.checked)} /> Incluir o Bagre no post</label>
@@ -102,8 +117,8 @@ export function TimeRodada() {
       <Sheet open={!!out && !publishing} onClose={() => setOut(null)}>
         {out && (
           <>
-            <h2 className="h2" style={{ fontSize: 28 }}>⭐ Time da Rodada</h2>
-            {out.art && <img className="bl-art" src={out.art} alt="Arte do Time da Rodada" />}
+            <h2 className="h2" style={{ fontSize: 28 }}>{out.label ? `🏆 ${out.label}` : '⭐ Time da Rodada'}</h2>
+            {out.art && <img className="bl-art" src={out.art} alt={`Arte: ${out.label ?? 'Time da Rodada'}`} />}
             <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
             <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
           </>
@@ -112,8 +127,8 @@ export function TimeRodada() {
       <Sheet open={!!publishing} onClose={() => { setPublishing(null); setOut(null); }}>
         {publishing && (
           <>
-            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar Time da Rodada</h2>
-            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setOut(null); toast('Time da Rodada enviado.'); }} />
+            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar {publishing.title}</h2>
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setOut(null); toast(`${publishing.title} enviado.`); }} />
           </>
         )}
       </Sheet>

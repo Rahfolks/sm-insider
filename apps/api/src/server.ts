@@ -24,6 +24,7 @@ import { registerCupInterview } from './cupInterview.js';
 import { registerScout } from './scout.js';
 import { registerMercadoBola } from './mercadoBola.js';
 import { registerSetorista } from './setorista.js';
+import { registerCoachRank } from './coachRank.js';
 import { registerRodada } from './rodada.js';
 import { registerAtualizacoes } from './atualizacoes.js';
 import { registerPush } from './push.js';
@@ -82,6 +83,7 @@ export async function buildApp(ctx: AppContext) {
   registerScout(app, ctx);
   registerMercadoBola(app, ctx);
   registerSetorista(app, ctx);
+  registerCoachRank(app, ctx);
   registerRodada(app, ctx);
   registerAtualizacoes(app, ctx);
   registerPush(app, ctx);
