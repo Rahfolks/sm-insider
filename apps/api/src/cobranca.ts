@@ -38,36 +38,51 @@ const T = {
   ghostOne: [(a: string) => `🤐 ${a} não palpitou no próprio jogo. Sabia o que vinha?`],
 };
 
-export function cobrancaLines(m: CMatch, picks: CPick[], coaches: CCoach[]): string[] {
+export interface CLine { text: string; score: number; names: string[]; kind: string }
+
+/** Candidatos de provocação de um jogo, com peso (quanto mais pessoal, mais vale). */
+export function cobrancaCandidates(m: CMatch, picks: CPick[], coaches: CCoach[], used: Set<string> = new Set()): CLine[] {
   const res = resOf(m.hg, m.ag);
   const ps = picks.filter((p) => p.matchId === m.matchId);
   const sc = `${m.hg}×${m.ag}`;
   const coachOf = (clubId: string) => coaches.find((c) => c.clubId === clubId);
-  const own = (p: CPick) => coaches.find((c) => c.id === p.coachId)?.clubId;
-  const out: string[] = [];
+  const out: CLine[] = [];
   const seed = m.matchId;
-  // técnicos do próprio jogo
   for (const [clubId, club, side] of [[m.homeId, m.home, 'H'], [m.awayId, m.away, 'A']] as const) {
     const c = coachOf(clubId);
-    if (!c) continue;
-    const p = ps.find((x) => x.coachId === c.id);
-    if (!p) continue;
+    const p = c && ps.find((x) => x.coachId === c.id);
+    if (!c || !p) continue;
     const against: Pick = side === 'H' ? 'A' : 'H';
-    if (p.pick === against) out.push(pickOne(p.pick === res ? T.traitorRight : T.traitorWrong, seed + side)(tag(c.name), club));
-    else if (p.pick === side && res !== side) out.push(pickOne(T.faithWrong, seed + side)(tag(c.name), club, sc));
+    if (p.pick === against) out.push({ kind: 'traitor', score: 10, names: [c.name], text: pickOne(p.pick === res ? T.traitorRight : T.traitorWrong, seed + side)(tag(c.name), club) });
+    else if (p.pick === side && res !== side) out.push({ kind: 'faith', score: 7, names: [c.name], text: pickOne(T.faithWrong, seed + side)(tag(c.name), club, sc) });
+  }
+  const exact = ps.filter((p) => p.score && p.score.h === m.hg && p.score.a === m.ag);
+  if (exact.length) out.push({ kind: 'exact', score: 8, names: exact.map((p) => p.name), text: pickOne(T.exact, seed + 'x')(list(exact.map((p) => tag(p.name))), sc) });
+  const right = ps.filter((p) => p.pick === res), wrong = ps.filter((p) => p.pick !== res);
+  if (right.length === 1 && ps.length >= 3 && !exact.length) out.push({ kind: 'lone', score: 6, names: [right[0]!.name], text: pickOne(T.lone, seed + 'l')(tag(right[0]!.name)) });
+  if (ps.length >= 3 && wrong.length / ps.length >= 0.6) {
+    const pct = Math.round((100 * wrong.length) / ps.length);
+    const fresh = wrong.map((p) => p.name).filter((n) => !used.has(n) && !out.some((l) => l.names.includes(n))).slice(0, 3);
+    out.push({ kind: 'zebra', score: fresh.length ? 5 : 2, names: fresh, text: fresh.length ? pickOne(T.zebra, seed + 'z')(pct, list(fresh.map(tag))) : `🦓 ${pct}% do bolão errou esse (${wrong.length} de ${ps.length}).` });
   }
   const hc = coachOf(m.homeId), ac = coachOf(m.awayId);
   const voted = new Set(ps.map((p) => p.coachId));
-  if (hc && ac && !voted.has(hc.id) && !voted.has(ac.id) && ps.length >= 2) out.push(pickOne(T.ghost, seed)(tag(hc.name), tag(ac.name)));
-  else if (ps.length >= 2) for (const c of [hc, ac]) if (c && !voted.has(c.id) && out.length < 2) out.push(pickOne(T.ghostOne, seed + c.id)(tag(c.name)));
-  const exact = ps.filter((p) => p.score && p.score.h === m.hg && p.score.a === m.ag);
-  if (exact.length) out.push(pickOne(T.exact, seed + 'x')(list(exact.map((p) => tag(p.name))), sc));
-  const right = ps.filter((p) => p.pick === res), wrong = ps.filter((p) => p.pick !== res);
-  if (right.length === 1 && ps.length >= 3 && !exact.length) out.push(pickOne(T.lone, seed + 'l')(tag(right[0]!.name)));
-  const ownIds = new Set([hc?.id, ac?.id].filter(Boolean));
-  const wrongOthers = wrong.filter((p) => !ownIds.has(p.coachId) && own(p) !== undefined);
-  if (ps.length >= 3 && wrong.length / ps.length >= 0.6 && wrongOthers.length) out.push(pickOne(T.zebra, seed + 'z')(Math.round((100 * wrong.length) / ps.length), list(wrongOthers.slice(0, 4).map((p) => tag(p.name)))));
-  return out.slice(0, 3);
+  if (hc && ac && !voted.has(hc.id) && !voted.has(ac.id) && ps.length >= 2) out.push({ kind: 'ghost', score: 4, names: [hc.name, ac.name], text: pickOne(T.ghost, seed)(tag(hc.name), tag(ac.name)) });
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/** Até 2 provocações por jogo, sem repetir quem já foi citado e com no máximo um "nem palpitaram" por post. */
+export function cobrancaLines(m: CMatch, picks: CPick[], coaches: CCoach[], used: Set<string> = new Set(), state = { ghost: 0 }): string[] {
+  const chosen: string[] = [];
+  for (const l of cobrancaCandidates(m, picks, coaches, used)) {
+    if (chosen.length >= 2) break;
+    if (l.kind === 'ghost' && state.ghost >= 1) continue;
+    if (l.kind !== 'exact' && l.names.length && l.names.every((n) => used.has(n))) continue;
+    chosen.push(l.text);
+    l.names.forEach((n) => used.add(n));
+    if (l.kind === 'ghost') state.ghost++;
+  }
+  return chosen;
 }
 
 export function roundScores(matches: CMatch[], picks: CPick[]) {
@@ -86,9 +101,13 @@ export function roundScores(matches: CMatch[], picks: CPick[]) {
 }
 
 export function cobrancaBody(head: { round: number; division: string }, matches: CMatch[], picks: CPick[], coaches: CCoach[], absent: string[]) {
+  // jogos com as provocações mais pessoais primeiro; no máximo 4 jogos para o post não virar textão
+  const ranked = [...matches].sort((a, b) => (cobrancaCandidates(b, picks, coaches)[0]?.score ?? 0) - (cobrancaCandidates(a, picks, coaches)[0]?.score ?? 0));
+  const used = new Set<string>(), state = { ghost: 0 };
   const blocks: string[] = [];
-  for (const m of matches) {
-    const ls = cobrancaLines(m, picks, coaches);
+  for (const m of ranked) {
+    if (blocks.length >= 4) break;
+    const ls = cobrancaLines(m, picks, coaches, used, state);
     if (!ls.length) continue;
     blocks.push(`⚽ *${m.home} ${m.hg}×${m.ag} ${m.away}*\n${ls.join('\n')}`);
   }
