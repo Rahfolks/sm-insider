@@ -37,7 +37,7 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
   const head = `${m.home} ${sc} ${m.away}`;
   // 1) virada
   if (!draw && tl.length >= 3 && tl[0]!.side !== (winH ? 'h' : 'a')) {
-    res.push({ kind: 'virada', context: `${L} saiu na frente aos ${tl[0]!.min}' e levou a virada.`, question: `${head}: ${L} abriu o placar e tomou a virada. O que pesou?`, options: [`Reação do ${wc}`, `Apagão do ${lc}`, 'Sorte, só isso'] });
+    res.push({ kind: 'virada', context: `${L} abriu o placar aos ${tl[0]!.min}' e entregou a virada 😬`, question: `${head}: ${L} tava ganhando e entregou o jogo. O ${lc} amarelou?`, options: [`Amarelou feio, ${lc} é frouxo`, `Nada, o ${wc} é monstro`, 'Sorte de quem não sabe jogar'] });
   }
   // 2) gol decisivo no fim
   const last = tl[tl.length - 1];
@@ -47,7 +47,7 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
     if (changed) {
       const scorer = last.side === 'h' ? m.home : m.away;
       const sc2 = last.side === 'h' ? hc : ac, oc = last.side === 'h' ? ac : hc;
-      res.push({ kind: 'fim', context: `${last.name} marcou aos ${last.min}' e mudou o resultado.`, question: `${head}: gol de ${last.name} aos ${last.min}'. ${draw ? 'Empate' : 'Vitória'} no fim é…`, options: [`Estrela do ${sc2}`, `Castigo pro ${oc}`, `Justo pelo que o ${scorer} jogou`] });
+      res.push({ kind: 'fim', context: `${last.name} marcou aos ${last.min}' e mudou o resultado.`, question: `${head}: gol aos ${last.min}'. O ${sc2} é gênio ou o ${oc} dormiu no ponto?`, options: [`${sc2} é gênio`, `${oc} dormiu no ponto`, `Roubo, o ${scorer} não merecia`] });
     }
   }
   // 3) dominou e não venceu
@@ -57,15 +57,15 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
     void side;
     if (p === null || s === null || s2 === null) continue;
     if (g <= g2 && (p >= 58 || (s >= 10 && s >= s2 * 1.6))) {
-      res.push({ kind: 'dominou', context: `${team} teve ${p}% de posse e ${s} chutes contra ${s2}, e ${g < g2 ? 'perdeu' : 'só empatou'}.`, question: `${head}: ${team} teve ${p}% de posse e ${s} chutes, e ${g < g2 ? 'perdeu' : 'não venceu'}. Culpa de quem?`, options: [`Pontaria do time do ${coach}`, `Mérito do ${rc}`, 'Posse que não serve pra nada'] });
+      res.push({ kind: 'dominou', context: `${team} teve ${p}% de posse e ${s} chutes contra ${s2}… e ${g < g2 ? 'perdeu' : 'só empatou'} 🤡`, question: `${head}: ${p}% de posse, ${s} chutes e ${g < g2 ? 'perdeu' : 'não ganhou'}. O que falta pro ${coach}?`, options: ['Um atacante que saiba chutar', `Coragem, o ${coach} é medroso`, `Nada, o ${rc} deu aula de retranca`] });
     }
   }
   // 4) goleada
-  if (Math.abs(m.hg - m.ag) >= 3) res.push({ kind: 'goleada', context: `${W} atropelou: ${sc}.`, question: `${head}: goleada. Quem tem mais culpa?`, options: [`Aula do ${wc}`, `Escalação do ${lc}`, 'Diferença de elenco, normal'] });
+  if (Math.abs(m.hg - m.ag) >= 3) res.push({ kind: 'goleada', context: `${W} passou o carro: ${sc}. sem dó.`, question: `${head}: o ${W} passou o carro. E agora, ${lc}?`, options: [`${lc} pede demissão`, `${lc} pede desculpa pro grupo`, `Aula do ${wc}, só aceita`] });
   // 5) zebra pela tabela
   if (!draw && m.homePos && m.awayPos) {
     const [wp, lp] = winH ? [m.homePos, m.awayPos] : [m.awayPos, m.homePos];
-    if (wp - lp >= 4) res.push({ kind: 'zebra', context: `${W} (${wp}º) venceu ${L} (${lp}º).`, question: `${head}: o ${wp}º bateu o ${lp}º. Foi zebra?`, options: ['Zebra pura', `${wc} sabe o que faz`, `${lc} relaxou`] });
+    if (wp - lp >= 4) res.push({ kind: 'zebra', context: `${W} (${wp}º) venceu ${L} (${lp}º).`, question: `${head}: o ${wp}º bateu o ${lp}º. Quem passa mais vergonha?`, options: [`${lc}, sem dúvida`, `Ninguém, o ${wc} é bom mesmo`, 'A tabela, que mente'] });
   }
   // 6) expulsão
   const [rh, ra] = t?.red ?? [0, 0];
@@ -74,8 +74,8 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
     const team = homeRed ? m.home : m.away, coach = homeRed ? hc : ac, rival = homeRed ? ac : hc;
     const g = homeRed ? m.hg : m.ag, g2 = homeRed ? m.ag : m.hg;
     res.push(g < g2
-      ? { kind: 'expulsao', context: `${team} teve jogador expulso e perdeu.`, question: `${head}: ${team} ficou com um a menos. Mudou o jogo?`, options: ['Mudou tudo', `Não, o ${coach} já tava perdido`, 'Nem fez diferença'] }
-      : { kind: 'expulsao', context: `${team} teve jogador expulso e mesmo assim ${g > g2 ? 'venceu' : 'empatou'}.`, question: `${head}: ${team} ficou com um a menos e ${g > g2 ? 'venceu' : 'segurou o empate'}. Foi…`, options: [`Mérito do ${coach}`, `${rival} não soube aproveitar`, 'Nem fez diferença'] });
+      ? { kind: 'expulsao', context: `${team} teve jogador expulso e perdeu.`, question: `${head}: ${team} ficou com 10 e perdeu. Desculpa ou incompetência?`, options: [`Desculpa esfarrapada do ${coach}`, `Incompetência do ${coach} mesmo`, 'O juiz que roubou'] }
+      : { kind: 'expulsao', context: `${team} teve jogador expulso e mesmo assim ${g > g2 ? 'venceu' : 'empatou'}.`, question: `${head}: ${team} ${g > g2 ? 'ganhou' : 'empatou'} com um a menos. O ${rival} é tão ruim assim?`, options: [`É, o ${rival} é ruim`, `Não, o ${coach} é gênio`, 'Sorte pura'] });
   }
   // 7) artilheiro do jogo
   const byName = new Map<string, { n: number; side: 'h' | 'a' }>();
@@ -83,19 +83,19 @@ export function trechos(m: TMatch, t: TeamData | null): Trecho[] {
   const star = [...byName].sort((a, b) => b[1].n - a[1].n)[0];
   if (star && star[1].n >= 2) {
     const team = star[1].side === 'h' ? m.home : m.away, coach = star[1].side === 'h' ? hc : ac;
-    res.push({ kind: 'artilheiro', context: `${star[0]} fez ${star[1].n} gols pelo ${team}.`, question: `${head}: ${star[0]} fez ${star[1].n}. O ${team} depende dele?`, options: [`Depende, sem ele o ${coach} não ganha`, 'Não, o time é bom', 'Foi a defesa rival que ajudou'] });
+    res.push({ kind: 'artilheiro', context: `${star[0]} fez ${star[1].n} gols pelo ${team}.`, question: `${head}: ${star[0]} fez ${star[1].n}. Sem ele o time do ${coach} é o quê?`, options: ['Time de várzea', `Continua bom, o ${coach} sabe montar time`, 'A defesa rival que é ruim'] });
   }
   // 8) venceu com menos chances
   if (!draw && sh !== null && sa !== null) {
     const [ws, ls] = winH ? [sh, sa] : [sa, sh];
-    if (ls >= ws + 4) res.push({ kind: 'eficiencia', context: `${W} venceu com ${ws} chutes contra ${ls}.`, question: `${head}: ${W} venceu chutando ${ws} vezes contra ${ls}. Foi…`, options: [`Eficiência do ${wc}`, `Azar do ${lc}`, 'Goleiro salvou o jogo'] });
+    if (ls >= ws + 4) res.push({ kind: 'eficiencia', context: `${W} venceu com ${ws} chutes contra ${ls}.`, question: `${head}: ${W} chutou ${ws} vezes e ganhou. ${lc}, cadê a pontaria?`, options: [`${wc} é eficiente demais`, `${lc} é ruim de mira`, 'Sorte, só sorte'] });
   }
   // 9) jogo pegado
   const [yh, ya] = t?.yellow ?? [0, 0];
-  if ((yh ?? 0) + (ya ?? 0) >= 6) res.push({ kind: 'pegado', context: `${(yh ?? 0) + (ya ?? 0)} cartões amarelos no jogo.`, question: `${head}: ${(yh ?? 0) + (ya ?? 0)} amarelos. Quem bateu mais?`, options: [`Time do ${hc}`, `Time do ${ac}`, 'O juiz que inventou'] });
+  if ((yh ?? 0) + (ya ?? 0) >= 6) res.push({ kind: 'pegado', context: `${(yh ?? 0) + (ya ?? 0)} cartões amarelos no jogo.`, question: `${head}: ${(yh ?? 0) + (ya ?? 0)} amarelos. Foi jogo ou briga de bar?`, options: ['Briga de bar', `Time do ${hc} só sabe bater`, `Time do ${ac} é cai-cai`] });
   // 10) empate com gols / fallback
-  if (draw && m.hg >= 2) res.push({ kind: 'empate', context: `Empate de ${sc} com gol para os dois lados.`, question: `${head}: quem saiu mais no lucro?`, options: [`${hc}`, `${ac}`, 'Os dois perderam pontos'] });
-  res.push({ kind: 'merito', context: draw ? `Empate em ${sc}.` : `${W} venceu por ${sc}.`, question: `${head}: o placar foi justo?`, options: draw ? [`${hc} merecia mais`, `${ac} merecia mais`, 'Justo, ninguém foi melhor'] : [`Justo, ${wc} foi melhor`, `${lc} merecia mais`, 'Placar mentiu'] });
+  if (draw && m.hg >= 2) res.push({ kind: 'empate', context: `Empate de ${sc} com gol para os dois lados.`, question: `${head}: quem saiu chorando desse empate?`, options: [`${hc} chorando`, `${ac} chorando`, 'Os dois, empate é derrota'] });
+  res.push({ kind: 'merito', context: draw ? `Empate em ${sc}.` : `${W} venceu por ${sc}.`, question: draw ? `${head}: empate bom pra quem?` : `${head}: o ${lc} vai arrumar desculpa pra essa?`, options: draw ? [`Bom pro ${hc}, que tava perdido`, `Bom pro ${ac}, que tava perdido`, 'Ruim pros dois, que vergonha'] : ['Já arrumou, é o técnico mais chorão da liga', `Não, o ${wc} foi melhor e ponto`, 'Placar mentiu, foi roubo'] });
   return res.map((r) => ({ ...r, question: cut(r.question, 250), options: [...new Set(r.options.map((o) => cut(o, 95)))] }));
 }
 

@@ -21,8 +21,8 @@ const pick = <T>(a: T[], seed: string) => a[hash(seed) % a.length]!;
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export type Stance = 'selfPraise' | 'selfBlame' | 'praiseRival' | 'blameRival' | 'neutral';
-const POS = /(merito|aula|estrela|reacao|foi melhor|merecia mais|sabe o que faz|depende)/;
-const NEG = /(pontaria|apagao|escalacao|castigo|relaxou|ja tava perdido|nao soube|culpa|azar)/;
+const POS = /(merito|aula|estrela|reacao|foi melhor|merecia mais|sabe o que faz|genio|monstro|eficiente|e bom|bom pro|sabe montar)/;
+const NEG = /(pontaria|apagao|escalacao|castigo|relaxou|ja tava perdido|nao soube|culpa|azar|amarelou|frouxo|dormiu|vergonha|ruim|demissao|desculpa|varzea|incompetencia|chorando|chorao|medroso|cai-cai|bater)/;
 
 /** O que o voto do técnico diz sobre ele e sobre o rival. */
 export function stanceOf(option: string, me: string, rival: string | null): Stance {

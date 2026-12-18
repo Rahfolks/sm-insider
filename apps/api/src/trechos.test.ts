@@ -9,7 +9,7 @@ describe('enquetes de trechos', () => {
   it('acha virada e artilheiro', () => {
     const r = trechos(base, t({ goals: [{ side: 'h', name: 'Pulisic', mins: "5'" }, { side: 'a', name: 'Yamal', mins: "30' 60'" }, { side: 'a', name: 'Silva', mins: "70'" }] }));
     expect(r.map((x) => x.kind)).toEqual(expect.arrayContaining(['virada', 'artilheiro', 'merito']));
-    expect(r[0]!.options).toContain('Reação do Jeff');
+    expect(r[0]!.options).toContain('Nada, o Jeff é monstro');
   });
   it('posse sem resultado e gol no fim', () => {
     const r = trechos({ ...base, hg: 1, ag: 1 }, t({ poss: [64, 36], shots: [18, 6], goals: [{ side: 'h', name: 'Griezmann', mins: "20'" }, { side: 'a', name: 'Lewandowski', mins: "89'" }] }));
