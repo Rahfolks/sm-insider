@@ -41,7 +41,7 @@ const T = {
 export interface CLine { text: string; score: number; names: string[]; kind: string }
 
 /** Candidatos de provocação de um jogo, com peso (quanto mais pessoal, mais vale). */
-export function cobrancaCandidates(m: CMatch, picks: CPick[], coaches: CCoach[], used: Set<string> = new Set()): CLine[] {
+export function cobrancaCandidates(m: CMatch, picks: CPick[], coaches: CCoach[], used: Set<string> = new Set(), reserved: Set<string> = new Set()): CLine[] {
   const res = resOf(m.hg, m.ag);
   const ps = picks.filter((p) => p.matchId === m.matchId);
   const sc = `${m.hg}×${m.ag}`;
@@ -62,7 +62,7 @@ export function cobrancaCandidates(m: CMatch, picks: CPick[], coaches: CCoach[],
   if (right.length === 1 && ps.length >= 3 && !exact.length) out.push({ kind: 'lone', score: 6, names: [right[0]!.name], text: pickOne(T.lone, seed + 'l')(tag(right[0]!.name)) });
   if (ps.length >= 3 && wrong.length / ps.length >= 0.6) {
     const pct = Math.round((100 * wrong.length) / ps.length);
-    const fresh = wrong.map((p) => p.name).filter((n) => !used.has(n) && !out.some((l) => l.names.includes(n))).slice(0, 3);
+    const fresh = wrong.map((p) => p.name).filter((n) => !used.has(n) && !reserved.has(n) && !out.some((l) => l.names.includes(n))).slice(0, 3);
     out.push({ kind: 'zebra', score: fresh.length ? 5 : 2, names: fresh, text: fresh.length ? pickOne(T.zebra, seed + 'z')(pct, list(fresh.map(tag))) : `🦓 ${pct}% do bolão errou esse (${wrong.length} de ${ps.length}).` });
   }
   const hc = coachOf(m.homeId), ac = coachOf(m.awayId);
@@ -72,9 +72,9 @@ export function cobrancaCandidates(m: CMatch, picks: CPick[], coaches: CCoach[],
 }
 
 /** Até 2 provocações por jogo, sem repetir quem já foi citado e com no máximo um "nem palpitaram" por post. */
-export function cobrancaLines(m: CMatch, picks: CPick[], coaches: CCoach[], used: Set<string> = new Set(), state = { ghost: 0 }): string[] {
+export function cobrancaLines(m: CMatch, picks: CPick[], coaches: CCoach[], used: Set<string> = new Set(), state = { ghost: 0 }, reserved: Set<string> = new Set()): string[] {
   const chosen: string[] = [];
-  for (const l of cobrancaCandidates(m, picks, coaches, used)) {
+  for (const l of cobrancaCandidates(m, picks, coaches, used, reserved)) {
     if (chosen.length >= 2) break;
     if (l.kind === 'ghost' && state.ghost >= 1) continue;
     if (l.kind !== 'exact' && l.names.length && l.names.every((n) => used.has(n))) continue;
@@ -104,10 +104,12 @@ export function cobrancaBody(head: { round: number; division: string }, matches:
   // jogos com as provocações mais pessoais primeiro; no máximo 4 jogos para o post não virar textão
   const ranked = [...matches].sort((a, b) => (cobrancaCandidates(b, picks, coaches)[0]?.score ?? 0) - (cobrancaCandidates(a, picks, coaches)[0]?.score ?? 0));
   const used = new Set<string>(), state = { ghost: 0 };
+  // quem tem provocação pessoal (traiu, confiou e perdeu, cravou) não é gasto em lista de zebra
+  const reserved = new Set(matches.flatMap((m) => cobrancaCandidates(m, picks, coaches).filter((l) => ['traitor', 'faith', 'exact'].includes(l.kind)).flatMap((l) => l.names)));
   const blocks: string[] = [];
   for (const m of ranked) {
     if (blocks.length >= 4) break;
-    const ls = cobrancaLines(m, picks, coaches, used, state);
+    const ls = cobrancaLines(m, picks, coaches, used, state, reserved);
     if (!ls.length) continue;
     blocks.push(`⚽ *${m.home} ${m.hg}×${m.ag} ${m.away}*\n${ls.join('\n')}`);
   }
@@ -123,7 +125,7 @@ export function cobrancaBody(head: { round: number; division: string }, matches:
     blocks.length ? blocks.join('\n\n') : '_Ninguém se comprometeu nessa rodada. Ou todo mundo acertou, ou ninguém teve coragem._',
     foot.join('\n'),
     '👇 Quem errou pode se explicar aqui.',
-  ].filter(Boolean).join('\n\n');
+  ].filter(Boolean).join('\n\n').replace(/ \.\./g, ' .');
 }
 
 /** Junta resultado, votos das enquetes e palpites do link de uma rodada do bolão. */
