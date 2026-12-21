@@ -114,7 +114,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
     name: 'Rodada',
     hint: 'Antes e depois de cada jogo',
     tiles: [
-      { key: 'arte', title: 'Arte do jogo', text: 'Capa provocativa de pré ou pós-jogo, com foto e placar.' },
+      { key: 'arte', title: 'Arte do jogo', text: 'Placar no formato da tela do SM (estádio, público, técnicos, gols) ou capa com manchete.' },
       { key: 'cara_a_cara', title: 'Entrevista', text: 'Uma pergunta para cada técnico do confronto.' },
       { key: 'setorista_fake', title: 'Plantão do Setorista', text: 'Um boato de tabloide para cada confronto da rodada (áudio vazado, espionagem, aposta…), refazível jogo a jogo, com capa estilo jornal sensacionalista.', hot: true },
       { key: 'classificados_da_bola', title: 'Classificados da Bola', text: 'VENDE-SE zaga, PROCURA-SE atacante, ALUGA-SE lanterna: anúncios com os números reais, marcando cada técnico.', hot: true },
