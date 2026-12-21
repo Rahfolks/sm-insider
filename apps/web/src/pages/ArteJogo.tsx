@@ -13,6 +13,7 @@ export function ArteJogo() {
   const toast = useToast();
   const [mode, setMode] = useState<'pre' | 'pos'>('pre');
   const [matchId, setMatchId] = useState('');
+  const [style, setStyle] = useState<'partida' | 'capa'>('partida');
   const [headline, setHeadline] = useState('');
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Res | null>(null);
@@ -30,7 +31,7 @@ export function ArteJogo() {
     try {
       // manda as perguntas já usadas para o GPT não repetir quando gera de novo
       const avoid = res && res.mode === mode ? caption.split('\n').filter((l) => l.startsWith('❓')).map((l) => l.slice(0, 280)).slice(0, 12) : [];
-      const r = await api<Res>(`/leagues/${league.id}/arte-jogo`, { method: 'POST', body: { matchId, avoid, ...(headline.trim() ? { headline: headline.trim() } : {}) } });
+      const r = await api<Res>(`/leagues/${league.id}/arte-jogo`, { method: 'POST', body: { matchId, avoid, style, ...(headline.trim() ? { headline: headline.trim() } : {}) } });
       setRes(r);
       setCaption(r.caption);
       if (r.note) toast(r.note, true);
@@ -56,10 +57,14 @@ export function ArteJogo() {
     <div className="wrap aj">
       <section className="card">
         <h2 className="h2">Arte do jogo</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Capa provocativa com manchete e placar, mais duas perguntas venenosas para cada técnico, separadas, usando os números do confronto. Fica na Fila até você mandar para o grupo.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>Arte no formato da tela de jogo do SM (estádio, público, escudos, placar, técnicos e gols) ou capa com manchete, mais duas perguntas venenosas para cada técnico, separadas, usando os números do confronto. Fica na Fila até você mandar para o grupo.</p>
         <div className="chips" style={{ marginBottom: 12 }}>
           <button className={mode === 'pre' ? 'on' : ''} onClick={() => { setMode('pre'); setMatchId(''); setRes(null); }}>Pré-jogo</button>
           <button className={mode === 'pos' ? 'on' : ''} onClick={() => { setMode('pos'); setMatchId(''); setRes(null); }}>Pós-jogo</button>
+        </div>
+        <div className="chips" style={{ marginBottom: 12 }}>
+          <button className={style === 'partida' ? 'on' : ''} onClick={() => { setStyle('partida'); setRes(null); }}>🏟️ Placar do jogo</button>
+          <button className={style === 'capa' ? 'on' : ''} onClick={() => { setStyle('capa'); setRes(null); }}>📰 Capa com manchete</button>
         </div>
         <div className="aj-list">
           {matches.length ? matches.map((m) => (

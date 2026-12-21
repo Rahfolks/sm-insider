@@ -126,6 +126,12 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       if (hi) (side as { heroCrest?: string }).heroCrest = hi;
     }
   }
+  if (spec.kind === 'partida') {
+    for (const side of [spec.home, spec.away]) {
+      const hi = await hiResCrest(ctx, side.name).catch(() => null);
+      if (hi) side.crest = hi;
+    }
+  }
   // Mercado da Bola: escudo real (football-data) dos clubes citados, quando existir
   if (spec.kind === 'mercadoBola') {
     for (const r of spec.rows) {

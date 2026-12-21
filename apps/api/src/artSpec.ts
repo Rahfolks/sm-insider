@@ -19,7 +19,7 @@ import {
   type DivisionView,
   type GenScope,
   type LeagueView,
-  type Match, money, premium } from '@sm/core';
+  type Match, type FormResult, money, premium } from '@sm/core';
 import { capaMood, crestColors, crestDataUri, kitHex, type ArtSpec, type CapaScene, type ClubRef, type ScoreGame } from './art.js';
 import type { Bolao } from './leagueView.js';
 
@@ -107,6 +107,31 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const mode = c.programKey === 'pos_jogo' ? 'pos' : ((c.data.mode as string) ?? c.scope.mode ?? (m.played ? 'pos' : 'pre'));
       if (mode === 'resposta') return null;
       const played = m.played && m.homeGoals !== null && m.awayGoals !== null;
+      if (c.programKey === 'arte_jogo' && c.data.style === 'partida') {
+        const pd = (c.data.partida ?? {}) as { venue?: string | null; crowd?: string | null; homePic?: string | null; awayPic?: string | null };
+        const scorers = (clubId: string) => {
+          const by = new Map<string, number[]>();
+          for (const g of m.goals.filter((x) => x.smClubId === clubId)) {
+            const caps = g.player.split(/\s+/).filter((w) => w.length > 1 && w === w.toLocaleUpperCase('pt-BR'));
+            const nm = (caps.length ? caps.join(' ') : g.player.split(/\s+/).at(-1) ?? g.player).toLocaleUpperCase('pt-BR');
+            by.set(nm, [...(by.get(nm) ?? []), ...(g.minute !== null ? [g.minute] : [])]);
+          }
+          return [...by].sort((a, b) => (a[1][0] ?? 99) - (b[1][0] ?? 99)).map(([n, mins]) => `${n}${mins.length ? ` ${mins.sort((a, b) => a - b).map((x) => `${x}'`).join(', ')}` : ''}`);
+        };
+        const side = async (home: boolean) => {
+          const id = home ? m.homeId : m.awayId;
+          const r = rowOf(d, id);
+          const pic = home ? pd.homePic : pd.awayPic;
+          return { name: home ? m.home : m.away, crest: (await ref(home ? m.home : m.away, id)).crest ?? null, coach: coach(id), photo: pic ? await coachPhoto(pic) : null, pos: r?.position ?? null, points: r?.points ?? null, form: (r?.form ?? []) as FormResult[], goals: played ? scorers(id) : [] };
+        };
+        return {
+          kind: 'partida', mode: played ? 'pos' : 'pre', round: m.round, division: d.name, season,
+          venue: pd.venue ?? null, crowd: pd.crowd ?? null, date: m.date,
+          headline: gptHead ?? (played ? `${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}` : `${m.home} × ${m.away}`),
+          score: played ? [m.homeGoals!, m.awayGoals!] : null,
+          home: await side(true), away: await side(false),
+        } as ArtSpec;
+      }
       const hw = played && m.homeGoals! > m.awayGoals!;
       const aw = played && m.awayGoals! > m.homeGoals!;
       const hc = await crestColors(m.homeId);

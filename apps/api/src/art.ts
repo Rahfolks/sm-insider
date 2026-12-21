@@ -275,7 +275,20 @@ export type ArtSpec =
   | { kind: 'tecnicos'; mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: TecRow[] }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
+  | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
+
+export interface PartidaSide {
+  name: string;
+  crest: string | null;
+  coach: string | null;
+  photo: string | null;
+  pos: number | null;
+  points: number | null;
+  form: FormResult[];
+  /** "BELLINGHAM 2'" já agrupado por jogador */
+  goals: string[];
+}
 
 /** Jogo no placar estilo "ao vivo": placar ou status no centro, palpites do Bolão (1/X/2) e autores dos gols. */
 export interface ScoreGame {
@@ -2028,6 +2041,114 @@ function enqueteArt(s: Extract<ArtSpec, { kind: 'enquete' }>): string {
 </svg>`;
 }
 
+const WEEK = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+function dayLabel(d: string | null): string | null {
+  if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d)) return null;
+  const [y, m, dd] = d.slice(0, 10).split('-').map(Number);
+  const wd = new Date(Date.UTC(y!, m! - 1, dd!)).getUTCDay();
+  return `${WEEK[wd]} ${String(dd).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+}
+
+/** Placar de partida no formato da tela de jogo do SM (estádio, divisão, público, escudos, placar, técnicos e gols), com a nossa marca. */
+function partidaArt(s: Extract<ArtSpec, { kind: 'partida' }>): string {
+  const pos = s.mode === 'pos' && !!s.score;
+  const x0 = 40, x1 = W - 40, cw = x1 - x0;
+  const top = 268;
+  const lx = x0 + 190, rx = x1 - 190;
+  let b = '', defs = '';
+  // cabeçalho do card: estádio · divisão · público
+  const hy = top + 58;
+  b += text('Estádio', x0 + 40, hy, { font: F.body, size: 24, fill: '#B9B2D6' });
+  b += text(s.venue ?? `Casa do ${s.home.name}`, x0 + 40, hy + 40, { font: F.black, size: 34, fill: '#7FE0A8', maxWidth: 330 });
+  b += text(up(s.division), W / 2, hy + 22, { font: F.black, size: 34, fill: '#FFD23F', anchor: 'middle', tracking: 0.04 });
+  b += text(`RODADA ${s.round} · T${s.season}`, W / 2, hy + 56, { font: F.bold, size: 22, fill: '#B9B2D6', anchor: 'middle', tracking: 0.08 });
+  const rl = pos ? 'Público' : 'Data';
+  const rv = pos ? (s.crowd ?? '—') : (dayLabel(s.date) ?? 'Próxima rodada');
+  b += text(rl, x1 - 40, hy, { font: F.body, size: 24, fill: '#B9B2D6', anchor: 'end' });
+  b += text(rv, x1 - 40, hy + 40, { font: F.black, size: 34, fill: '#FFFFFF', anchor: 'end', maxWidth: 300 });
+  const dv = hy + 82;
+  b += `<rect x="${x0 + 40}" y="${dv}" width="${cw - 80}" height="2" fill="#FFFFFF" fill-opacity="0.16"/>`;
+  // escudos em caixas
+  const cy = dv + 140, box = 190;
+  for (const [side, cx] of [[s.home, lx], [s.away, rx]] as const) {
+    b += `<rect x="${cx - box / 2}" y="${cy - box / 2}" width="${box}" height="${box}" rx="30" fill="#1B1533" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2"/>`;
+    b += side.crest ? `<image href="${side.crest}" x="${cx - box * 0.38}" y="${cy - box * 0.38}" width="${box * 0.76}" height="${box * 0.76}" preserveAspectRatio="xMidYMid meet"/>` : crest(null, side.name, cx, cy, box * 0.7);
+  }
+  // placar e status
+  if (pos) b += text(`${s.score![0]} – ${s.score![1]}`, W / 2, cy + 52, { font: F.black, size: 158, fill: '#FFFFFF', anchor: 'middle' });
+  else b += text('×', W / 2, cy + 44, { font: F.black, size: 150, fill: '#FFFFFF', anchor: 'middle' });
+  const st = pos ? 'FIM DE JOGO' : 'PRÉ-JOGO';
+  const sw = width(st, F.black, 34, 0.06) + 56;
+  b += `<rect x="${W / 2 - sw / 2}" y="${cy + 92}" width="${sw}" height="58" rx="14" fill="${pos ? '#1F6B45' : '#6B4D0F'}"/>`;
+  b += text(st, W / 2, cy + 133, { font: F.black, size: 34, fill: pos ? '#7FFFB2' : '#FFD23F', anchor: 'middle', tracking: 0.06 });
+  // nomes dos clubes
+  const ny = cy + box / 2 + 56;
+  b += text(s.home.name, lx, ny, { font: F.black, size: 40, fill: '#7FE0A8', anchor: 'middle', maxWidth: 330 });
+  b += text(s.away.name, rx, ny, { font: F.black, size: 40, fill: '#7FE0A8', anchor: 'middle', maxWidth: 330 });
+  // técnicos: foto com coroa + nome
+  const ty = ny + 62, pr = 32;
+  const coachRow = (side: PartidaSide, cx: number, id: string) => {
+    const name = side.coach ? side.coach.replace(/^@/, '').replace(/\s*\.+$/, '') : 'Sem técnico';
+    const nw = Math.min(width(name, F.bodyBold, 28), 240);
+    const px = cx - (pr * 2 + 14 + nw) / 2 + pr;
+    defs += `<clipPath id="cp${id}"><circle cx="${px}" cy="${ty}" r="${pr}"/></clipPath>`;
+    let g = `<circle cx="${px}" cy="${ty}" r="${pr + 3}" fill="#FFFFFF" fill-opacity="0.85"/>`;
+    g += side.photo ? `<circle cx="${px}" cy="${ty}" r="${pr}" fill="#1A1A1F"/><image href="${side.photo}" x="${px - pr}" y="${ty - pr}" width="${pr * 2}" height="${pr * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#cp${id})"/>` : silhouette(px, ty, pr);
+    // coroa
+    const kx = px + pr * 0.62, ky = ty + pr * 0.62;
+    g += `<circle cx="${kx}" cy="${ky}" r="15" fill="#F2B705" stroke="#0B0820" stroke-width="3"/><path d="M${kx - 8} ${ky + 5} L${kx - 9} ${ky - 5} L${kx - 4} ${ky - 1} L${kx} ${ky - 7} L${kx + 4} ${ky - 1} L${kx + 9} ${ky - 5} L${kx + 8} ${ky + 5} Z" fill="#FFFFFF"/>`;
+    g += text(name, px + pr + 14, ty + 10, { font: F.bodyBold, size: 28, fill: '#E6E1F5', maxWidth: 240 });
+    return g;
+  };
+  b += coachRow(s.home, lx, 'h') + coachRow(s.away, rx, 'a');
+  // gols (pós) ou posição e forma (pré)
+  let gy = ty + 82;
+  let bottom = gy;
+  if (pos) {
+    const n = Math.max(s.home.goals.length, s.away.goals.length, 1);
+    s.home.goals.slice(0, 5).forEach((g, i) => (b += text(g, x0 + 40, gy + i * 42, { font: F.bold, size: 32, fill: '#FFFFFF', maxWidth: cw / 2 - 60 })));
+    s.away.goals.slice(0, 5).forEach((g, i) => (b += text(g, x1 - 40, gy + i * 42, { font: F.bold, size: 32, fill: '#FFFFFF', anchor: 'end', maxWidth: cw / 2 - 60 })));
+    if (!s.home.goals.length && !s.away.goals.length) b += text('SEM GOLS', W / 2, gy, { font: F.bold, size: 30, fill: '#B9B2D6', anchor: 'middle', tracking: 0.08 });
+    bottom = gy + (Math.min(n, 5) - 1) * 42 + 30;
+  } else {
+    for (const [side, cx] of [[s.home, lx], [s.away, rx]] as const) {
+      const line = [side.pos ? `${side.pos}º` : null, side.points !== null ? `${side.points} PTS` : null].filter(Boolean).join(' · ');
+      if (line) b += text(line, cx, gy, { font: F.black, size: 34, fill: '#FFFFFF', anchor: 'middle' });
+      const f = side.form.slice(-5), dw = 40;
+      f.forEach((r, i) => {
+        const dx = cx - (f.length * dw) / 2 + i * dw + dw / 2;
+        const col = r === 'V' ? '#2FD07F' : r === 'D' ? '#F0444B' : '#8C97A6';
+        b += `<rect x="${dx - 16}" y="${gy + 24}" width="32" height="32" rx="8" fill="${col}"/>`;
+        b += text(r, dx, gy + 49, { font: F.black, size: 22, fill: '#0B0820', anchor: 'middle' });
+      });
+    }
+    bottom = gy + 62;
+  }
+  const ch = bottom - top + 44;
+  const card = `<rect x="${x0}" y="${top}" width="${cw}" height="${ch}" rx="34" fill="#0B0820" fill-opacity="0.9" stroke="#8E2DE2" stroke-opacity="0.7" stroke-width="3"/>`;
+  // manchete abaixo do card
+  const lines = wrap(s.headline, F.black, 64, W - PAD * 2, 2);
+  const avail = H - 110 - (top + ch);
+  let hy2 = top + ch + Math.max(70, (avail - lines.length * 70) / 2 + 52);
+  let head = `<rect x="${x0}" y="${hy2 - 74}" width="${cw}" height="${lines.length * 70 + 50}" rx="26" fill="#0B0820" fill-opacity="0.72"/>`;
+  for (const l of lines) { head += text(up(l), W / 2, hy2, { font: F.black, size: 64, fill: '#FFFFFF', anchor: 'middle', maxWidth: cw - 60 }); hy2 += 70; }
+  const kick = `${pos ? 'PÓS-JOGO' : 'PRÉ-JOGO'} · RODADA ${s.round}`;
+  const kw = width(kick, F.bold, 30, 0.12) + 44;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>${defs}</defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.55"/>
+  ${brandLockup(W / 2, 104)}
+  <rect x="${(W - kw) / 2}" y="196" width="${kw}" height="50" rx="25" fill="url(#brand)"/>
+  ${text(kick, W / 2, 232, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
+  ${card}
+  ${b}
+  ${head}
+  ${brandAvatar(W / 2 - 132, H - 58, 30)}
+  ${text('@DONOSDABOLA', W / 2 - 90, H - 46, { font: F.black, size: 32, fill: '#FFFFFF', tracking: 0.08 })}
+</svg>`;
+}
+
 /** Silhueta neutra para quem não tem foto no SM. */
 function silhouette(cx: number, cy: number, r: number): string {
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#D9DEE5"/><circle cx="${cx}" cy="${cy - r * 0.22}" r="${r * 0.34}" fill="#8A929E"/><path d="M${cx - r * 0.62} ${cy + r * 0.78} Q${cx - r * 0.6} ${cy + r * 0.18} ${cx} ${cy + r * 0.16} Q${cx + r * 0.6} ${cy + r * 0.18} ${cx + r * 0.62} ${cy + r * 0.78} Z" fill="#8A929E"/>`;
@@ -2758,6 +2879,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return destaqueArt(spec);
     case 'tecnicos':
       return tecnicosArt(spec);
+    case 'partida':
+      return partidaArt(spec);
     case 'enquete':
       return enqueteArt(spec);
     case 'mercadoBola':

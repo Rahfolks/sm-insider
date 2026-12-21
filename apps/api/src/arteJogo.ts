@@ -23,7 +23,7 @@ export function registerArteJogo(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ matchId: z.string().min(1).max(40), headline: z.string().trim().max(80).optional(), avoid: z.array(z.string().max(300)).max(20).default([]) }).parse(req.body);
+    const b = z.object({ matchId: z.string().min(1).max(40), headline: z.string().trim().max(80).optional(), avoid: z.array(z.string().max(300)).max(20).default([]), style: z.enum(['partida', 'capa']).default('partida') }).parse(req.body);
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
     const view = await loadLeagueView(ctx, league);
     const f = findMatch(view, b.matchId);
@@ -85,7 +85,7 @@ export function registerArteJogo(app: FastifyInstance, ctx: AppContext) {
       tone: 'provocativo',
       title: headline,
       body: caption,
-      data: { plain: true, match: m.smId, mode, headline },
+      data: { plain: true, match: m.smId, mode, headline, style: b.style, ...(b.style === 'partida' ? { partida: await partidaInfo(ctx, id, m) } : {}) },
       missing: [],
       actorId: u.id,
     });
@@ -131,4 +131,33 @@ export function ruleQuestions(mode: 'pre' | 'pos', home: string, away: string, h
     away: draw ? POS_DRAW : homeWon ? POS_LOSE : POS_WIN,
     cta: `${t}: quem fugir da pergunta assina o atestado 🎙️`,
   };
+}
+
+/** Estádio e público do relatório do SM e fotos dos técnicos (ranking do SM), para a arte no formato da tela de jogo. */
+async function partidaInfo(ctx: AppContext, leagueId: string, m: { smId: string; homeId: string; awayId: string; played: boolean }) {
+  const out: { venue: string | null; crowd: string | null; homePic: string | null; awayPic: string | null } = { venue: null, crowd: null, homePic: null, awayPic: null };
+  try {
+    const fix = Number(m.smId);
+    if (m.played && Number.isFinite(fix)) {
+      const { data } = await ctx.db.from('match_reports').select('data').eq('league_id', leagueId).eq('sm_fix_id', fix).maybeSingle();
+      const d = (data?.data ?? {}) as { stadium?: string; crowd?: string };
+      if (d.stadium) out.venue = String(d.stadium);
+      if (d.crowd) out.crowd = String(d.crowd).replace(/,/g, '.');
+    }
+    if (!out.venue) {
+      const { data } = await ctx.db.from('match_reports').select('data').eq('league_id', leagueId).eq('home_club', m.homeId).not('data->>stadium', 'is', null).order('sm_fix_id', { ascending: false }).limit(1);
+      const st = (data?.[0]?.data as { stadium?: string } | undefined)?.stadium;
+      if (st) out.venue = String(st);
+    }
+    const { data: h } = await ctx.db.from('league_history').select('best').eq('league_id', leagueId).maybeSingle();
+    const best = (h?.best ?? {}) as { custID?: unknown[]; clubID?: unknown[]; pics?: Record<string, string> };
+    (best.clubID ?? []).forEach((club, i) => {
+      const pic = best.pics?.[String(best.custID?.[i])] ?? null;
+      if (String(club) === m.homeId) out.homePic = pic;
+      if (String(club) === m.awayId) out.awayPic = pic;
+    });
+  } catch {
+    /* arte sai sem estádio/foto */
+  }
+  return out;
 }
