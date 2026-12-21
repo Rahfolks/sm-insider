@@ -108,7 +108,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       if (mode === 'resposta') return null;
       const played = m.played && m.homeGoals !== null && m.awayGoals !== null;
       if (c.programKey === 'arte_jogo' && c.data.style === 'partida') {
-        const pd = (c.data.partida ?? {}) as { venue?: string | null; crowd?: string | null; homePic?: string | null; awayPic?: string | null };
+        const pd = (c.data.partida ?? {}) as { venue?: string | null; crowd?: string | null; poss?: [number, number] | null; homePic?: string | null; awayPic?: string | null };
         const scorers = (clubId: string) => {
           const by = new Map<string, number[]>();
           for (const g of m.goals.filter((x) => x.smClubId === clubId)) {
@@ -126,7 +126,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         };
         return {
           kind: 'partida', mode: played ? 'pos' : 'pre', round: m.round, division: d.name, season,
-          venue: pd.venue ?? null, crowd: pd.crowd ?? null, date: m.date,
+          venue: pd.venue ?? null, crowd: pd.crowd ?? null, poss: played ? (pd.poss ?? null) : null, date: m.date,
           headline: gptHead ?? (played ? `${m.home} ${m.homeGoals}×${m.awayGoals} ${m.away}` : `${m.home} × ${m.away}`),
           score: played ? [m.homeGoals!, m.awayGoals!] : null,
           home: await side(true), away: await side(false),

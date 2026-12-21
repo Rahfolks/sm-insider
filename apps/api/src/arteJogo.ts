@@ -135,12 +135,14 @@ export function ruleQuestions(mode: 'pre' | 'pos', home: string, away: string, h
 
 /** Estádio e público do relatório do SM e fotos dos técnicos (ranking do SM), para a arte no formato da tela de jogo. */
 async function partidaInfo(ctx: AppContext, leagueId: string, m: { smId: string; homeId: string; awayId: string; played: boolean }) {
-  const out: { venue: string | null; crowd: string | null; homePic: string | null; awayPic: string | null } = { venue: null, crowd: null, homePic: null, awayPic: null };
+  const out: { venue: string | null; crowd: string | null; poss: [number, number] | null; homePic: string | null; awayPic: string | null } = { venue: null, crowd: null, poss: null, homePic: null, awayPic: null };
   try {
     const fix = Number(m.smId);
     if (m.played && Number.isFinite(fix)) {
       const { data } = await ctx.db.from('match_reports').select('data').eq('league_id', leagueId).eq('sm_fix_id', fix).maybeSingle();
-      const d = (data?.data ?? {}) as { stadium?: string; crowd?: string };
+      const d = (data?.data ?? {}) as { stadium?: string; crowd?: string; poss?: unknown[] };
+      const ps = (d.poss ?? []).map(Number);
+      if (ps.length === 2 && ps.every((x) => Number.isFinite(x)) && ps[0]! + ps[1]! > 0) out.poss = [ps[0]!, ps[1]!];
       if (d.stadium) out.venue = String(d.stadium);
       if (d.crowd) out.crowd = String(d.crowd).replace(/,/g, '.');
     }

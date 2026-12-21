@@ -275,7 +275,7 @@ export type ArtSpec =
   | { kind: 'tecnicos'; mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: TecRow[] }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
-  | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
+  | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
 export interface PartidaSide {
@@ -2110,6 +2110,19 @@ function partidaArt(s: Extract<ArtSpec, { kind: 'partida' }>): string {
     s.away.goals.slice(0, 5).forEach((g, i) => (b += text(g, x1 - 40, gy + i * 42, { font: F.bold, size: 32, fill: '#FFFFFF', anchor: 'end', maxWidth: cw / 2 - 60 })));
     if (!s.home.goals.length && !s.away.goals.length) b += text('SEM GOLS', W / 2, gy, { font: F.bold, size: 30, fill: '#B9B2D6', anchor: 'middle', tracking: 0.08 });
     bottom = gy + (Math.min(n, 5) - 1) * 42 + 30;
+    if (s.poss) {
+      const [ph, pa] = s.poss, tot = ph + pa || 1;
+      const by = bottom + 58, bx = x0 + 40, bw = cw - 80, bh = 26;
+      b += `<rect x="${x0 + 40}" y="${bottom + 22}" width="${cw - 80}" height="2" fill="#FFFFFF" fill-opacity="0.16"/>`;
+      b += text('POSSE DE BOLA', W / 2, by + 6, { font: F.bold, size: 26, fill: '#B9B2D6', anchor: 'middle', tracking: 0.1 });
+      b += text(`${ph}%`, bx, by + 10, { font: F.black, size: 44, fill: '#FFFFFF' });
+      b += text(`${pa}%`, bx + bw, by + 10, { font: F.black, size: 44, fill: '#FFFFFF', anchor: 'end' });
+      const hw = Math.round((bw * ph) / tot);
+      const ty2 = by + 30;
+      defs += `<clipPath id="possClip"><rect x="${bx}" y="${ty2}" width="${bw}" height="${bh}" rx="${bh / 2}"/></clipPath>`;
+      b += `<g clip-path="url(#possClip)"><rect x="${bx}" y="${ty2}" width="${bw}" height="${bh}" fill="#3A3157"/><rect x="${bx}" y="${ty2}" width="${hw}" height="${bh}" fill="${ph >= pa ? '#7FE0A8' : '#8E7CC3'}"/><rect x="${bx + hw}" y="${ty2}" width="${bw - hw}" height="${bh}" fill="${pa > ph ? '#7FE0A8' : '#8E7CC3'}"/><rect x="${bx + hw - 2}" y="${ty2}" width="4" height="${bh}" fill="#0B0820"/></g>`;
+      bottom = ty2 + bh + 4;
+    }
   } else {
     for (const [side, cx] of [[s.home, lx], [s.away, rx]] as const) {
       const line = [side.pos ? `${side.pos}º` : null, side.points !== null ? `${side.points} PTS` : null].filter(Boolean).join(' · ');
@@ -2129,7 +2142,7 @@ function partidaArt(s: Extract<ArtSpec, { kind: 'partida' }>): string {
   // manchete abaixo do card
   const lines = wrap(s.headline, F.black, 64, W - PAD * 2, 2);
   const avail = H - 110 - (top + ch);
-  let hy2 = top + ch + Math.max(70, (avail - lines.length * 70) / 2 + 52);
+  let hy2 = top + ch + Math.max(104, (avail - lines.length * 70) / 2 + 52);
   let head = `<rect x="${x0}" y="${hy2 - 74}" width="${cw}" height="${lines.length * 70 + 50}" rx="26" fill="#0B0820" fill-opacity="0.72"/>`;
   for (const l of lines) { head += text(up(l), W / 2, hy2, { font: F.black, size: 64, fill: '#FFFFFF', anchor: 'middle', maxWidth: cw - 60 }); hy2 += 70; }
   const kick = `${pos ? 'PÓS-JOGO' : 'PRÉ-JOGO'} · RODADA ${s.round}`;
