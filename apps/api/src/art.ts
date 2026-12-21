@@ -2143,8 +2143,8 @@ function partidaArt(s: Extract<ArtSpec, { kind: 'partida' }>): string {
   const lines = wrap(s.headline, F.black, 64, W - PAD * 2, 2);
   const avail = H - 110 - (top + ch);
   let hy2 = top + ch + Math.max(104, (avail - lines.length * 70) / 2 + 52);
-  let head = `<rect x="${x0}" y="${hy2 - 74}" width="${cw}" height="${lines.length * 70 + 50}" rx="26" fill="#0B0820" fill-opacity="0.72"/>`;
-  for (const l of lines) { head += text(up(l), W / 2, hy2, { font: F.black, size: 64, fill: '#FFFFFF', anchor: 'middle', maxWidth: cw - 60 }); hy2 += 70; }
+  let head = `<rect x="${x0}" y="${hy2 - 74}" width="${cw}" height="${lines.length * 70 + 50}" rx="26" fill="#0B0820" fill-opacity="0.85" stroke="#FFD23F" stroke-opacity="0.6" stroke-width="3"/>`;
+  for (const l of lines) { head += text(up(l), W / 2, hy2, { font: F.black, size: 64, fill: '#FFD23F', anchor: 'middle', maxWidth: cw - 60 }); hy2 += 70; }
   const kick = `${pos ? 'PÓS-JOGO' : 'PRÉ-JOGO'} · RODADA ${s.round}`;
   const kw = width(kick, F.bold, 30, 0.12) + 44;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
