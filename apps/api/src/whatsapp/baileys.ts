@@ -94,6 +94,13 @@ export class BaileysDriver implements WhatsAppDriver {
           await clear().catch(() => undefined);
           return this.set({ state: 'logged_out', lastError: 'Sessão encerrada no celular. Gere um novo QR code.' });
         }
+        // outra instância (deploy sobreposto) assumiu a sessão: espera a antiga sair em vez de brigar pela conexão
+        if (code === DisconnectReason.connectionReplaced) {
+          const wait = 45_000 + Math.floor(Math.random() * 15_000);
+          this.set({ state: 'reconnecting', lastError: `Sessão aberta em outro lugar (troca de versão). Nova tentativa em ${Math.round(wait / 1000)}s.` });
+          setTimeout(() => this.start().catch((e: Error) => this.set({ state: 'error', lastError: e.message })), wait);
+          return;
+        }
         if (this.retries >= MAX_RETRIES) {
           return this.set({ state: 'error', lastError: `Sem conexão após ${MAX_RETRIES} tentativas (código ${code ?? '?'}).` });
         }
