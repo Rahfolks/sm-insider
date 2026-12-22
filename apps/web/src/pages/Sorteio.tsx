@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react';
+import { api, useAsync } from '../lib';
+import { ErrorBox, Icon, Loading, useApp, useToast } from '../ui';
+import { approveWithEdits } from './EditBody';
+import { PublishPanel } from './Editorial';
+import type { ContentRow } from './Insider';
+
+type Club = { name: string; smClubId: string };
+type Pick = { n: number; pot: number; coach: string; club: string; smClubId: string; division: 1 | 2 };
+type Draw = {
+  id: string; title: string; status: 'draft' | 'locked' | 'done'; pots: Club[][]; coaches: Array<{ id: string; name: string }>; commit: string | null;
+  total: number; revealed: number; autoEvery: number | null; picks: Pick[]; publicLink: string | null; contentId: string | null;
+  links: Array<{ coachId: string; coach: string; link: string; opened: boolean }>;
+};
+
+const crest = (id: string) => `/crests/${id}.png`;
+const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
+
+/** Sorteio estilo Champions: monta os potes, lacra o resultado, gera um link por técnico e conduz a cerimônia. */
+export function Sorteio() {
+  const { league } = useApp();
+  const toast = useToast();
+  const q = useAsync(() => api<{ draw: Draw | null }>(`/leagues/${league.id}/draws`), [league.id]);
+  const [d, setD] = useState<Draw | null>(null);
+  const [busy, setBusy] = useState('');
+  const [sel, setSel] = useState<string | null>(null);
+  const [every, setEvery] = useState(8);
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const [post, setPost] = useState<{ id: string; body: string; art: string | null } | null>(null);
+
+  useEffect(() => { if (q.data) setD(q.data.draw); }, [q.data]);
+  // durante a cerimônia, acompanha as bolinhas abrindo
+  useEffect(() => {
+    if (d?.status !== 'locked') return;
+    const t = window.setInterval(() => { void api<{ draw: Draw | null }>(`/leagues/${league.id}/draws`).then((r) => r.draw && setD(r.draw)).catch(() => undefined); }, 3000);
+    return () => window.clearInterval(t);
+  }, [d?.status, league.id]);
+
+  const run = async (k: string, fn: () => Promise<{ draw: Draw }>) => {
+    setBusy(k);
+    try { setD((await fn()).draw); } catch (e) { toast((e as Error).message, true); } finally { setBusy(''); }
+  };
+  const create = () => run('create', () => api(`/leagues/${league.id}/draws`, { method: 'POST', body: {} }));
+  const act = (action: string, extra: Record<string, unknown> = {}) => run(action, () => api(`/leagues/${league.id}/draws/${d!.id}/action`, { method: 'POST', body: { action, ...extra } }));
+  const swap = async (cid: string) => {
+    if (!d || d.status !== 'draft') return;
+    if (!sel) return setSel(cid);
+    if (sel === cid) return setSel(null);
+    const a = sel;
+    setSel(null);
+    await run('swap', () => api(`/leagues/${league.id}/draws/${d.id}`, { method: 'PATCH', body: { swap: [a, cid] } }));
+  };
+  const gerarPost = async () => {
+    setBusy('post');
+    try { setPost(await api(`/leagues/${league.id}/draws/${d!.id}/post`, { method: 'POST', body: {} })); } catch (e) { toast((e as Error).message, true); } finally { setBusy(''); }
+  };
+  const mensagem = (l: Draw['links'][number]) =>
+    `🎰 *${d!.title}*\n\nFala, ${l.coach}! Esse é o SEU link do sorteio. Abre e acompanha ao vivo a sua bolinha saindo:\n${l.link}\n\n🔐 O resultado já está lacrado. Ninguém mexe, nem o ADM.`;
+
+  if (publishing)
+    return (
+      <div className="wrap">
+        <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar · {publishing.title}</h2>
+        <PublishPanel item={publishing} onDone={() => { toast('Pronto.'); setPublishing(null); }} />
+      </div>
+    );
+  if (q.error) return <div className="wrap"><ErrorBox error={q.error} retry={q.reload} /></div>;
+  if (q.loading && !q.data) return <div className="wrap"><Loading lines={6} /></div>;
+
+  if (!d)
+    return (
+      <div className="wrap">
+        <h2 className="h2">🎰 Sorteio da liga</h2>
+        <p className="muted">Sorteio no estilo Champions: 5 potes de 4 clubes, 2 de cada pote para cada divisão, cada técnico com o próprio link para acompanhar ao vivo. Use os 20 técnicos atuais para testar antes de mandar para a nova liga.</p>
+        <button className="btn pri" disabled={!!busy} onClick={create}>{busy ? <span className="spin" /> : 'Criar sorteio de teste'}</button>
+      </div>
+    );
+
+  const n = d.revealed;
+  const statusTxt = d.status === 'draft' ? 'Montando os potes' : d.status === 'locked' ? `Cerimônia: ${n} de ${d.total} bolinhas abertas${d.autoEvery ? ` · automático a cada ${d.autoEvery}s` : ''}` : 'Sorteio encerrado';
+
+  return (
+    <div className="wrap so">
+      <h2 className="h2">🎰 {d.title}</h2>
+      <div className={`so-status ${d.status}`}>{statusTxt}</div>
+
+      {d.status === 'draft' && (
+        <>
+          <p className="muted">Toque em um clube e depois em outro para trocar os dois de lugar. Quando os potes estiverem certos, lacre o sorteio: o resultado é gerado e guardado com um código, e ninguém consegue mudar depois.</p>
+          <div className="so-pots">
+            {d.pots.map((p, i) => (
+              <div key={i} className="so-pot">
+                <div className="so-pot-h">Pote {i + 1}</div>
+                {p.map((c) => (
+                  <button key={c.smClubId} className={`so-club ${sel === c.smClubId ? 'sel' : ''}`} onClick={() => swap(c.smClubId)} disabled={busy === 'swap'}>
+                    <img src={crest(c.smClubId)} alt="" /> <span>{c.name}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <p className="muted">{d.coaches.length} técnicos entram na urna: {d.coaches.map((c) => c.name).join(', ')}.</p>
+          <button className="btn pri" disabled={!!busy} onClick={() => act('lock')}>{busy === 'lock' ? <span className="spin" /> : '🔐 Lacrar sorteio e gerar os links'}</button>
+        </>
+      )}
+
+      {d.status !== 'draft' && (
+        <>
+          <div className="so-card">
+            <h3>Cerimônia</h3>
+            <div className="so-actions">
+              <button className="btn pri" disabled={!!busy || d.status === 'done'} onClick={() => act('reveal')}>{busy === 'reveal' ? <span className="spin" /> : '⚪ Abrir próxima bolinha'}</button>
+              {d.autoEvery ? (
+                <button className="btn" disabled={!!busy || d.status === 'done'} onClick={() => act('pause')}>⏸ Pausar automático</button>
+              ) : (
+                <span className="so-auto">
+                  <button className="btn" disabled={!!busy || d.status === 'done'} onClick={() => act('auto', { every })}>▶ Automático</button>
+                  <select className="in" value={every} onChange={(e) => setEvery(Number(e.target.value))}>
+                    {[5, 8, 12, 20, 30, 60].map((s) => <option key={s} value={s}>a cada {s}s</option>)}
+                  </select>
+                </span>
+              )}
+              <button className="btn" disabled={!!busy || d.status === 'done'} onClick={() => act('all')}>⏭ Revelar tudo</button>
+              <button className="btn" disabled={!!busy} onClick={() => { if (window.confirm('Reiniciar apaga o resultado lacrado e volta para os potes. Os links dos técnicos continuam os mesmos.')) void act('reset'); }}>↺ Reiniciar teste</button>
+            </div>
+            {d.publicLink && (
+              <p className="so-link">Link geral (para quem só quer assistir): <a href={d.publicLink} target="_blank" rel="noreferrer">abrir</a> · <button className="lnk" onClick={async () => toast((await copy(d.publicLink!)) ? 'Link copiado.' : d.publicLink!)}>copiar</button></p>
+            )}
+            {d.commit && <p className="so-commit">🔐 Código lacrado: <code>{d.commit.slice(0, 16)}…</code></p>}
+          </div>
+
+          <div className="so-card">
+            <h3>Links dos técnicos</h3>
+            <p className="muted">Cada técnico vê o próprio clube em destaque quando a bolinha dele sair. Para o teste, abra alguns links você mesmo.</p>
+            <div className="so-links">
+              {d.links.map((l) => (
+                <div key={l.coachId} className="so-lrow">
+                  <span className={`dot ${l.opened ? 'on' : ''}`} title={l.opened ? 'Já abriu' : 'Ainda não abriu'} />
+                  <b>{l.coach}</b>
+                  <a href={l.link} target="_blank" rel="noreferrer">abrir</a>
+                  <button className="lnk" onClick={async () => toast((await copy(mensagem(l))) ? `Mensagem do ${l.coach} copiada.` : l.link)}>copiar mensagem</button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {d.picks.length > 0 && (
+            <div className="so-card">
+              <h3>{d.status === 'done' ? 'Resultado' : `Já saíram (${n})`}</h3>
+              <div className="so-res">
+                {([1, 2] as const).map((k) => (
+                  <div key={k}>
+                    <div className="so-res-h">Divisão {k}</div>
+                    {d.picks.slice(0, n).filter((p) => p.division === k).map((p) => (
+                      <div key={p.n} className="so-rrow"><img src={crest(p.smClubId)} alt="" /><b>{p.club}</b><span>{p.coach}</span><em>P{p.pot}</em></div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {d.status === 'done' && (
+            <div className="so-card">
+              <h3>Post do resultado</h3>
+              {!post ? (
+                <button className="btn pri" disabled={!!busy} onClick={gerarPost}>{busy === 'post' ? <span className="spin" /> : '🖼️ Gerar post com arte'}</button>
+              ) : (
+                <>
+                  {post.art && <img src={post.art} alt="Arte do sorteio" className="so-art" />}
+                  <pre className="so-body">{post.body}</pre>
+                  <button className="btn pri" onClick={async () => { try { await approveWithEdits(post.id, d.title, post.body, false); } catch (e) { return toast((e as Error).message, true); } setPublishing({ id: post.id, status: 'approved', title: d.title, body: post.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'sorteio', name: 'Sorteio da liga' }, publications: [] } as unknown as ContentRow); }}>Enviar para um grupo</button>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

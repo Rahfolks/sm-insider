@@ -275,8 +275,11 @@ export type ArtSpec =
   | { kind: 'tecnicos'; mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: TecRow[] }
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
+  | { kind: 'sorteio'; title: string; d1: SorteioRow[]; d2: SorteioRow[] }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
+
+export interface SorteioRow { pot: number; club: string; coach: string; crest: string | null }
 
 export interface PartidaSide {
   name: string;
@@ -2162,6 +2165,43 @@ function partidaArt(s: Extract<ArtSpec, { kind: 'partida' }>): string {
 </svg>`;
 }
 
+/** Resultado do sorteio: as duas divisões lado a lado, clube + técnico, com o pote de origem. */
+function sorteioArt(s: Extract<ArtSpec, { kind: 'sorteio' }>): string {
+  const colW = (W - PAD * 2 - 24) / 2;
+  const top = 360, rh = 80;
+  let b = '';
+  const col = (rows: SorteioRow[], x: number, label: string, sub: string, accent: string) => {
+    let g = `<rect x="${x}" y="${top - 74}" width="${colW}" height="${rows.length * rh + 96}" rx="28" fill="#0B0820" fill-opacity="0.86" stroke="${accent}" stroke-opacity="0.7" stroke-width="3"/>`;
+    g += text(label, x + colW / 2, top - 34, { font: F.black, size: 34, fill: accent, anchor: 'middle', tracking: 0.04 });
+    g += text(sub, x + colW / 2, top - 6, { font: F.bold, size: 20, fill: '#B9B2D6', anchor: 'middle', tracking: 0.1 });
+    rows.forEach((r, i) => {
+      const y = top + 14 + i * rh;
+      if (i) g += `<rect x="${x + 24}" y="${y - 6}" width="${colW - 48}" height="1.5" fill="#FFFFFF" fill-opacity="0.1"/>`;
+      g += r.crest ? `<image href="${r.crest}" x="${x + 22}" y="${y + 6}" width="56" height="56" preserveAspectRatio="xMidYMid meet"/>` : crest(null, r.club, x + 50, y + 34, 52);
+      g += text(r.club, x + 92, y + 32, { font: F.black, size: 28, fill: '#FFFFFF', maxWidth: colW - 170 });
+      g += text(`@${r.coach.replace(/^@/, '')}`, x + 92, y + 62, { font: F.bodyBold, size: 22, fill: '#E6E1F5', maxWidth: colW - 170 });
+      g += `<rect x="${x + colW - 66}" y="${y + 20}" width="44" height="30" rx="8" fill="#2A2245"/>`;
+      g += text(`P${r.pot}`, x + colW - 44, y + 42, { font: F.black, size: 20, fill: accent, anchor: 'middle' });
+    });
+    return g;
+  };
+  b += col(s.d1, PAD, 'DIVISÃO 1', 'CHAMPIONS LEAGUE', '#FFD23F');
+  b += col(s.d2, PAD + colW + 24, 'DIVISÃO 2', 'EUROPA LEAGUE', '#7FE0A8');
+  const kick = 'RESULTADO DO SORTEIO';
+  const kw = width(kick, F.bold, 30, 0.12) + 44;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient></defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.55"/>
+  ${brandLockup(W / 2, 104)}
+  <rect x="${(W - kw) / 2}" y="196" width="${kw}" height="50" rx="25" fill="url(#brand)"/>
+  ${text(kick, W / 2, 232, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
+  ${b}
+  ${brandAvatar(W / 2 - 132, H - 58, 30)}
+  ${text('@DONOSDABOLA', W / 2 - 90, H - 46, { font: F.black, size: 32, fill: '#FFFFFF', tracking: 0.08 })}
+</svg>`;
+}
+
 /** Silhueta neutra para quem não tem foto no SM. */
 function silhouette(cx: number, cy: number, r: number): string {
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#D9DEE5"/><circle cx="${cx}" cy="${cy - r * 0.22}" r="${r * 0.34}" fill="#8A929E"/><path d="M${cx - r * 0.62} ${cy + r * 0.78} Q${cx - r * 0.6} ${cy + r * 0.18} ${cx} ${cy + r * 0.16} Q${cx + r * 0.6} ${cy + r * 0.18} ${cx + r * 0.62} ${cy + r * 0.78} Z" fill="#8A929E"/>`;
@@ -2894,6 +2934,8 @@ export function artworkSvg(spec: ArtSpec): string {
       return tecnicosArt(spec);
     case 'partida':
       return partidaArt(spec);
+    case 'sorteio':
+      return sorteioArt(spec);
     case 'enquete':
       return enqueteArt(spec);
     case 'mercadoBola':

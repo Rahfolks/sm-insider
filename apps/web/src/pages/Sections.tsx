@@ -22,6 +22,7 @@ import { Copas } from './Copas';
 import { TimeRodada } from './TimeRodada';
 import { Atualizacoes } from './Atualizacoes';
 import { MercadoBola } from './MercadoBola';
+import { Sorteio } from './Sorteio';
 import { Tecnicos } from './Tecnicos';
 import { EnquetesRodada } from './EnquetesRodada';
 import { Setorista } from './Setorista';
@@ -107,6 +108,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
       { key: 'time', title: 'Time da Rodada', text: 'Melhor 11 pelas notas do SM, craque, técnico e bagre da rodada.', hot: true },
       { key: 'craque', title: 'Craque da Rodada', text: 'Quatro candidatos, votação no grupo e arte do vencedor.' },
       { key: 'enquetes', title: 'Enquetes da Rodada', text: 'Uma enquete por jogo da rodada anterior, sobre o lance que deu o que falar. Técnico contra técnico.', hot: true },
+      { key: 'sorteio', title: 'Sorteio da liga', text: 'Sorteio estilo Champions: potes, resultado lacrado, link para cada técnico acompanhar ao vivo e arte do resultado.', hot: true },
       { key: 'tecnicos', title: 'Ranking dos Técnicos', text: 'Ranking oficial do SM, os 3 com mais títulos e a fila do título, com arte e os técnicos marcados.', hot: true },
     ],
   },
@@ -178,6 +180,7 @@ export function Criar() {
   if (k === 'mercado') return <>{back}<MercadoDia /></>;
   if (k === 'mercadobola') return <>{back}<MercadoBola /></>;
   if (k === 'tecnicos') return <>{back}<Tecnicos /></>;
+  if (k === 'sorteio') return <>{back}<Sorteio /></>;
   if (k === 'enquetes') return <>{back}<EnquetesRodada /></>;
   if (k === 'setorista_fake') return <>{back}<Setorista /></>;
   if (k === 'stats') return <>{back}<Stats /></>;

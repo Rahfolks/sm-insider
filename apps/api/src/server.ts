@@ -25,6 +25,7 @@ import { registerScout } from './scout.js';
 import { registerMercadoBola } from './mercadoBola.js';
 import { registerSetorista } from './setorista.js';
 import { registerCoachRank } from './coachRank.js';
+import { registerSorteio } from './sorteio.js';
 import { registerCobranca } from './cobranca.js';
 import { registerTrechos } from './trechos.js';
 import { registerRodada } from './rodada.js';
@@ -86,6 +87,7 @@ export async function buildApp(ctx: AppContext) {
   registerMercadoBola(app, ctx);
   registerSetorista(app, ctx);
   registerCoachRank(app, ctx);
+  registerSorteio(app, ctx);
   registerCobranca(app, ctx);
   registerTrechos(app, ctx);
   registerRodada(app, ctx);

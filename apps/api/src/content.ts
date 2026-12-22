@@ -126,6 +126,12 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       if (hi) (side as { heroCrest?: string }).heroCrest = hi;
     }
   }
+  if (spec.kind === 'sorteio') {
+    for (const r of [...spec.d1, ...spec.d2]) {
+      const hi = await hiResCrest(ctx, r.club).catch(() => null);
+      if (hi) r.crest = hi;
+    }
+  }
   if (spec.kind === 'partida') {
     for (const side of [spec.home, spec.away]) {
       const hi = await hiResCrest(ctx, side.name).catch(() => null);

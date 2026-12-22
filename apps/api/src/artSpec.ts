@@ -334,6 +334,12 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const items = await Promise.all(e.items.map(async (it) => ({ ...it, homeCrest: (await ref(it.home, it.homeId)).crest ?? null, awayCrest: (await ref(it.away, it.awayId)).crest ?? null })));
       return { kind: 'enquete', round: e.round, division: e.division, items } as ArtSpec;
     }
+    case 'sorteio': {
+      const t = c.data.sorteio as { title: string; picks: Array<{ pot: number; club: string; smClubId: string; coach: string; division: 1 | 2 }> } | undefined;
+      if (!t) break;
+      const rows = await Promise.all([...t.picks].sort((a, b) => a.pot - b.pot).map(async (p) => ({ ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null })));
+      return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
+    }
     case 'tecnicos_ranking': {
       const t = c.data.tecnicos as { mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: Array<{ pic?: string | null; coach: string; club: string; clubId: string; points: number; avg: number; games: number; rank: number; titles: number; list: string }> } | undefined;
       if (!t) break;
