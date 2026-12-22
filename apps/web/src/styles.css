@@ -1328,10 +1328,19 @@ html[data-league-theme='uel'] .top { background: linear-gradient(90deg, #0b0b0b,
 .div-hero span { display: block; padding: 6px 10px; font-size: 12px; font-weight: 800; color: #fff; background: #0b0b0b; }
 .div-hero.on { opacity: 1; border-color: var(--brand); }
 @media (max-width: 640px) { .div-heroes { grid-template-columns: 1fr; } .div-hero:not(.on) img { aspect-ratio: 6 / 1; } }
-.tile.art { padding: 0; overflow: hidden; border: 0; background: #000; min-height: 0; }
-.tile.art img { display: block; width: 100%; height: 168px; object-fit: contain; }
-html[data-league-theme='uel'] .tile.art { background: #0b0b0b; }
-html[data-league-theme='ucl'] .tile.art { background: #06163f; }
+/* Criar: cards ilustrados (Champions / Europa League) */
+.tiles.art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile.art { display: block; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: #000; min-height: 0; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.tile.art img { display: block; width: 100%; height: auto; }
+.tile.art:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6); }
+.tile.art:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+html[data-league-theme='ucl'] .tile.art.k-assunto { grid-column: 1 / -1; }
+html[data-league-theme] .cgroup-h { border-top: 0; padding-top: 0; margin-bottom: 10px; align-items: center; }
+html[data-league-theme] .cgroup-h h2 { font-style: italic; }
+html[data-league-theme] .cgroup-h h2::before { content: '// '; color: var(--brand); }
+html[data-league-theme='ucl'] .cgroup-h h2::before { color: #3d7bff; }
+html[data-league-theme='uel'] .cgroup-h h2::before { color: #ff7900; }
+@media (max-width: 560px) { .tiles.art-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ——— Início: Champions / Europa na mesma tela ——— */
 .div-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
