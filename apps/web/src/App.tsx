@@ -171,9 +171,6 @@ function Shell({ me }: { me: Me }) {
   const divBrand = league?.branding?.divisions?.[divVis];
   const brand = league?.branding?.theme ? { ...league.branding, ...(divBrand ?? {}) } : null;
   ACTIVE_BRAND = brand;
-  // aplica o tema já na renderização (antes dos filhos), para emblema/banners nunca mostrarem a divisão anterior
-  if (brand?.theme) document.documentElement.dataset.leagueTheme = brand.theme;
-  else delete document.documentElement.dataset.leagueTheme;
   const [mode, toggleMode] = useMode();
   useEffect(() => {
     const on = () => document.body.classList.toggle('scrolled', window.scrollY > 8);
@@ -257,7 +254,7 @@ function Shell({ me }: { me: Me }) {
                 {me.leagues.flatMap((l) =>
                   l.branding?.divisions
                     ? Object.entries(l.branding.divisions).map(([k, b]) => (
-                        <option key={`${l.id}:${k}`} value={`${l.id}:${k}`}>{(b.title ?? l.name).replace(/\s+League$/i, '')} · D{k}</option>
+                        <option key={`${l.id}:${k}`} value={`${l.id}:${k}`}>{b.title ?? l.name} · D{k}</option>
                       ))
                     : [<option key={l.id} value={`${l.id}:`}>{l.name} · T{l.season}</option>],
                 )}
