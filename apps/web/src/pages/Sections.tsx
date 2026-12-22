@@ -4,7 +4,6 @@ import { useToast } from '../ui';
 import { go, useHash } from '../lib';
 import { atLeast, useApp } from '../ui';
 import { Dashboard } from './Dashboard';
-import { LeagueFeatureCard, nextRoundOf, ThemeBanner, currentTheme, type BannerKind } from '../theme';
 import { Insider } from './Insider';
 import { Radar } from './Radar';
 import { Editorial } from './Editorial';
@@ -67,22 +66,6 @@ function useSub(tabs: Tab[]): string {
 }
 
 /* ---------- Início ---------- */
-/** Banner institucional da divisão + próxima rodada (só com calendário real; sem dado, avisa). */
-function HomeBanners() {
-  const { league, view, division } = useApp();
-  const t = currentTheme();
-  if (t === 'donos') return null;
-  const b = division ? league.branding?.divisions?.[division] : null;
-  const next = nextRoundOf(view as never, division ?? '1');
-  const when = next ? new Date(`${next.date}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) : null;
-  return (
-    <div className="wrap home-bn">
-      <ThemeBanner kind="institucional" title={b?.title ?? league.name} subtitle={`D${division ?? '1'} · ${division === '2' ? 'Divisão de acesso' : 'Divisão principal'} · Temporada ${league.season}`} />
-      <ThemeBanner kind="proxima" title={next ? `Rodada ${next.round}` : 'Calendário a sincronizar'} subtitle={next ? `Jogos ${when}` : 'A rodada aparece aqui assim que a liga sincronizar com o Soccer Manager.'} />
-    </div>
-  );
-}
-
 export function Inicio() {
   const { role } = useApp();
   const editor = atLeast(role, 'editor');
@@ -94,7 +77,6 @@ export function Inicio() {
   const sub = useSub(tabs);
   return (
     <>
-      <HomeBanners />
       <SubNav base="inicio" tabs={tabs} current={sub} />
       {sub === 'resumo' && (editor ? <><Mesa /><Dashboard /></> : <Dashboard />)}
       {sub === 'radar' && (
@@ -155,17 +137,11 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
   },
 ];
 
-/** Banner temático no topo de cada ferramenta (só nas ligas com identidade própria). */
-const PAGE_BANNER: Record<string, [BannerKind, string, string]> = {
-  sorteio: ['sorteio', 'Potes, bolinhas e resultado lacrado', 'Cada técnico acompanha ao vivo pelo próprio link'],
-  time: ['time', 'Os 11 da rodada', 'Pelas notas oficiais do Soccer Manager'],
-  craque: ['craque', 'Quem decidiu a rodada', 'Candidatos, votação e arte do vencedor'],
-  mercadobola: ['mercado', 'O vai e vem cruzado com a liga', 'Fechados, negociando e melou'],
-  mercado: ['janela', 'Mercado do dia', 'Negociações do grupo em um só post'],
-  arte: ['prejogo', 'Arte do jogo', 'Pré e pós-jogo com placar, técnicos e estádio'],
-  enquetes: ['posjogo', 'Enquetes da rodada', 'O lance que deu o que falar, técnico contra técnico'],
-  tecnicos: ['classificacao', 'Ranking dos técnicos', 'Pontos, aproveitamento e títulos'],
-  bolao: ['proxima', 'Bolão da rodada', 'Palpites valendo ponto e ranking da temporada'],
+/** Cards ilustrados da liga com tema (Champions / Europa League) no lugar do card de texto. */
+const THEME_ART: Record<string, string> = { mercadobola: 'mercado', tribunal: 'tribunal', setorista_fake: 'setorista', jornal_da_rodada: 'diario', bolao: 'bolao', tecnicos: 'tecnicos', time: 'time' };
+const themeArt = (key: string) => {
+  const t = document.documentElement.dataset.leagueTheme;
+  return (t === 'ucl' || t === 'uel') && THEME_ART[key] ? `/brand/theme/${t}-${THEME_ART[key]}.jpg` : null;
 };
 
 export function Criar() {
@@ -178,9 +154,19 @@ export function Criar() {
         {GROUPS.map((g) => (
           <section key={g.name} className="cgroup">
             <div className="cgroup-h"><h2>{g.name}</h2><span>{g.hint}</span></div>
-            <div className="lfc-grid">
+            <div className="tiles">
               {g.tiles.map((t) => (
-                <LeagueFeatureCard key={t.key} k={t.key} title={t.title} text={t.text} hot={t.hot} href={`#criar/${t.key}`} />
+                <a key={t.key} className={`tile${t.hot ? ' hot' : ''}${themeArt(t.key) ? ' art' : ''}`} href={`#criar/${t.key}`}>
+                  {themeArt(t.key) ? (
+                    <img src={themeArt(t.key)!} alt={t.title} loading="lazy" />
+                  ) : (
+                    <>
+                      <b>{t.title}</b>
+                      <span>{t.text}</span>
+                      {t.hot && <em className="tile-new">Novo</em>}
+                    </>
+                  )}
+                </a>
               ))}
             </div>
           </section>
@@ -188,14 +174,10 @@ export function Criar() {
       </div>
     );
   }
-  const bk = PAGE_BANNER[k];
   const back = (
-    <>
-      <div className="crumb">
-        <a href="#criar">← Criar</a>
-      </div>
-      {bk && currentTheme() !== 'donos' && <div className="wrap page-bn"><ThemeBanner kind={bk[0]} title={bk[1]} subtitle={bk[2]} /></div>}
-    </>
+    <div className="crumb">
+      <a href="#criar">← Criar</a>
+    </div>
   );
   if (k === 'central') return <>{back}<Central /></>;
   if (k === 'tribunal') return <>{back}<Central initialTab="tribunal" /></>;
@@ -251,13 +233,6 @@ export function Liga() {
   return (
     <>
       <SubNav base="liga" tabs={tabs} current={sub} />
-      {currentTheme() !== 'donos' && (sub === 'tabela' || sub === 'copas' || sub === 'tecnicos') && (
-        <div className="wrap page-bn">
-          {sub === 'tabela' && <ThemeBanner kind="classificacao" title="Tabela e jogos" subtitle="Classificação, calendário e resultados da divisão" />}
-          {sub === 'copas' && <ThemeBanner kind="final" title="Conference Cup" subtitle="Chaveamento, jogos e a grande final" />}
-          {sub === 'tecnicos' && <ThemeBanner kind="classificacao" title="Ranking dos técnicos" subtitle="Pontos, aproveitamento e títulos" />}
-        </div>
-      )}
       {sub === 'sincronizacao' ? <Config /> : sub === 'tecnicos' ? <Tecnicos /> : sub === 'treinadores' ? <Treinadores /> : sub === 'copas' ? <Copas /> : <Competicoes />}
     </>
   );

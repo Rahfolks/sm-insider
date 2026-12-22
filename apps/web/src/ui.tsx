@@ -341,8 +341,6 @@ export interface Ctx {
   viewError: string | null;
   viewLoading: boolean;
   reloadView: () => void;
-  /** Divisão escolhida no seletor (ligas com identidade por divisão). */
-  division?: string;
 }
 export const AppCtx = createContext<Ctx | null>(null);
 export const useApp = () => {

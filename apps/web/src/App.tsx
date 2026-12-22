@@ -4,7 +4,6 @@ import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, setCrests, useToast, 
 import { Ajustes, Criar, Fila, Grupo, Inicio, LEGACY, Liga } from './pages/Sections';
 import { SorteioPublico } from './pages/SorteioPublico';
 import { Palpite } from './pages/Palpite';
-import { Emblem, type LeagueTheme } from './theme';
 
 type Route = { key: string; label: string; icon: string; min: Role; page: () => JSX.Element | null };
 const ROUTES: Route[] = [
@@ -18,55 +17,15 @@ const ROUTES: Route[] = [
 
 /** Marca da liga ativa (Donos da Bola por padrão; a Champions League tem a própria). */
 let ACTIVE_BRAND: { theme?: string; line1?: string; line2?: string } | null = null;
-const themeOf = (): LeagueTheme => (ACTIVE_BRAND?.theme === 'ucl' || ACTIVE_BRAND?.theme === 'uel' ? ACTIVE_BRAND.theme : 'donos');
+const logoSrc = () => (ACTIVE_BRAND?.theme === 'ucl' ? '/brand/ucl-icon.png' : ACTIVE_BRAND?.theme === 'uel' ? '/brand/uel-icon.png' : '/logo-160.png');
 const Logo = () => (
   <div className="logo">
-    <Emblem theme={themeOf()} size={40} />
+    <img className="logo-img" src={logoSrc()} width="40" height="40" alt="" />
     <b>
       {ACTIVE_BRAND?.line1 ? <>{ACTIVE_BRAND.line1} <span>{ACTIVE_BRAND.line2}</span></> : <>DONOS <span>DA BOLA</span></>}
     </b>
   </div>
 );
-
-/** Claro/escuro: vale para qualquer liga e divisão (a identidade da divisão continua). */
-function useMode(): ['light' | 'dark', () => void] {
-  const [mode, setMode] = useState<'light' | 'dark'>(() => {
-    try { return localStorage.getItem('sm-mode') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
-  });
-  useEffect(() => {
-    document.documentElement.dataset.mode = mode;
-    try { localStorage.setItem('sm-mode', mode); } catch { /* ignore */ }
-  }, [mode]);
-  return [mode, () => setMode((m) => (m === 'dark' ? 'light' : 'dark'))];
-}
-
-/** Menu do perfil: e-mail, instalar app e sair (o sair saiu do topo, mas continua igual). */
-function ProfileMenu({ email }: { email: string | null }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('.pm')) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  return (
-    <div className="pm">
-      <button className="icon-btn" aria-label="Perfil" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="pm-av">{(email ?? '?').slice(0, 1).toUpperCase()}</span>
-      </button>
-      {open && (
-        <div className="pm-menu" role="menu">
-          <div className="pm-mail">{email}</div>
-          <InstallButton />
-          <a className="pm-item" href="#ajustes" role="menuitem" onClick={() => setOpen(false)}>Ajustes</a>
-          <button className="pm-item" role="menuitem" onClick={() => supabase.auth.signOut()}>Sair</button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function Login() {
   const [email, setEmail] = useState('');
@@ -168,16 +127,10 @@ function Shell({ me }: { me: Me }) {
   const divKey = `sm-div-theme:${leagueId}`;
   const [divVis, setDivVis] = useState<string>(() => { try { return localStorage.getItem(divKey) ?? '1'; } catch { return '1'; } });
   useEffect(() => { try { setDivVis(localStorage.getItem(divKey) ?? '1'); } catch { setDivVis('1'); } }, [divKey]);
+  const pickDiv = (d: string) => { setDivVis(d); try { localStorage.setItem(divKey, d); } catch { /* ignore */ } };
   const divBrand = league?.branding?.divisions?.[divVis];
   const brand = league?.branding?.theme ? { ...league.branding, ...(divBrand ?? {}) } : null;
   ACTIVE_BRAND = brand;
-  const [mode, toggleMode] = useMode();
-  useEffect(() => {
-    const on = () => document.body.classList.toggle('scrolled', window.scrollY > 8);
-    on();
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, []);
   useEffect(() => {
     const t = brand?.theme ?? '';
     if (t) document.documentElement.dataset.leagueTheme = t;
@@ -215,7 +168,7 @@ function Shell({ me }: { me: Me }) {
   const settings = allowed.find((r) => r.key === 'ajustes');
 
   return (
-    <AppCtx.Provider value={{ me, league, role, view: view.data, viewError: view.error, viewLoading: view.loading, reloadView: view.reload, division: league.branding?.divisions ? divVis : undefined }}>
+    <AppCtx.Provider value={{ me, league, role, view: view.data, viewError: view.error, viewLoading: view.loading, reloadView: view.reload }}>
       <div className="app">
         <aside className="side" aria-label="Navegação principal">
           <Logo />
@@ -230,46 +183,42 @@ function Shell({ me }: { me: Me }) {
         </aside>
         <main>
           <header className="top">
-            <div className="top-l">
-              <span className="top-emb"><Emblem theme={themeOf()} size={32} /></span>
-              <h1 className="top-h1">{current.label}</h1>
-            </div>
-            {me.leagues.length > 1 || league.branding?.divisions ? (
+            <h1 className="top-h1"><img className="top-logo" src={logoSrc()} alt="" width="36" height="36" />{current.label}</h1>
+            <InstallButton />
+            {me.leagues.length > 1 ? (
               <select
-                className="in top-sel"
-                value={`${leagueId}:${league.branding?.divisions ? divVis : ''}`}
-                aria-label="Liga e divisão"
+                className="in"
+                style={{ width: 'auto' }}
+                value={leagueId}
+                aria-label="Liga"
                 onChange={(e) => {
-                  const [lid, dv] = e.target.value.split(':');
-                  setLeagueId(lid!);
+                  setLeagueId(e.target.value);
                   try {
-                    localStorage.setItem('sm-league', lid!);
-                    if (dv) localStorage.setItem(`sm-div-theme:${lid}`, dv);
+                    localStorage.setItem('sm-league', e.target.value);
                   } catch {
                     /* ignore */
                   }
-                  if (dv) setDivVis(dv);
                 }}
               >
-                {me.leagues.flatMap((l) =>
-                  l.branding?.divisions
-                    ? Object.entries(l.branding.divisions).map(([k, b]) => (
-                        <option key={`${l.id}:${k}`} value={`${l.id}:${k}`}>{b.title ?? l.name} · D{k}</option>
-                      ))
-                    : [<option key={l.id} value={`${l.id}:`}>{l.name} · T{l.season}</option>],
-                )}
+                {me.leagues.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} · T{l.season}
+                  </option>
+                ))}
               </select>
             ) : (
-              <span className="tag top-tag">{league.name} · T{league.season}</span>
+              <span className="tag">
+                {league.name} · T{league.season}
+              </span>
             )}
-            <button className="icon-btn" onClick={toggleMode} aria-label={mode === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} title={mode === 'dark' ? 'Tema claro' : 'Tema escuro'}>
-              {mode === 'dark' ? (
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-              ) : (
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-              )}
+            {settings && (
+              <a className="btn ghost show-m" href="#ajustes" aria-label="Ajustes">
+                <Icon k="cog" />
+              </a>
+            )}
+            <button className="btn ghost" onClick={() => supabase.auth.signOut()} title={me.email ?? ''}>
+              Sair
             </button>
-            <ProfileMenu email={me.email} />
           </header>
           {view.error && !view.data && (
             <div className="wrap">
@@ -282,6 +231,18 @@ function Shell({ me }: { me: Me }) {
             </div>
           ) : (
             <>
+              {league?.branding?.divisions && current.key === 'inicio' && (
+                <div className="wrap" style={{ paddingBottom: 0 }}>
+                  <div className="div-heroes">
+                    {Object.entries(league.branding.divisions).map(([k, b]) => (
+                      <button key={k} className={`div-hero ${divVis === k ? 'on' : ''}`} onClick={() => pickDiv(k)} aria-pressed={divVis === k}>
+                        <img src={`/brand/theme/${b.theme}-banner.jpg`} alt={b.title ?? `Divisão ${k}`} />
+                        <span>Divisão {k} · {b.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <Page />
             </>
           )}

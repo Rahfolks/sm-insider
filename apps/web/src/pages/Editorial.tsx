@@ -522,11 +522,6 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
   const res = preview?.result;
   const art = (c: Row) => artUrl[c.id] ?? c.art_url ?? null;
 
-  const divLabel = (d: string) => {
-    const n = d.match(/\d+/)?.[0];
-    const b = n ? league.branding?.divisions?.[n] : null;
-    return b?.title ? `${b.title} · D${n}` : d;
-  };
   const card = (c: Row) => {
     const lastPub = c.publications?.[0];
     return (
@@ -537,7 +532,6 @@ export function Editorial({ section = 'criar', filaTab = 'fila' }: { section?: '
         <div className="qbody">
           <div className="qtags">
             <span className="tag br">{c.programs.name}</span>
-            {(c.scope as { division?: string } | null)?.division && <span className={`tag div-tag d${((c.scope as { division?: string }).division!.match(/\d+/) ?? ['1'])[0]}`}>{divLabel((c.scope as { division?: string }).division!)}</span>}
             <span className={`tag ${c.status === 'published' ? 'ok' : c.status === 'approved' || c.status === 'scheduled' ? 'warn' : ''}`}>{STATUS_LABEL[c.status]}</span>
           </div>
           <b className="qtitle">{c.title}</b>

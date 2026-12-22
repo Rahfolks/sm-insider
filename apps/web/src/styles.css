@@ -1299,6 +1299,7 @@ html[data-league-theme='ucl'] {
   --dark: #050f2c;
   --info: #0077c8;
 }
+html[data-league-theme='ucl'] .side { background: linear-gradient(180deg, #071640 0%, #050f2c 100%); }
 html[data-league-theme='ucl'] .logo { border-bottom-color: #1a2b5c; }
 html[data-league-theme='ucl'] .logo span { color: #8fb3ff; }
 html[data-league-theme='ucl'] .top { background: linear-gradient(90deg, #050f2c, #0b2470); }
@@ -1306,6 +1307,12 @@ html[data-league-theme='ucl'] .top { background: linear-gradient(90deg, #050f2c,
 .sp.ucl .sp-stage { background: radial-gradient(500px 220px at 50% 40%, #1d4fd1 0%, #0a1a4a 70%); border-color: #1f3a85; }
 .sp.ucl .sp-card, .sp.ucl .sp-pot, .sp.ucl .sp-col { background: #0a1a4a; border-color: #1f3a85; }
 .sp.ucl .sp-me { background: #0c2160; border-color: #2b59e0; }
+.ucl-hero { margin: 0 0 14px; border-radius: 16px; overflow: hidden; background: #001740 url('/brand/ucl-hero.jpg') center 30% / cover; position: relative; }
+.ucl-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,23,64,.55), rgba(0,23,64,.85)); }
+.ucl-hero img { position: relative; display: block; width: min(560px, 92%); margin: 0 auto; padding: 18px 0 14px; mix-blend-mode: screen; -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 70%, transparent 100%); }
+html[data-league-theme='ucl'] .side { background: #001740 url('/brand/ucl-hero.jpg') center 85% / 360% auto; }
+html[data-league-theme='ucl'] .side::before { content: ''; position: absolute; inset: 0; background: rgba(0,15,45,.82); pointer-events: none; }
+html[data-league-theme='ucl'] .side > * { position: relative; }
 .sp.ucl .sp-head { background: linear-gradient(180deg, rgba(0,23,64,.4), rgba(0,23,64,.9)), url('/brand/ucl-hero.jpg') center 30% / cover; border-radius: 18px; padding: 14px; }
 
 /* ——— Europa League (Divisão 2) ——— */
@@ -1315,145 +1322,13 @@ html[data-league-theme='uel'] .side::before { display: none; }
 html[data-league-theme='uel'] .logo { border-bottom-color: #2a1d10; }
 html[data-league-theme='uel'] .logo span { color: #ffb020; }
 html[data-league-theme='uel'] .top { background: linear-gradient(90deg, #0b0b0b, #2a1606); }
-
-
-/* =====================================================================
-   Design tokens da liga — identidade por divisão × claro/escuro
-   (Donos da Bola · Champions League D1 · Europa League D2)
-   ===================================================================== */
-:root { --lt-inst: #140a2a; --lt-p: #8e2de2; --lt-s: #c9a7ff; --lt-silver: #efeafc; --lt-surf: #1d1240; --lt-glow: rgba(142, 45, 226, 0.45); --lt-ink-on-s: #160a2e; }
-html[data-league-theme='ucl'] { --lt-inst: #081638; --lt-p: #1749cf; --lt-s: #68b5ff; --lt-silver: #e5eaf2; --lt-surf: #0e2257; --lt-glow: rgba(104, 181, 255, 0.45); --lt-ink-on-s: #061233; }
-html[data-league-theme='uel'] { --lt-inst: #0b0b0b; --lt-p: #ff7900; --lt-s: #ffc046; --lt-silver: #f2eadf; --lt-surf: #1a1a1a; --lt-glow: rgba(255, 121, 0, 0.45); --lt-ink-on-s: #1a0e00; }
-
-/* claro */
-html[data-league-theme='ucl'] { --bg: #eef2fa; --surface: #ffffff; --raised: #e5ecf8; --line: #d3dcee; --ink: #0a1430; --text: #0e1a36; --muted: #4f5e7e; --faint: #8391ad; --brand: #1749cf; --brand-soft: #e3ecff; --dark: #081638; --info: #1749cf; }
-html[data-league-theme='uel'] { --bg: #f4f0ea; --surface: #ffffff; --raised: #ede5da; --line: #e0d4c4; --ink: #141110; --text: #171310; --muted: #6a5d50; --faint: #9a8b7b; --brand: #c85a00; --brand-soft: #fff0e0; --dark: #0b0b0b; --info: #c85a00; }
-/* escuro */
-html[data-mode='dark'] { color-scheme: dark; --bg: #0f0d16; --surface: #19162a; --raised: #221e38; --line: #2e2948; --ink: #f4f1fb; --text: #ece8f6; --muted: #b3abcc; --faint: #847ca3; --brand: #b07cff; --brand-soft: rgba(176, 124, 255, 0.15); --dark: #0a0812; }
-html[data-mode='dark'][data-league-theme='ucl'] { --bg: #060f28; --surface: #0c1c46; --raised: #11265a; --line: #1d3572; --ink: #f2f5fb; --text: #e5eaf2; --muted: #a8b8d8; --faint: #7486ad; --brand: #68b5ff; --brand-soft: rgba(104, 181, 255, 0.14); --dark: #040b1f; --info: #68b5ff; }
-html[data-mode='dark'][data-league-theme='uel'] { --bg: #0b0b0b; --surface: #1a1a1a; --raised: #232120; --line: #2e2a26; --ink: #f7f2ec; --text: #efe8e0; --muted: #bfb2a3; --faint: #8c8075; --brand: #ff7900; --brand-soft: rgba(255, 121, 0, 0.14); --dark: #050505; --info: #ff9a3d; }
-html[data-mode='dark'] body { background: var(--bg); color: var(--text); }
-html[data-mode='dark'] .in, html[data-mode='dark'] select, html[data-mode='dark'] textarea { background: var(--raised); color: var(--text); border-color: var(--line); }
-
-/* ---------- Header compacto ---------- */
-.top { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-height: 56px; padding: calc(8px + env(safe-area-inset-top, 0px)) max(16px, 3vw) 8px; background: linear-gradient(90deg, var(--lt-inst), color-mix(in srgb, var(--lt-inst) 70%, var(--lt-p))); color: #fff; border-bottom: 1px solid color-mix(in srgb, var(--lt-s) 25%, transparent); box-shadow: none; transition: padding 0.2s ease, box-shadow 0.2s ease; }
-body.scrolled .top { padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.6); }
-.top-l { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.top-emb { display: none; flex: none; }
-.top-emb .emblem, .logo .emblem { border-radius: 50%; display: block; }
-.top .top-h1 { margin: 0; font: 800 21px/1 var(--disp); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; display: block; }
-.top .top-sel { flex: 0 1 auto; width: auto; max-width: min(46vw, 260px); height: 40px; padding: 0 28px 0 12px; border-radius: 12px; background-color: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2); font-weight: 700; font-size: 14px; text-overflow: ellipsis; }
-.top .top-sel option { color: #111; background: #fff; }
-.top .top-tag { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: transparent; }
-.icon-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; cursor: pointer; padding: 0; }
-.icon-btn svg { width: 20px; height: 20px; }
-.icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
-.icon-btn:focus-visible, .top-sel:focus-visible { outline: 3px solid var(--lt-s); outline-offset: 2px; }
-.pm { position: relative; flex: none; }
-.pm-av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--lt-p); color: #fff; font-weight: 800; font-size: 14px; }
-.pm-menu { position: absolute; right: 0; top: 52px; z-index: 40; min-width: 230px; padding: 8px; border-radius: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.45); display: grid; gap: 2px; }
-.pm-mail { font-size: 12px; color: var(--muted); padding: 6px 10px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; }
-.pm-item, .pm-menu .btn { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: 600 15px/1 var(--body); text-decoration: none; cursor: pointer; justify-content: flex-start; }
-.pm-item:hover, .pm-menu .btn:hover { background: var(--raised); }
-@media (max-width: 760px) {
-  .top-emb { display: block; }
-  .top .top-h1 { font-size: 19px; }
-  .top .top-sel { max-width: 44vw; font-size: 13px; padding-left: 10px; }
-}
-
-/* ---------- Barra lateral e navegação inferior ---------- */
-html[data-league-theme] .side { background: linear-gradient(180deg, color-mix(in srgb, var(--lt-inst) 80%, var(--lt-p)) 0%, var(--lt-inst) 45%); }
-html[data-league-theme] .nav a.on { background: color-mix(in srgb, var(--lt-p) 30%, transparent); box-shadow: inset 3px 0 var(--lt-s); color: #fff; }
-html[data-league-theme] .logo span { color: var(--lt-s); }
-@media (max-width: 760px) {
-  .bnav { background: var(--lt-inst); border-top: 1px solid color-mix(in srgb, var(--lt-s) 22%, transparent); }
-  .bnav a { color: rgba(255, 255, 255, 0.62); }
-  .bnav .on { color: var(--lt-s); box-shadow: inset 0 3px var(--lt-s); }
-}
-
-/* ---------- Abas e grupos ---------- */
-html[data-league-theme] .subnav a.on { color: var(--ink); border-bottom-color: var(--brand); }
-.cgroup-h { border-top: 0; padding-top: 0; margin-bottom: 12px; align-items: center; }
-.cgroup-h h2 { font: 800 22px/1 var(--disp); padding-left: 12px; border-left: 4px solid var(--brand); }
-.cgroup-h span { font: 400 14px/1.3 var(--body); }
-html[data-league-theme='uel'] .cgroup-h h2 { font-style: italic; border-left: 0; padding-left: 0; }
-html[data-league-theme='uel'] .cgroup-h h2::before { content: '//'; color: var(--lt-p); margin-right: 8px; font-style: italic; }
-
-/* ---------- LeagueFeatureCard ---------- */
-.lfc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
-.lfc {
-  --ic-line: var(--lt-silver); --ic-p: var(--lt-p); --ic-a: var(--lt-s); --ic-ink-dark: var(--lt-ink-on-s);
-  --lfc-bg: radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--lt-s) 30%, transparent), transparent 55%), linear-gradient(150deg, color-mix(in srgb, var(--lt-p) 35%, var(--lt-inst)) 0%, var(--lt-inst) 100%);
-  --lfc-line: color-mix(in srgb, var(--lt-s) 30%, transparent);
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 76px; align-items: center; gap: 12px; min-height: 112px; padding: 16px 16px 18px 18px;
-  border-radius: 16px; color: #fff; text-decoration: none; background: var(--lfc-bg); border: 1px solid var(--lfc-line); overflow: hidden; isolation: isolate;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.lfc::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-html[data-league-theme='ucl'] .lfc::before { background-image: radial-gradient(rgba(255, 255, 255, 0.55) 0.8px, transparent 1.4px); background-size: 22px 22px; -webkit-mask-image: linear-gradient(100deg, transparent 35%, #000 100%); mask-image: linear-gradient(100deg, transparent 35%, #000 100%); opacity: 0.35; }
-html[data-league-theme='uel'] .lfc { --lfc-bg: radial-gradient(100% 120% at 100% 0%, rgba(255, 121, 0, 0.22), transparent 55%), linear-gradient(150deg, #1e1e1e, #0e0e0e); --lfc-line: rgba(255, 121, 0, 0.35); }
-html[data-league-theme='uel'] .lfc::before { background: linear-gradient(118deg, transparent 0 86%, #ff7900 86% 89.5%, transparent 89.5% 92%, rgba(255, 192, 70, 0.8) 92% 93%, transparent 93%); }
-.lfc:hover { transform: translateY(-2px); border-color: var(--lt-s); box-shadow: 0 12px 26px -14px var(--lt-glow); }
-.lfc:active { transform: scale(0.99); }
-.lfc:focus-visible { outline: 3px solid var(--lt-s); outline-offset: 2px; }
-.lfc-text { min-width: 0; }
-.lfc-title { display: block; font: 800 19px/1.12 var(--body); letter-spacing: -0.01em; color: #fff; }
-html[data-league-theme='uel'] .lfc-title { font: italic 900 20px/1 var(--disp); text-transform: uppercase; letter-spacing: 0.01em; }
-.lfc-desc { display: -webkit-box; margin-top: 6px; font-size: 14px; line-height: 1.35; color: color-mix(in srgb, var(--lt-silver) 82%, transparent); -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.lfc-art { display: grid; place-items: center; padding-top: 6px; }
-.lfc-art svg { width: 76px; height: 76px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)); }
-.lfc-go { position: absolute; right: 10px; bottom: 8px; width: 18px; height: 18px; color: var(--lt-s); opacity: 0.85; }
-.lfc-new { position: absolute; top: 10px; right: 12px; font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: var(--lt-s); color: var(--lt-ink-on-s); }
-.lfc.compact { min-height: 88px; grid-template-columns: minmax(0, 1fr) 50px; padding: 12px 12px 14px 14px; gap: 8px; }
-.lfc.compact .lfc-title { font-size: 16px; }
-html[data-league-theme='uel'] .lfc.compact .lfc-title { font-size: 17px; }
-.lfc.compact .lfc-desc { font-size: 13px; -webkit-line-clamp: 2; }
-.lfc.compact .lfc-art svg { width: 50px; height: 50px; }
-.lfc.compact .lfc-go { right: 8px; bottom: 6px; width: 14px; height: 14px; }
-.quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14px; }
-@media (max-width: 760px) { .lfc-grid { grid-template-columns: minmax(0, 1fr); } .quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 360px) { .quick-grid { grid-template-columns: minmax(0, 1fr); } }
-
-/* ---------- Banners ---------- */
-.bn { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 112px; padding: 18px 20px; border-radius: 16px; overflow: hidden; isolation: isolate; color: #fff; text-align: left; border: 1px solid color-mix(in srgb, var(--lt-s) 30%, transparent); font: inherit;
-  background: radial-gradient(70% 140% at 88% 30%, color-mix(in srgb, var(--lt-p) 75%, transparent), transparent 60%), radial-gradient(60% 90% at 8% 110%, color-mix(in srgb, var(--lt-s) 35%, transparent), transparent 60%), linear-gradient(135deg, color-mix(in srgb, var(--lt-p) 30%, var(--lt-inst)), var(--lt-inst) 60%); }
-.bn::before, .bn::after { content: ''; position: absolute; z-index: -1; pointer-events: none; }
-html[data-league-theme='ucl'] .bn::before { inset: 0; background-image: radial-gradient(rgba(255, 255, 255, 0.7) 0.8px, transparent 1.4px); background-size: 26px 26px; opacity: 0.22; }
-html[data-league-theme='ucl'] .bn::after { width: 260px; height: 260px; right: -60px; top: -80px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 4l13 30 33 3-25 22 8 33-29-18-29 18 8-33L4 37l33-3z' fill='%2368b5ff' opacity='.22'/%3E%3C/svg%3E") center / contain no-repeat; }
-html[data-league-theme='uel'] .bn { background: radial-gradient(70% 140% at 85% 30%, rgba(255, 121, 0, 0.42), transparent 60%), #0b0b0b; border-color: rgba(255, 121, 0, 0.4); }
-html[data-league-theme='uel'] .bn::before { inset: 0; background: linear-gradient(115deg, transparent 0 60%, #ff7900 60% 63%, transparent 63% 68%, rgba(255, 192, 70, 0.9) 68% 69%, transparent 69%); opacity: 0.85; }
-html[data-league-theme='uel'] .bn::after { left: -30px; bottom: -40px; width: 180px; height: 90px; background: linear-gradient(25deg, #ff7900 0 40%, transparent 40%); opacity: 0.7; }
-.bn-light { position: absolute; top: 10px; width: 90px; height: 14px; border-radius: 50%; background: radial-gradient(closest-side, #fff, color-mix(in srgb, var(--lt-s) 70%, transparent), transparent); filter: blur(2px); opacity: 0.55; z-index: -1; }
-.bn-light.l { left: 6%; } .bn-light.r { right: 34%; }
-.bn-text { min-width: 0; }
-.bn-lockup { display: flex; align-items: center; gap: 12px; }
-.bn-lockup b { font: 900 clamp(26px, 7vw, 42px)/0.92 var(--disp); text-transform: uppercase; letter-spacing: 0.01em; color: #fff; text-shadow: 0 2px 18px var(--lt-glow); }
-html[data-league-theme='uel'] .bn-lockup b, html[data-league-theme='uel'] .bn-title { font-style: italic; }
-.bn-sub { display: block; margin-top: 8px; font-size: 13px; line-height: 1.35; letter-spacing: 0.04em; color: color-mix(in srgb, var(--lt-silver) 88%, transparent); }
-.bn-institucional .bn-sub { text-transform: uppercase; letter-spacing: 0.1em; font-weight: 700; }
-.bn-eyebrow { display: inline-block; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; padding: 4px 10px; border-radius: 6px; background: var(--lt-p); color: #fff; }
-html[data-league-theme='uel'] .bn-eyebrow { background: linear-gradient(90deg, #ff7900, #ffc046); color: #1a0e00; transform: skew(-10deg); }
-.bn-title { display: block; margin-top: 8px; font: 900 clamp(22px, 5.6vw, 30px)/1.02 var(--disp); color: #fff; }
-.bn-right { display: grid; place-items: center; }
-.bn-trophy { height: 120px; width: auto; filter: drop-shadow(0 0 22px var(--lt-glow)); }
-.bn-institucional { aspect-ratio: 3 / 1; min-height: 130px; max-height: 240px; }
-.bn-institucional .bn-trophy { height: clamp(96px, 26vw, 190px); }
-.bn-final .bn-trophy, .bn-campeao .bn-trophy { height: 96px; }
-button.bn { cursor: pointer; }
-.home-bn { display: grid; gap: 12px; padding-bottom: 0; }
-@media (min-width: 1000px) { .home-bn { grid-template-columns: 2fr 1fr; align-items: stretch; } .home-bn .bn-proxima { min-height: 100%; } }
-.page-bn { padding-bottom: 0; }
-.page-bn .bn { min-height: 96px; }
-.crumb + .page-bn { padding-top: 8px; }
-
-/* ---------- Fila: divisão do conteúdo ---------- */
-.tag.div-tag.d1 { background: #1749cf; color: #fff; border-color: transparent; }
-.tag.div-tag.d2 { background: #ff7900; color: #1a0e00; border-color: transparent; }
-
-/* ---------- Superfícies no tema da liga ---------- */
-html[data-league-theme] .btn.pri { background: var(--lt-p); border-color: var(--lt-p); color: #fff; }
-html[data-league-theme='uel'] .btn.pri { color: #1a0e00; }
-html[data-league-theme] .btn.pri:hover { filter: brightness(1.08); }
-html[data-league-theme] .chips .on, html[data-league-theme] .chips button.on { background: var(--lt-p); border-color: var(--lt-p); color: #fff; }
-html[data-league-theme='uel'] .chips .on, html[data-league-theme='uel'] .chips button.on { color: #1a0e00; }
-@media (prefers-reduced-motion: reduce) { .lfc, .top { transition: none; } .lfc:hover { transform: none; } }
+.div-heroes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.div-hero { border: 2px solid transparent; border-radius: 14px; padding: 0; overflow: hidden; background: #000; cursor: pointer; text-align: left; opacity: .7; transition: opacity .2s, border-color .2s; }
+.div-hero img { display: block; width: 100%; aspect-ratio: 3 / 1; object-fit: cover; }
+.div-hero span { display: block; padding: 6px 10px; font-size: 12px; font-weight: 800; color: #fff; background: #0b0b0b; }
+.div-hero.on { opacity: 1; border-color: var(--brand); }
+@media (max-width: 640px) { .div-heroes { grid-template-columns: 1fr; } .div-hero:not(.on) img { aspect-ratio: 6 / 1; } }
+.tile.art { padding: 0; overflow: hidden; border: 0; background: #000; min-height: 0; }
+.tile.art img { display: block; width: 100%; height: 168px; object-fit: contain; }
+html[data-league-theme='uel'] .tile.art { background: #0b0b0b; }
+html[data-league-theme='ucl'] .tile.art { background: #06163f; }

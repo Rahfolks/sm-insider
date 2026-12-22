@@ -1,4 +1,3 @@
-import { LeagueFeatureCard } from '../theme';
 import { ago, api, fmtDate, useAsync } from '../lib';
 import { ErrorBox, Loading, useApp } from '../ui';
 
@@ -55,9 +54,9 @@ export function Mesa() {
               ))}
             </ul>
           ) : <p className="sm muted">Nada novo nas últimas 48 horas. Comece pela Central de Enquetes.</p>}
-          <div className="lfc-grid quick-grid">
+          <div className="quick">
             {ACTIONS.map((a) => (
-              <LeagueFeatureCard key={a.href} compact k={a.href.replace('#criar/', '')} title={a.k} text={a.t} href={a.href} />
+              <a key={a.href} href={a.href} className="quick-a"><b>{a.k}</b><span>{a.t}</span></a>
             ))}
           </div>
         </section>
