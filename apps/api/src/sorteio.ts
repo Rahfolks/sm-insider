@@ -14,6 +14,13 @@ export interface DrawCoach { id: string; name: string }
 export interface DrawPick { n: number; pot: number; coachId: string; coach: string; club: string; smClubId: string; division: 1 | 2 }
 
 /** Potes padrão pela força dos elencos originais (dá para trocar no app antes de lacrar). */
+/** IDs dos escudos já guardados no app, para a liga nova enquanto ela não sincroniza com o SM. */
+const KNOWN_IDS: Record<string, string> = {
+  'Real Madrid': '92072178', 'Manchester City': '92072062', Bayern: '92072406', 'Paris Saint-Germain': '92072353', Liverpool: '92072059', Barcelona: '92072155',
+  Arsenal: '92072016', Internazionale: '92072124', Chelsea: '92072036', 'Atlético Madrid': '92072154', Dortmund: '92072407', 'AC Milan': '92072130', Juventus: '92072125',
+  'SSC Napoli': '92072749', 'Newcastle United': '92072067', 'Aston Villa': '92072017', 'Tottenham Hotspur': '92072095', 'Manchester United': '92072064', 'AS Roma': '92072138', 'FC Porto': '92072239',
+};
+
 export const DEFAULT_POTS: string[][] = [
   ['Real Madrid', 'Manchester City', 'Bayern', 'Paris Saint-Germain'],
   ['Liverpool', 'Barcelona', 'Arsenal', 'Internazionale'],
@@ -75,7 +82,8 @@ export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Recor
         picks.push({ n: picks.length + 1, pot: pi + 1, coachId: coach.id, coach: coach.name, club: s!.c.name, smClubId: s!.c.smClubId, division: s!.d });
       }
     });
-    if (ok) return picks;
+    // cerimônia: primeiro a Champions League (Divisão 1) pote a pote, depois a Europa League (Divisão 2)
+    if (ok) return [...picks].sort((a, b) => a.division - b.division || a.pot - b.pot).map((p, i) => ({ ...p, n: i + 1 }));
   }
   throw new HttpError(400, 'Não foi possível fazer um sorteio que respeite as proibições. Revise os potes.');
 }
@@ -145,11 +153,11 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     const b = z.object({ title: z.string().trim().min(3).max(80).default('Sorteio da Champions League') }).parse(req.body ?? {});
     const { data: clubs } = await ctx.db.from('clubs').select('sm_club_id,name').eq('league_id', id);
     const { data: coaches } = await ctx.db.from('coaches').select('id,name').eq('league_id', id).eq('active', true).order('name');
-    const byName = new Map((clubs ?? []).map((c) => [String(c.name), String(c.sm_club_id)]));
+    const byName = new Map((clubs?.length ? clubs : Object.entries(KNOWN_IDS).map(([name, sm_club_id]) => ({ name, sm_club_id }))).map((c) => [String(c.name), String(c.sm_club_id)]));
     const used = new Set<string>();
     const pots: DrawClub[][] = DEFAULT_POTS.map((p) => p.filter((n) => byName.has(n)).map((n) => (used.add(n), { name: n, smClubId: byName.get(n)! })));
     // clubes da liga que não estão na lista padrão vão para os potes com menos clubes
-    for (const c of clubs ?? []) {
+    for (const c of clubs?.length ? clubs : []) {
       if (used.has(String(c.name))) continue;
       const pot = pots.reduce((a, p) => (p.length < a.length ? p : a), pots[0]!);
       pot.push({ name: String(c.name), smClubId: String(c.sm_club_id) });
@@ -168,9 +176,17 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     const b = z.object({
       title: z.string().trim().min(3).max(80).optional(),
       swap: z.tuple([z.string(), z.string()]).optional(),
+      participants: z.array(z.string().trim().min(1).max(60)).max(64).optional(),
     }).parse(req.body ?? {});
     const patch: Record<string, unknown> = {};
     if (b.title) patch.title = b.title;
+    if (b.participants) {
+      // técnicos digitados à mão (liga nova ainda sem técnicos sincronizados); mantém o id de quem já existia
+      const known = new Map(d.coaches.map((c) => [c.name.toLowerCase(), c.id]));
+      const seen = new Set<string>();
+      patch.coaches = b.participants.filter((n) => { const k = n.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+        .map((name) => ({ id: known.get(name.toLowerCase()) ?? `n:${createHash('sha1').update(name.toLowerCase()).digest('hex').slice(0, 12)}`, name }));
+    }
     if (b.swap) {
       const pots = d.pots.map((p) => [...p]);
       const find = (cid: string) => { for (let i = 0; i < pots.length; i++) { const j = pots[i]!.findIndex((c) => c.smClubId === cid); if (j >= 0) return [i, j] as const; } return null; };
@@ -268,7 +284,9 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       ? Math.max(0, d.auto_every * 1000 - ((Date.now() - Date.parse(d.revealed_at)) % (d.auto_every * 1000)))
       : null;
     const done = d.status === 'done';
+    const branding = ((await ctx.db.from('leagues').select('branding').eq('id', d.league_id).maybeSingle()).data?.branding ?? null) as { theme?: string } | null;
     return {
+      theme: branding?.theme ?? null,
       title: d.title, status: d.status, total: d.result?.length ?? d.coaches.length, revealed: n, nextIn,
       pots: d.pots.map((p) => p.map((c) => ({ ...c, drawn: drawn.has(c.smClubId) }))),
       coaches: d.coaches.map((c) => ({ name: c.name, drawn: drawnCoach.has(c.id), me: link?.coach_id === c.id })),

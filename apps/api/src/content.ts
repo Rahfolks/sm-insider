@@ -6,7 +6,7 @@ import { rewriteWithAI } from './ai.js';
 import { gptDuel, gptNews } from './gptWriter.js';
 import { newsForContent } from './trends.js';
 import sharp from 'sharp';
-import { capaPrompt, craquePrompt, renderArtwork } from './art.js';
+import { capaPrompt, craquePrompt, renderArtwork, type Brand } from './art.js';
 import { gptConfig, gptImage } from './aiImage.js';
 import { buildArtSpec } from './artSpec.js';
 import { activity, must, type AppContext } from './context.js';
@@ -173,6 +173,8 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       aiNote = `Imagem do GPT indisponível (${(e as Error).message}); usada a arte sem foto.`;
     }
   }
+  const branding = ((await ctx.db.from('leagues').select('branding').eq('id', league.id).maybeSingle()).data?.branding ?? null) as Brand | null;
+  if (branding?.theme) (spec as { brand?: Brand }).brand = branding;
   const png = await renderArtwork(spec);
   // template do programa; se ainda não existir no banco, usa o genérico em vez de falhar
   const tpl = must(await ctx.db.from('art_templates').select('id,key').in('key', [prog?.art ?? 'noticia', 'noticia']), 'template') as Array<{ id: string; key: string }>;

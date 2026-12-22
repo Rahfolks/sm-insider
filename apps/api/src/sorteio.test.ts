@@ -15,7 +15,11 @@ describe('sorteio', () => {
       expect(inPot.filter((p) => p.division === 1)).toHaveLength(2);
       expect(inPot.filter((p) => p.division === 2)).toHaveLength(2);
     }
-    expect(r.map((p) => p.pot)).toEqual([...r.map((p) => p.pot)].sort((a, b) => a - b));
+    // ordem da cerimônia: Divisão 1 inteira (pote 1 ao 5), depois Divisão 2
+    expect(r.slice(0, 10).every((p) => p.division === 1)).toBe(true);
+    expect(r.slice(0, 10).map((p) => p.pot)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+    expect(r.slice(10).map((p) => p.pot)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+    expect(r.map((p) => p.n)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
   it('mesma semente, mesmo sorteio; o código lacrado confere', () => {
     const a = drawPlan(pots, coaches, {}, seeded('xyz'));

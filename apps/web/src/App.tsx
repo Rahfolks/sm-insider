@@ -15,11 +15,14 @@ const ROUTES: Route[] = [
   { key: 'ajustes', label: 'Ajustes', icon: 'cog', min: 'league_admin', page: Ajustes },
 ];
 
+/** Marca da liga ativa (Donos da Bola por padrão; a Champions League tem a própria). */
+let ACTIVE_BRAND: { theme?: string; line1?: string; line2?: string } | null = null;
+const logoSrc = () => (ACTIVE_BRAND?.theme === 'ucl' ? '/brand/ucl.svg' : '/logo-160.png');
 const Logo = () => (
   <div className="logo">
-    <img className="logo-img" src="/logo-160.png" width="40" height="40" alt="" />
+    <img className="logo-img" src={logoSrc()} width="40" height="40" alt="" />
     <b>
-      DONOS <span>DA BOLA</span>
+      {ACTIVE_BRAND?.line1 ? <>{ACTIVE_BRAND.line1} <span>{ACTIVE_BRAND.line2}</span></> : <>DONOS <span>DA BOLA</span></>}
     </b>
   </div>
 );
@@ -120,6 +123,13 @@ function Shell({ me }: { me: Me }) {
     return me.leagues[0]?.id ?? '';
   });
   const league = me.leagues.find((l) => l.id === leagueId);
+  ACTIVE_BRAND = league?.branding?.theme ? league.branding : null;
+  useEffect(() => {
+    const t = league?.branding?.theme ?? '';
+    if (t) document.documentElement.dataset.leagueTheme = t;
+    else delete document.documentElement.dataset.leagueTheme;
+    document.title = league?.branding?.title ?? 'Donos da Bola';
+  }, [league?.branding?.theme, league?.branding?.title]);
   const role: Role = me.isSuperadmin ? 'superadmin' : (me.memberships.find((m) => m.league_id === leagueId)?.role ?? 'coach');
   const view = useAsync(() => (league ? api<ViewData>(`/leagues/${league.id}/view`) : Promise.resolve(null)), [leagueId]);
   const [route, arg] = useHash();
@@ -166,7 +176,7 @@ function Shell({ me }: { me: Me }) {
         </aside>
         <main>
           <header className="top">
-            <h1 className="top-h1"><img className="top-logo" src="/logo-160.png" alt="Donos da Bola" width="36" height="36" />{current.label}</h1>
+            <h1 className="top-h1"><img className="top-logo" src={logoSrc()} alt="" width="36" height="36" />{current.label}</h1>
             <InstallButton />
             {me.leagues.length > 1 ? (
               <select

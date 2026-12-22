@@ -197,7 +197,7 @@ function frame(f: Frame, body: string, titleLines = 2): { svg: string; top: numb
   <rect x="0" y="${H * 0.3}" width="${W}" height="${H * 0.14}" fill="url(#fade)"/>
   <g>
     ${brandAvatar(PAD + 34, 86, 38)}
-    ${text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
+    ${text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 })}
   </g>
   ${text(up(f.kicker), PAD, f.title ? 182 : 196, { font: F.bold, size: 34, fill: C.red, tracking: 0.12 })}
   ${title}
@@ -205,7 +205,7 @@ function frame(f: Frame, body: string, titleLines = 2): { svg: string; top: numb
   ${body}
   <rect x="${PAD}" y="${H - 92}" width="${W - PAD * 2}" height="2" fill="${C.line}"/>
   ${text(up(f.footer), PAD, H - 44, { font: F.bold, size: 26, fill: C.muted, tracking: 0.1, maxWidth: W - PAD * 2 - 220 })}
-  ${text('DONOS DA BOLA', W - PAD, H - 44, { font: F.black, size: 26, anchor: 'end', fill: C.text, tracking: 0.1 })}
+  ${text(BRAND.full, W - PAD, H - 44, { font: F.black, size: 26, anchor: 'end', fill: C.text, tracking: 0.1 })}
 </svg>`;
   return { svg, top };
 }
@@ -597,7 +597,7 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   b += `<rect x="${P}" y="222" width="${W - P * 2}" height="2" fill="${PAPER.rule}"/><rect x="${P}" y="270" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
   b += text(up(s.edition), P, 256, { font: F.bold, size: 26, fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
   b += text(up(s.date), W - P, 256, { font: F.bold, size: 26, anchor: 'end', fill: PAPER.ink, tracking: 0.1, maxWidth: 420 });
-  b += text('DONOS DA BOLA', W / 2, 256, { font: F.black, size: 26, anchor: 'middle', fill: C.red, tracking: 0.14 });
+  b += text(BRAND.full, W / 2, 256, { font: F.black, size: 26, anchor: 'middle', fill: C.red, tracking: 0.14 });
   // manchete
   let y = 330;
   const hl = wrap(up(s.headline), F.black, 96, W - P * 2, 3);
@@ -646,7 +646,7 @@ function newspaper(s: Extract<ArtSpec, { kind: 'newspaper' }>): string {
   }
   b += `<rect x="${P}" y="${H - 98}" width="${W - P * 2}" height="4" fill="${PAPER.rule}"/>`;
   b += text(up(s.footer), P, H - 50, { font: F.bold, size: 24, fill: PAPER.soft, tracking: 0.1, maxWidth: W - P * 2 - 260 });
-  b += text('DONOS DA BOLA', W - P, H - 50, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
+  b += text(BRAND.full, W - P, H - 50, { font: F.black, size: 26, anchor: 'end', fill: C.red, tracking: 0.1 });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${PAPER.bg}"/>${b}</svg>`;
 }
 
@@ -659,7 +659,7 @@ function classifiedsArt(s: Extract<ArtSpec, { kind: 'classifieds' }>): string {
   let b = '';
   // topo: marca à esquerda, rodada à direita (como o Craque da Rodada)
   b += brandAvatar(PAD + 34, 86, 38);
-  b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+  b += text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
   b += text(up(s.edition), W - PAD, 102, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
   // chapéu + selo inclinado
   const kicker = up(s.title);
@@ -716,7 +716,7 @@ function classifiedsArt(s: Extract<ArtSpec, { kind: 'classifieds' }>): string {
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -741,7 +741,7 @@ function classifiedMemeArt(s: Extract<ArtSpec, { kind: 'classifiedMeme' }>): str
   const [c1, c2] = [hx(m.colors[0], '#8E2DE2'), hx(m.colors[1] ?? m.colors[0], '#0A0D12')];
   let b = '';
   b += brandAvatar(PAD + 34, 86, 38);
-  b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+  b += text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
   b += text(up(s.edition), W - PAD, 102, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
   const kicker = up(`Classificados · ${s.title}`);
   const kw = width(kicker, F.bold, 28, 0.12) + 40;
@@ -843,7 +843,7 @@ function classifiedMemeArt(s: Extract<ArtSpec, { kind: 'classifiedMeme' }>): str
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -855,7 +855,7 @@ function rumorArt(s: Extract<ArtSpec, { kind: 'rumor' }>): string {
   const [c1, c2] = [hx(m.colors[0], '#8E2DE2'), hx(m.colors[1] ?? m.colors[0], '#0A0D12')];
   let b = '';
   b += brandAvatar(PAD + 34, 86, 38);
-  b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+  b += text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
   b += text(up(s.edition), W - PAD, 102, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
   const kicker = up(`Plantão do Setorista · ${s.title}`);
   const kw = width(kicker, F.bold, 28, 0.12) + 40;
@@ -925,7 +925,7 @@ function rumorArt(s: Extract<ArtSpec, { kind: 'rumor' }>): string {
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text('NOTÍCIAS INVENTADAS · ZOEIRA DA LIGA', PAD, H - 36, { font: F.bold, size: 24, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 260 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -966,7 +966,7 @@ function meme(s: Extract<ArtSpec, { kind: 'meme' }>): string {
   body += `<rect x="${cx}" y="${y0}" width="${cw}" height="${ch}" rx="34" fill="#FFFFFF"/>`;
   // cabeçalho do post
   body += `<circle cx="${cx + 78}" cy="${y0 + 78}" r="34" fill="${C.red}"/>${text('SM', cx + 78, y0 + 90, { font: F.black, size: 30, anchor: 'middle', fill: '#fff' })}`;
-  body += text('Donos da Bola', cx + 128, y0 + 72, { font: F.bodyBold, size: 32, fill: '#0F1419' });
+  body += text(BRAND.title, cx + 128, y0 + 72, { font: F.bodyBold, size: 32, fill: '#0F1419' });
   body += text('Donos da Bola · meme da rodada', cx + 128, y0 + 106, { font: F.body, size: 26, fill: '#536471' });
   if (s.index) body += text(s.index, cx + cw - 40, y0 + 86, { font: F.black, size: 34, anchor: 'end', fill: '#C7CDD3' });
   let y = y0 + 190;
@@ -1119,7 +1119,7 @@ function coletivaArt(s: Extract<ArtSpec, { kind: 'coletiva' }>): string {
     for (let c = 0; c < 5; c++) {
       const x = (c + (r % 2 ? 0.5 : 0)) * 240 - 60;
       const y = 130 + r * 96;
-      wall += text('DONOS DA BOLA', x, y, { font: F.black, size: 30, fill: '#FFFFFF', tracking: 0.06 });
+      wall += text(BRAND.full, x, y, { font: F.black, size: 30, fill: '#FFFFFF', tracking: 0.06 });
     }
   let b = `<g opacity="0.03">${wall}</g>`;
   b += `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#fade)" opacity="0.2"/>`;
@@ -1218,9 +1218,49 @@ function postLines(t: string, size: number, maxW: number): Array<string | null> 
   return out;
 }
 
+/* ---------- Marca da liga nas artes (Donos da Bola por padrão; outras ligas trocam nome, @ e cores) ---------- */
+export interface Brand { theme?: string; line1?: string; line2?: string; title?: string; handle?: string }
+const DEFAULT_BRAND = { theme: 'donos', line1: 'DONOS', line2: 'DA BOLA', title: 'Donos da Bola', full: 'DONOS DA BOLA', handle: '@DONOSDABOLA' };
+let BRAND = { ...DEFAULT_BRAND };
+/** Paleta por tema: troca as cores da marca Donos (roxo e magenta) pelas da liga. */
+const THEME_COLORS: Record<string, Array<[string, string]>> = {
+  ucl: [['#8E2DE2', '#2B59E0'], ['#8e2de2', '#2b59e0'], ['#C2185B', '#00A6E6'], ['#0B0820', '#050F2C'], ['#1B1533', '#0C1B45'], ['#B9B2D6', '#AFC2E8'], ['#E6E1F5', '#DCE6FA'], ['#2A2245', '#13275C'], ['#3A3157', '#1A3170'], ['#8E7CC3', '#6F8FD8']],
+};
+function withBrand<T>(b: Brand | undefined | null, fn: () => T): T {
+  const prev = BRAND;
+  if (b && (b.line1 || b.theme)) {
+    const line1 = (b.line1 ?? DEFAULT_BRAND.line1).toUpperCase(), line2 = (b.line2 ?? '').toUpperCase();
+    BRAND = { theme: b.theme ?? 'custom', line1, line2, title: b.title ?? `${line1} ${line2}`.trim(), full: `${line1} ${line2}`.trim(), handle: b.handle ?? DEFAULT_BRAND.handle };
+  }
+  try {
+    return fn();
+  } finally {
+    BRAND = prev;
+  }
+}
+function recolor(svg: string, theme: string): string {
+  for (const [a, b] of THEME_COLORS[theme] ?? []) svg = svg.split(a).join(b);
+  return svg;
+}
+/** Selo próprio da liga Champions (estrelas em volta e as iniciais), sem usar logotipo de terceiros. */
+function uclMark(cx: number, cy: number, r: number): string {
+  let stars = '';
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2, sx = cx + Math.cos(a) * r * 0.72, sy = cy + Math.sin(a) * r * 0.72, k = r * 0.12;
+    let d = '';
+    for (let j = 0; j < 10; j++) {
+      const aa = (j / 10) * Math.PI * 2 - Math.PI / 2, rr = j % 2 ? k * 0.45 : k;
+      d += `${j ? 'L' : 'M'}${(sx + Math.cos(aa) * rr).toFixed(1)} ${(sy + Math.sin(aa) * rr).toFixed(1)}`;
+    }
+    stars += `<path d="${d}Z" fill="#E8EEF9"/>`;
+  }
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#050F2C"/><circle cx="${cx}" cy="${cy}" r="${r * 0.94}" fill="none" stroke="#C9D6EE" stroke-width="${Math.max(2, r * 0.05)}"/>${stars}${text('CL', cx, cy + r * 0.2, { font: F.black, size: r * 0.62, fill: '#FFFFFF', anchor: 'middle' })}`;
+}
+
 /** Logo do Donos da Bola em círculo (avatar do cabeçalho dos posts). */
 let avatarUri: string | null | undefined;
 function brandAvatar(cx: number, cy: number, r: number): string {
+  if (BRAND.theme === 'ucl') return uclMark(cx, cy, r);
   if (avatarUri === undefined) {
     try {
       avatarUri = `data:image/jpeg;base64,${readFileSync(new URL('../assets/brand/avatar.jpg', import.meta.url)).toString('base64')}`;
@@ -1241,7 +1281,7 @@ async function postCard(m: MemeComposite, fmt: 'post' | 'duas' | 'lado'): Promis
   const r = 54;
   let b = brandAvatar(pad + r, pad + r, r);
   const nx = pad + r * 2 + 26;
-  b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
+  b += text(BRAND.full, nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
   b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
   b += text('@donosdabola', nx, pad + 92, { font: F.pop, size: 29, fill: POST.handle });
   // texto
@@ -1370,7 +1410,7 @@ export async function renderMeme(m: MemeComposite): Promise<Buffer> {
   band += text(m.handle ? up(m.handle) : 'FÁBRICA DE MEMES', tx, 1080 + 118, { font: F.black, size: 48, fill: C.text, maxWidth: W - tx - PAD - 230 });
   band += text(up(m.footer), tx, 1080 + 166, { font: F.bold, size: 26, fill: C.muted, tracking: 0.08, maxWidth: W - tx - PAD - 230 });
   band += brandAvatar(W - PAD - 30, 1080 + 125, 36);
-  band += text('DONOS DA BOLA', W - PAD - 80, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
+  band += text(BRAND.full, W - PAD - 80, 1080 + 128, { font: F.black, size: 30, anchor: 'end', fill: C.text });
   band += text('FÁBRICA DE MEMES', W - PAD - 80, 1080 + 162, { font: F.bold, size: 22, anchor: 'end', fill: C.red, tracking: 0.1 });
   const svg = svgDoc(H, `${imageEl(uri, 0, 0, 1080, 1080)}${block(m.top, true)}${block(m.bottom, false)}${band}`, C.bg);
   return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
@@ -1462,7 +1502,7 @@ async function statCard(s: Extract<ArtSpec, { kind: 'stat' }>): Promise<Buffer> 
   const r = 54;
   let b = brandAvatar(pad + r, pad + r, r);
   const nx = pad + r * 2 + 26;
-  b += text('DONOS DA BOLA', nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
+  b += text(BRAND.full, nx, pad + 46, { font: F.popBold, size: 38, fill: POST.name });
   b += verifiedBadge(nx + width('DONOS DA BOLA', F.popBold, 38) + 28, pad + 33, 17);
   b += text('@donosdabola', nx, pad + 92, { font: F.pop, size: 29, fill: POST.handle });
   // imagens: fotos (1 ou 2 lado a lado, como nas páginas) ou escudos dos clubes
@@ -1550,7 +1590,7 @@ function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
   let b = '';
   const head = (sub: string) => {
     b += brandAvatar(PAD + 34, 86, 38);
-    b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 });
+    b += text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: C.text, tracking: 0.02 });
     b += text(`RODADA ${s.round}`, W - PAD, 102, { font: F.bold, size: 30, anchor: 'end', fill: C.muted, tracking: 0.1 });
     b += text('CRAQUE', PAD, 260, { font: F.black, size: 150, fill: GOLD });
     b += text('DA RODADA', PAD, 380, { font: F.black, size: 120, fill: C.text });
@@ -1562,7 +1602,7 @@ function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
     b += `<image href="${s.bg}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`;
     b += `<rect width="${W}" height="${H}" fill="url(#shadeC)"/>`;
     b += brandAvatar(PAD + 34, 86, 38);
-    b += text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
+    b += text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 });
     b += text(`RODADA ${s.round}`, W - PAD, 102, { font: F.bold, size: 30, anchor: 'end', fill: '#E6E9EE', tracking: 0.1 });
     const lines = wrap(up(w.item.player), F.black, 110, W - PAD * 2 - 160, 2);
     const base = H - 150 - (lines.length - 1) * 100;
@@ -1608,7 +1648,7 @@ function craqueArt(s: Extract<ArtSpec, { kind: 'craque' }>): string {
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -1705,9 +1745,9 @@ function stadiumBg(): string {
 
 /** Logo da liga centralizada no topo, como a marca do campeonato nas artes de TV. */
 function brandLockup(cx: number, cy: number): string {
-  const r = 78, tw = Math.max(width('DONOS', F.black, 66, 0.01), width('DA BOLA', F.black, 66, 0.01));
+  const r = 78, tw = Math.max(width(BRAND.line1, F.black, 66, 0.01), width(BRAND.line2, F.black, 66, 0.01));
   const x0 = cx - (r * 2 + 24 + tw) / 2;
-  return `${brandAvatar(x0 + r, cy, r)}${text('DONOS', x0 + r * 2 + 24, cy - 6, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}${text('DA BOLA', x0 + r * 2 + 24, cy + 58, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}`;
+  return `${brandAvatar(x0 + r, cy, r)}${text(BRAND.line1, x0 + r * 2 + 24, cy - 6, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}${text(BRAND.line2, x0 + r * 2 + 24, cy + 58, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}`;
 }
 
 const crestImg = (img: string | null, name: string, cx: number, cy: number, sz: number) =>
@@ -1926,7 +1966,7 @@ function scoutArt(s: Extract<ArtSpec, { kind: 'scout' }>): string {
   ${b}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   ${s.venue ? text(up(s.venue), PAD, H - 26, { font: F.bold, size: 20, fill: '#AEB7C2', tracking: 0.08, maxWidth: W - PAD * 2 - 220 }) : text(up(s.footer), PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -1982,7 +2022,7 @@ function destaqueArt(s: Extract<ArtSpec, { kind: 'destaque' }>): string {
   ${b}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   ${text(up(s.footer), PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -2161,7 +2201,7 @@ function partidaArt(s: Extract<ArtSpec, { kind: 'partida' }>): string {
   ${b}
   ${head}
   ${brandAvatar(W / 2 - 132, H - 58, 30)}
-  ${text('@DONOSDABOLA', W / 2 - 90, H - 46, { font: F.black, size: 32, fill: '#FFFFFF', tracking: 0.08 })}
+  ${text(BRAND.handle, W / 2 - 90, H - 46, { font: F.black, size: 32, fill: '#FFFFFF', tracking: 0.08 })}
 </svg>`;
 }
 
@@ -2198,7 +2238,7 @@ function sorteioArt(s: Extract<ArtSpec, { kind: 'sorteio' }>): string {
   ${text(kick, W / 2, 232, { font: F.bold, size: 30, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
   ${b}
   ${brandAvatar(W / 2 - 132, H - 58, 30)}
-  ${text('@DONOSDABOLA', W / 2 - 90, H - 46, { font: F.black, size: 32, fill: '#FFFFFF', tracking: 0.08 })}
+  ${text(BRAND.handle, W / 2 - 90, H - 46, { font: F.black, size: 32, fill: '#FFFFFF', tracking: 0.08 })}
 </svg>`;
 }
 
@@ -2248,7 +2288,7 @@ function rankingTecArt(s: Extract<ArtSpec, { kind: 'tecnicos' }>): string {
   ${text(`RANKING DE TÉCNICOS DO SOCCER MANAGER · TEMPORADA ${s.season}`, W / 2, 268, { font: F.bold, size: 24, anchor: 'middle', fill: '#C9A7FF', tracking: 0.08 })}
   ${b}
   ${brandAvatar(W / 2 - 132, H - 70, 34)}
-  ${text('@DONOSDABOLA', W / 2 - 86, H - 58, { font: F.black, size: 34, fill: '#FFFFFF', tracking: 0.08 })}
+  ${text(BRAND.handle, W / 2 - 86, H - 58, { font: F.black, size: 34, fill: '#FFFFFF', tracking: 0.08 })}
 </svg>`;
 }
 
@@ -2306,7 +2346,7 @@ function trioTecArt(s: Extract<ArtSpec, { kind: 'tecnicos' }>): string {
   ${text(sub, W / 2, 268, { font: F.bold, size: 22, anchor: 'middle', fill: '#C9A7FF', tracking: 0.08, maxWidth: W - PAD * 2 })}
   ${b}
   ${brandAvatar(W / 2 - 132, H - 70, 34)}
-  ${text('@DONOSDABOLA', W / 2 - 86, H - 58, { font: F.black, size: 34, fill: '#FFFFFF', tracking: 0.08 })}
+  ${text(BRAND.handle, W / 2 - 86, H - 58, { font: F.black, size: 34, fill: '#FFFFFF', tracking: 0.08 })}
 </svg>`;
 }
 
@@ -2358,7 +2398,7 @@ function tecnicosArt(s: Extract<ArtSpec, { kind: 'tecnicos' }>): string {
   ${text(sub, W / 2, 284, { font: F.black, size: 22, fill: '#FFD23F', tracking: 0.08, anchor: 'middle' })}
   ${b}
   ${text(`TEMPORADA ${s.season} · DADOS DO SOCCER MANAGER`, PAD, H - 36, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -2430,7 +2470,7 @@ function mercadoBolaArt(s: Extract<ArtSpec, { kind: 'mercadoBola' }>): string {
   ${b}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
   ${text(`FONTE: ${up(s.source)}`, PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -2534,7 +2574,7 @@ function tabloidArt(s: Extract<ArtSpec, { kind: 'tabloid' }>): string {
   ${b}
   <rect x="0" y="${H - 58}" width="${W}" height="58" fill="${INK}"/>
   ${text('NOTÍCIAS INVENTADAS · QUALQUER SEMELHANÇA É ZOEIRA', PAD, H - 21, { font: F.black, size: 20, fill: '#FFFFFF', tracking: 0.08, maxWidth: W - PAD * 2 - 230 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 21, { font: F.black, size: 22, anchor: 'end', fill: YEL, tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 21, { font: F.black, size: 22, anchor: 'end', fill: YEL, tracking: 0.1 })}
   <rect width="${W}" height="${H}" filter="url(#grain)"/>
 </svg>`;
 }
@@ -2582,7 +2622,7 @@ function timeRodadaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>): string {
   ${text(`CRAQUE DA RODADA: ${up(s.craque)}`, PAD + 14, bot + 64, { font: F.black, size: 32, fill: '#FFD23F', maxWidth: W - PAD * 2 - 30 })}
   ${s.coachLine ? text(up(s.coachLine), PAD + 14, bot + 106, { font: F.bold, size: 24, fill: '#C9A7FF', maxWidth: W - PAD * 2 - 30, tracking: 0.04 }) : ''}
   ${text(up(s.footer), PAD, H - 26, { font: F.bold, size: 22, fill: '#AEB7C2', tracking: 0.1 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 26, { font: F.black, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -2663,7 +2703,7 @@ function atualizacoesArt(s: Extract<ArtSpec, { kind: 'atualizacoes' }>): string 
   ${b}
   ${extra > 0 ? text(`+${extra} ${extra === 1 ? 'MUDANÇA' : 'MUDANÇAS'} NA LEGENDA DO POST`, W / 2, H - 76, { font: F.black, size: 26, anchor: 'middle', fill: '#FFD23F', tracking: 0.08 }) : ''}
   ${text(up_x(s.date), PAD, H - 30, { font: F.bold, size: 24, fill: '#AEB7C2', tracking: 0.1 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 30, { font: F.black, size: 24, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 30, { font: F.black, size: 24, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 const up_x = (t: string) => up(t);
@@ -2721,7 +2761,7 @@ function bolaoArt(s: Extract<ArtSpec, { kind: 'bolao' }>): string {
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -2831,12 +2871,12 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   ${stad ? '' : `<path d="M${W - 260} 0 L${W} 0 L${W} 14 L${W - 246} 14 Z" fill="url(#brand)"/>`}
   ${stad ? brandLockup(W / 2, 120) : `<g>
     ${brandAvatar(PAD + 34, 86, 38)}
-    ${text('DONOS DA BOLA', PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
+    ${text(BRAND.full, PAD + 88, 102, { font: F.black, size: 42, fill: '#FFFFFF', tracking: 0.02 })}
   </g>`}
   ${b}
   <rect x="${PAD}" y="${H - 80}" width="${W - PAD * 2}" height="2" fill="#FFFFFF" fill-opacity="0.15"/>
   ${text(up(s.footer), PAD, H - 36, { font: F.bold, size: 26, fill: '#AEB7C2', tracking: 0.1, maxWidth: W - PAD * 2 - 240 })}
-  ${text('@DONOSDABOLA', W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
+  ${text(BRAND.handle, W - PAD, H - 36, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', tracking: 0.1 })}
 </svg>`;
 }
 
@@ -2917,6 +2957,12 @@ export function capaPrompt(scene: CapaScene, a: string[], b: string[], mood?: Ca
 }
 
 export function artworkSvg(spec: ArtSpec): string {
+  const b = (spec as { brand?: Brand }).brand;
+  const svg = withBrand(b, () => artworkSvgInner(spec));
+  return b?.theme ? recolor(svg, b.theme) : svg;
+}
+
+function artworkSvgInner(spec: ArtSpec): string {
   switch (spec.kind) {
     case 'capa':
       return capaArt(spec);

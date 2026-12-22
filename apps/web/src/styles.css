@@ -1291,3 +1291,19 @@ body { background: var(--bg); font-family: var(--body); }
 .so-rrow em { font-style: normal; font-size: 12px; font-weight: 800; opacity: .7; }
 .so-art { width: 100%; max-width: 420px; border-radius: 14px; }
 .so-body { white-space: pre-wrap; font-family: inherit; font-size: 14px; margin: 0; }
+
+/* ——— Tema Champions League (liga nova) ——— */
+html[data-league-theme='ucl'] {
+  --brand: #2b59e0;
+  --brand-soft: #e6edff;
+  --dark: #050f2c;
+  --info: #0077c8;
+}
+html[data-league-theme='ucl'] .side { background: linear-gradient(180deg, #071640 0%, #050f2c 100%); }
+html[data-league-theme='ucl'] .logo { border-bottom-color: #1a2b5c; }
+html[data-league-theme='ucl'] .logo span { color: #8fb3ff; }
+html[data-league-theme='ucl'] .top { background: linear-gradient(90deg, #050f2c, #0b2470); }
+.sp.ucl { background: radial-gradient(1200px 500px at 50% -10%, #173a9e 0%, #071640 55%, #050f2c 100%); }
+.sp.ucl .sp-stage { background: radial-gradient(500px 220px at 50% 40%, #1d4fd1 0%, #0a1a4a 70%); border-color: #1f3a85; }
+.sp.ucl .sp-card, .sp.ucl .sp-pot, .sp.ucl .sp-col { background: #0a1a4a; border-color: #1f3a85; }
+.sp.ucl .sp-me { background: #0c2160; border-color: #2b59e0; }

@@ -25,6 +25,7 @@ export function Sorteio() {
   const [busy, setBusy] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [every, setEvery] = useState(8);
+  const [names, setNames] = useState<string | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [post, setPost] = useState<{ id: string; body: string; art: string | null } | null>(null);
 
@@ -86,7 +87,7 @@ export function Sorteio() {
 
       {d.status === 'draft' && (
         <>
-          <p className="muted">Toque em um clube e depois em outro para trocar os dois de lugar. Quando os potes estiverem certos, lacre o sorteio: o resultado é gerado e guardado com um código, e ninguém consegue mudar depois.</p>
+          <p className="muted">A cerimônia abre primeiro a Champions League (Divisão 1), pote 1 ao 5, e depois a Europa League (Divisão 2). Toque em um clube e depois em outro para trocar os dois de lugar. Quando os potes estiverem certos, lacre o sorteio: o resultado é gerado e guardado com um código, e ninguém consegue mudar depois.</p>
           <div className="so-pots">
             {d.pots.map((p, i) => (
               <div key={i} className="so-pot">
@@ -99,7 +100,14 @@ export function Sorteio() {
               </div>
             ))}
           </div>
-          <p className="muted">{d.coaches.length} técnicos entram na urna: {d.coaches.map((c) => c.name).join(', ')}.</p>
+          <div className="so-card">
+            <h3>Técnicos na urna ({d.coaches.length})</h3>
+            <p className="muted">Um nome por linha. Precisa ter o mesmo número de técnicos e de clubes ({d.pots.reduce((s, p) => s + p.length, 0)}).</p>
+            <textarea className="in" rows={8} value={names ?? d.coaches.map((c) => c.name).join('\n')} onChange={(e) => setNames(e.target.value)} />
+            {names !== null && (
+              <button className="btn" disabled={!!busy} onClick={async () => { const list = names.split('\n').map((x) => x.trim()).filter(Boolean); await run('names', () => api(`/leagues/${league.id}/draws/${d.id}`, { method: 'PATCH', body: { participants: list } })); setNames(null); }}>{busy === 'names' ? <span className="spin" /> : 'Salvar técnicos'}</button>
+            )}
+          </div>
           <button className="btn pri" disabled={!!busy} onClick={() => act('lock')}>{busy === 'lock' ? <span className="spin" /> : '🔐 Lacrar sorteio e gerar os links'}</button>
         </>
       )}

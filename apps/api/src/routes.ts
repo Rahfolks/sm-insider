@@ -61,7 +61,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/me', async (req) => {
     const u = await user(req);
     const leagues = u.memberships.length
-      ? must(await ctx.db.from('leagues').select('id,name,slug,game_world_id,season,timezone').in('id', u.memberships.map((m) => m.league_id)), 'ligas')
+      ? must(await ctx.db.from('leagues').select('id,name,slug,game_world_id,season,timezone,branding').in('id', u.memberships.map((m) => m.league_id)), 'ligas')
       : [];
     return { id: u.id, email: u.email, isSuperadmin: u.isSuperadmin, memberships: u.memberships, leagues };
   });

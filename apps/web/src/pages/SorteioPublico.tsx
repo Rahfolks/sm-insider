@@ -4,6 +4,7 @@ import { API_URL } from '../lib';
 type Club = { name: string; smClubId: string; drawn: boolean };
 type Pick = { n: number; pot: number; coachId: string; coach: string; club: string; smClubId: string; division: 1 | 2 };
 type Data = {
+  theme: string | null;
   title: string; status: 'draft' | 'locked' | 'done'; total: number; revealed: number; nextIn: number | null;
   pots: Club[][]; coaches: Array<{ name: string; drawn: boolean; me: boolean }>; picks: Pick[];
   me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null;
@@ -64,10 +65,10 @@ export function SorteioPublico({ token }: { token: string }) {
   const mine = d.me?.pick ?? null;
 
   return (
-    <div className="sp">
+    <div className={`sp ${d.theme === 'ucl' ? 'ucl' : ''}`}>
       <div className="sp-wrap">
         <header className="sp-head">
-          <img src="/icon-v2-192.png" alt="" className="sp-logo" />
+          <img src={d.theme === 'ucl' ? '/brand/ucl.svg' : '/icon-v2-192.png'} alt="" className="sp-logo" />
           <div>
             <div className="sp-kick">SORTEIO OFICIAL</div>
             <h1>{d.title}</h1>
@@ -93,7 +94,7 @@ export function SorteioPublico({ token }: { token: string }) {
           {d.status !== 'draft' && !show && <div className="sp-idle"><div className="sp-ball big" /><p>Potes lacrados. A primeira bolinha sai já já.</p></div>}
           {show && (
             <div className={`sp-reveal ${stage ?? 'done'}`} key={show.n}>
-              <div className="sp-n">Bolinha {show.n} de {d.total} · Pote {show.pot}</div>
+              <div className="sp-n">{show.division === 1 ? 'Champions League' : 'Europa League'} · Pote {show.pot} · Bolinha {show.n} de {d.total}</div>
               <div className="sp-coach">{show.coach}</div>
               <div className="sp-arrow">vai treinar o</div>
               <div className="sp-club">
