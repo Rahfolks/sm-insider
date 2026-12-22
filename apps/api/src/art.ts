@@ -1257,10 +1257,27 @@ function uclMark(cx: number, cy: number, r: number): string {
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#050F2C"/><circle cx="${cx}" cy="${cy}" r="${r * 0.94}" fill="none" stroke="#C9D6EE" stroke-width="${Math.max(2, r * 0.05)}"/>${stars}${text('CL', cx, cy + r * 0.2, { font: F.black, size: r * 0.62, fill: '#FFFFFF', anchor: 'middle' })}`;
 }
 
+const assetCache = new Map<string, string | null>();
+/** Imagens da marca da liga (logo, letreiro, fundo) embutidas na arte. */
+function brandAsset(file: string, mime: string): string | null {
+  if (!assetCache.has(file)) {
+    try {
+      assetCache.set(file, `data:${mime};base64,${readFileSync(new URL(`../assets/brand/${file}`, import.meta.url)).toString('base64')}`);
+    } catch {
+      assetCache.set(file, null);
+    }
+  }
+  return assetCache.get(file) ?? null;
+}
+
 /** Logo do Donos da Bola em círculo (avatar do cabeçalho dos posts). */
 let avatarUri: string | null | undefined;
 function brandAvatar(cx: number, cy: number, r: number): string {
-  if (BRAND.theme === 'ucl') return uclMark(cx, cy, r);
+  if (BRAND.theme === 'ucl') {
+    const ic = brandAsset('ucl-icon.png', 'image/png');
+    if (!ic) return uclMark(cx, cy, r);
+    return `<image href="${ic}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" preserveAspectRatio="xMidYMid meet"/>`;
+  }
   if (avatarUri === undefined) {
     try {
       avatarUri = `data:image/jpeg;base64,${readFileSync(new URL('../assets/brand/avatar.jpg', import.meta.url)).toString('base64')}`;
@@ -1700,6 +1717,10 @@ function heroDuel(a: string | null, b: string | null, an: string, bn: string, c1
 
 /** Estádio desenhado (vetor, sem foto): céu roxo, refletores, arquibancada em bokeh, gramado listrado e linha do meio. */
 function stadiumBg(): string {
+  if (BRAND.theme === 'ucl') {
+    const hero = brandAsset('ucl-hero.jpg', 'image/jpeg');
+    if (hero) return `<rect width="${W}" height="${H}" fill="#050F2C"/><image href="${hero}" x="${(W - H) / 2}" y="0" width="${H}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="0.55"/><rect width="${W}" height="${H}" fill="#050F2C" fill-opacity="0.35"/>`;
+  }
   const hz = 700; // horizonte do gramado
   let rnd = 11;
   const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
@@ -1745,6 +1766,15 @@ function stadiumBg(): string {
 
 /** Logo da liga centralizada no topo, como a marca do campeonato nas artes de TV. */
 function brandLockup(cx: number, cy: number): string {
+  if (BRAND.theme === 'ucl') {
+    const wm = brandAsset('ucl-wordmark.jpg', 'image/jpeg');
+    if (wm) {
+      const w = 620, h = Math.round((w * 256) / 912);
+      const x = cx - w / 2, y = cy - h / 2 + 6;
+      // bordas do letreiro somem no fundo (sem a caixa retangular da imagem)
+      return `<defs><radialGradient id="wmFade" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(0.5 0.5) scale(1 1.6) translate(-0.5 -0.5)"><stop offset="0.72" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="wmMask" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#wmFade)"/></mask></defs><image href="${wm}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" mask="url(#wmMask)" style="mix-blend-mode:screen"/>`;
+    }
+  }
   const r = 78, tw = Math.max(width(BRAND.line1, F.black, 66, 0.01), width(BRAND.line2, F.black, 66, 0.01));
   const x0 = cx - (r * 2 + 24 + tw) / 2;
   return `${brandAvatar(x0 + r, cy, r)}${text(BRAND.line1, x0 + r * 2 + 24, cy - 6, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}${text(BRAND.line2, x0 + r * 2 + 24, cy + 58, { font: F.black, size: 66, fill: '#FFFFFF', tracking: 0.01 })}`;

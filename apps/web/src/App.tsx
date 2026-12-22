@@ -17,7 +17,7 @@ const ROUTES: Route[] = [
 
 /** Marca da liga ativa (Donos da Bola por padrão; a Champions League tem a própria). */
 let ACTIVE_BRAND: { theme?: string; line1?: string; line2?: string } | null = null;
-const logoSrc = () => (ACTIVE_BRAND?.theme === 'ucl' ? '/brand/ucl.svg' : '/logo-160.png');
+const logoSrc = () => (ACTIVE_BRAND?.theme === 'ucl' ? '/brand/ucl-icon.png' : '/logo-160.png');
 const Logo = () => (
   <div className="logo">
     <img className="logo-img" src={logoSrc()} width="40" height="40" alt="" />
@@ -223,7 +223,12 @@ function Shell({ me }: { me: Me }) {
               <Loading lines={6} />
             </div>
           ) : (
-            <Page />
+            <>
+              {ACTIVE_BRAND?.theme === 'ucl' && current.key === 'inicio' && (
+                <div className="wrap" style={{ paddingBottom: 0 }}><div className="ucl-hero"><img src="/brand/ucl-wordmark.jpg" alt="Champions League · Soccer Manager Worlds" /></div></div>
+              )}
+              <Page />
+            </>
           )}
         </main>
       </div>

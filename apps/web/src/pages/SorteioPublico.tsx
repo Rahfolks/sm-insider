@@ -68,7 +68,7 @@ export function SorteioPublico({ token }: { token: string }) {
     <div className={`sp ${d.theme === 'ucl' ? 'ucl' : ''}`}>
       <div className="sp-wrap">
         <header className="sp-head">
-          <img src={d.theme === 'ucl' ? '/brand/ucl.svg' : '/icon-v2-192.png'} alt="" className="sp-logo" />
+          <img src={d.theme === 'ucl' ? '/brand/ucl-icon.png' : '/icon-v2-192.png'} alt="" className="sp-logo" />
           <div>
             <div className="sp-kick">SORTEIO OFICIAL</div>
             <h1>{d.title}</h1>

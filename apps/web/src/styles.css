@@ -1307,3 +1307,10 @@ html[data-league-theme='ucl'] .top { background: linear-gradient(90deg, #050f2c,
 .sp.ucl .sp-stage { background: radial-gradient(500px 220px at 50% 40%, #1d4fd1 0%, #0a1a4a 70%); border-color: #1f3a85; }
 .sp.ucl .sp-card, .sp.ucl .sp-pot, .sp.ucl .sp-col { background: #0a1a4a; border-color: #1f3a85; }
 .sp.ucl .sp-me { background: #0c2160; border-color: #2b59e0; }
+.ucl-hero { margin: 0 0 14px; border-radius: 16px; overflow: hidden; background: #001740 url('/brand/ucl-hero.jpg') center 30% / cover; position: relative; }
+.ucl-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,23,64,.55), rgba(0,23,64,.85)); }
+.ucl-hero img { position: relative; display: block; width: min(560px, 92%); margin: 0 auto; padding: 18px 0 14px; mix-blend-mode: screen; -webkit-mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 70% 80% at 50% 50%, #000 70%, transparent 100%); }
+html[data-league-theme='ucl'] .side { background: #001740 url('/brand/ucl-hero.jpg') center 85% / 360% auto; }
+html[data-league-theme='ucl'] .side::before { content: ''; position: absolute; inset: 0; background: rgba(0,15,45,.82); pointer-events: none; }
+html[data-league-theme='ucl'] .side > * { position: relative; }
+.sp.ucl .sp-head { background: linear-gradient(180deg, rgba(0,23,64,.4), rgba(0,23,64,.9)), url('/brand/ucl-hero.jpg') center 30% / cover; border-radius: 18px; padding: 14px; }
