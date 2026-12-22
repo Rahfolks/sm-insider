@@ -1243,6 +1243,12 @@ function recolor(svg: string, theme: string): string {
   for (const [a, b] of THEME_COLORS[theme] ?? []) svg = svg.split(a).join(b);
   return svg;
 }
+/** Selo próprio da Europa League da liga: taça estilizada com arco laranja (desenho vetorial próprio). */
+function uelMark(cx: number, cy: number, r: number): string {
+  const k = r / 32, x = (v: number) => (cx + (v - 32) * k).toFixed(1), y = (v: number) => (cy + (v - 32) * k).toFixed(1);
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#0B0B0B"/><path d="M${x(14)} ${y(46)}A${22 * k} ${22 * k} 0 0 1 ${x(14)} ${y(18)}M${x(50)} ${y(18)}A${22 * k} ${22 * k} 0 0 1 ${x(50)} ${y(46)}" fill="none" stroke="#FF7900" stroke-width="${5 * k}" stroke-linecap="round"/><path d="M${x(22)} ${y(12)}H${x(42)}L${x(38)} ${y(34)}L${x(35)} ${y(40)}V${y(48)}H${x(40)}V${y(52)}H${x(24)}V${y(48)}H${x(29)}V${y(40)}L${x(26)} ${y(34)}Z" fill="#E9E9E9"/><path d="M${x(26)} ${y(14)}H${x(30)}L${x(28)} ${y(32)}ZM${x(34)} ${y(14)}H${x(38)}L${x(34)} ${y(32)}Z" fill="#FF9A3D"/>`;
+}
+
 /** Selo próprio da liga Champions (estrelas em volta e as iniciais), sem usar logotipo de terceiros. */
 function uclMark(cx: number, cy: number, r: number): string {
   let stars = '';
@@ -1274,10 +1280,7 @@ function brandAsset(file: string, mime: string): string | null {
 /** Logo do Donos da Bola em círculo (avatar do cabeçalho dos posts). */
 let avatarUri: string | null | undefined;
 function brandAvatar(cx: number, cy: number, r: number): string {
-  if (BRAND.theme === 'uel') {
-    const ic = brandAsset('uel-icon.png', 'image/png');
-    if (ic) return `<image href="${ic}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" preserveAspectRatio="xMidYMid meet"/>`;
-  }
+  if (BRAND.theme === 'uel') return uelMark(cx, cy, r);
   if (BRAND.theme === 'ucl') {
     const ic = brandAsset('ucl-icon.png', 'image/png');
     if (!ic) return uclMark(cx, cy, r);
@@ -1782,13 +1785,6 @@ function stadiumBg(): string {
 
 /** Logo da liga centralizada no topo, como a marca do campeonato nas artes de TV. */
 function brandLockup(cx: number, cy: number): string {
-  if (BRAND.theme === 'uel') {
-    const bn = brandAsset('uel-banner.jpg', 'image/jpeg');
-    if (bn) {
-      const w = 520, h = Math.round((w * 448) / 1224), x = cx - w / 2, y = cy - h / 2 - 8;
-      return `<defs><radialGradient id="bnFade" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(0.5 0.5) scale(1 1.25) translate(-0.5 -0.5)"><stop offset="0.74" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="bnMask" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#bnFade)"/></mask></defs><image href="${bn}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" mask="url(#bnMask)"/>`;
-    }
-  }
   if (BRAND.theme === 'ucl') {
     const wm = brandAsset('ucl-wordmark.jpg', 'image/jpeg');
     if (wm) {
