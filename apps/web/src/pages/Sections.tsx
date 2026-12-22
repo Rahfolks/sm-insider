@@ -137,6 +137,13 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
   },
 ];
 
+/** Cards ilustrados da liga com tema (Champions / Europa League) no lugar do card de texto. */
+const THEME_ART: Record<string, string> = { mercadobola: 'mercado', tribunal: 'tribunal', setorista_fake: 'setorista', jornal_da_rodada: 'diario', bolao: 'bolao', tecnicos: 'tecnicos', time: 'time' };
+const themeArt = (key: string) => {
+  const t = document.documentElement.dataset.leagueTheme;
+  return (t === 'ucl' || t === 'uel') && THEME_ART[key] ? `/brand/theme/${t}-${THEME_ART[key]}.jpg` : null;
+};
+
 export function Criar() {
   const [, arg] = useHash();
   const k = (arg ?? '').split(':')[0]!;
@@ -149,10 +156,16 @@ export function Criar() {
             <div className="cgroup-h"><h2>{g.name}</h2><span>{g.hint}</span></div>
             <div className="tiles">
               {g.tiles.map((t) => (
-                <a key={t.key} className={`tile${t.hot ? ' hot' : ''}`} href={`#criar/${t.key}`}>
-                  <b>{t.title}</b>
-                  <span>{t.text}</span>
-                  {t.hot && <em className="tile-new">Novo</em>}
+                <a key={t.key} className={`tile${t.hot ? ' hot' : ''}${themeArt(t.key) ? ' art' : ''}`} href={`#criar/${t.key}`}>
+                  {themeArt(t.key) ? (
+                    <img src={themeArt(t.key)!} alt={t.title} loading="lazy" />
+                  ) : (
+                    <>
+                      <b>{t.title}</b>
+                      <span>{t.text}</span>
+                      {t.hot && <em className="tile-new">Novo</em>}
+                    </>
+                  )}
                 </a>
               ))}
             </div>

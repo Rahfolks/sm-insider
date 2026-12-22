@@ -1224,6 +1224,7 @@ const DEFAULT_BRAND = { theme: 'donos', line1: 'DONOS', line2: 'DA BOLA', title:
 let BRAND = { ...DEFAULT_BRAND };
 /** Paleta por tema: troca as cores da marca Donos (roxo e magenta) pelas da liga. */
 const THEME_COLORS: Record<string, Array<[string, string]>> = {
+  uel: [['#8E2DE2', '#FF7A00'], ['#8e2de2', '#ff7a00'], ['#C2185B', '#FFB020'], ['#0B0820', '#0B0B0B'], ['#1B1533', '#1A1A1A'], ['#B9B2D6', '#CFC6BA'], ['#E6E1F5', '#F2EADF'], ['#2A2245', '#262321'], ['#3A3157', '#34302C'], ['#8E7CC3', '#9A6A3E'], ['#7FE0A8', '#FF9A3D'], ['#7FFFB2', '#FFB866'], ['#1F6B45', '#5A2A00']],
   ucl: [['#8E2DE2', '#2B59E0'], ['#8e2de2', '#2b59e0'], ['#C2185B', '#00A6E6'], ['#0B0820', '#050F2C'], ['#1B1533', '#0C1B45'], ['#B9B2D6', '#AFC2E8'], ['#E6E1F5', '#DCE6FA'], ['#2A2245', '#13275C'], ['#3A3157', '#1A3170'], ['#8E7CC3', '#6F8FD8']],
 };
 function withBrand<T>(b: Brand | undefined | null, fn: () => T): T {
@@ -1273,6 +1274,10 @@ function brandAsset(file: string, mime: string): string | null {
 /** Logo do Donos da Bola em círculo (avatar do cabeçalho dos posts). */
 let avatarUri: string | null | undefined;
 function brandAvatar(cx: number, cy: number, r: number): string {
+  if (BRAND.theme === 'uel') {
+    const ic = brandAsset('uel-icon.png', 'image/png');
+    if (ic) return `<image href="${ic}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" preserveAspectRatio="xMidYMid meet"/>`;
+  }
   if (BRAND.theme === 'ucl') {
     const ic = brandAsset('ucl-icon.png', 'image/png');
     if (!ic) return uclMark(cx, cy, r);
@@ -1717,6 +1722,17 @@ function heroDuel(a: string | null, b: string | null, an: string, bn: string, c1
 
 /** Estádio desenhado (vetor, sem foto): céu roxo, refletores, arquibancada em bokeh, gramado listrado e linha do meio. */
 function stadiumBg(): string {
+  if (BRAND.theme === 'uel') {
+    // preto com cortes laranja (identidade da Europa League da liga)
+    let lights = '';
+    for (let i = 0; i < 26; i++) lights += `<circle cx="${40 + i * 40}" cy="${330 + ((i * 37) % 60)}" r="${2 + (i % 3)}" fill="#FFD9A8" opacity="${0.25 + (i % 4) * 0.12}"/>`;
+    return `<defs><linearGradient id="uelBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151210"/><stop offset="0.55" stop-color="#0B0B0B"/><stop offset="1" stop-color="#050505"/></linearGradient><radialGradient id="uelGlow" cx="0.5" cy="0.3" r="0.6"><stop offset="0" stop-color="#FF7A00" stop-opacity="0.28"/><stop offset="1" stop-color="#FF7A00" stop-opacity="0"/></radialGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#uelBg)"/><rect width="${W}" height="${H}" fill="url(#uelGlow)"/>${lights}
+    <path d="M-40 ${H * 0.62} L${W * 0.42} ${H * 0.38} L${W * 0.46} ${H * 0.4} L-40 ${H * 0.7} Z" fill="#FF7A00" opacity="0.85"/>
+    <path d="M${W + 40} ${H * 0.18} L${W * 0.62} ${H * 0.46} L${W * 0.6} ${H * 0.44} L${W + 40} ${H * 0.1} Z" fill="#FF7A00" opacity="0.8"/>
+    <path d="M${W + 40} ${H * 0.86} L${W * 0.55} ${H} L${W * 0.48} ${H} L${W + 40} ${H * 0.78} Z" fill="#FFB020" opacity="0.6"/>
+    <path d="M-40 ${H * 0.12} L${W * 0.3} 0 L${W * 0.36} 0 L-40 ${H * 0.2} Z" fill="#FF7A00" opacity="0.5"/>`;
+  }
   if (BRAND.theme === 'ucl') {
     const hero = brandAsset('ucl-hero.jpg', 'image/jpeg');
     if (hero) return `<rect width="${W}" height="${H}" fill="#050F2C"/><image href="${hero}" x="${(W - H) / 2}" y="0" width="${H}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="0.55"/><rect width="${W}" height="${H}" fill="#050F2C" fill-opacity="0.35"/>`;
@@ -1766,6 +1782,13 @@ function stadiumBg(): string {
 
 /** Logo da liga centralizada no topo, como a marca do campeonato nas artes de TV. */
 function brandLockup(cx: number, cy: number): string {
+  if (BRAND.theme === 'uel') {
+    const bn = brandAsset('uel-banner.jpg', 'image/jpeg');
+    if (bn) {
+      const w = 520, h = Math.round((w * 448) / 1224), x = cx - w / 2, y = cy - h / 2 - 8;
+      return `<defs><radialGradient id="bnFade" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(0.5 0.5) scale(1 1.25) translate(-0.5 -0.5)"><stop offset="0.74" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="bnMask" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#bnFade)"/></mask></defs><image href="${bn}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" mask="url(#bnMask)"/>`;
+    }
+  }
   if (BRAND.theme === 'ucl') {
     const wm = brandAsset('ucl-wordmark.jpg', 'image/jpeg');
     if (wm) {
@@ -2256,7 +2279,7 @@ function sorteioArt(s: Extract<ArtSpec, { kind: 'sorteio' }>): string {
     return g;
   };
   b += col(s.d1, PAD, 'DIVISÃO 1', 'CHAMPIONS LEAGUE', '#FFD23F');
-  b += col(s.d2, PAD + colW + 24, 'DIVISÃO 2', 'EUROPA LEAGUE', '#7FE0A8');
+  b += col(s.d2, PAD + colW + 24, 'DIVISÃO 2', 'EUROPA LEAGUE', BRAND.theme === 'ucl' ? '#FF8A1F' : '#7FE0A8');
   const kick = 'RESULTADO DO SORTEIO';
   const kw = width(kick, F.bold, 30, 0.12) + 44;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">

@@ -100,6 +100,17 @@ export async function saveContent(
 }
 
 /** Gera a arte do conteúdo e guarda no bucket privado "artworks". */
+/** Cada divisão com a própria identidade (ex.: Divisão 1 = Champions League, Divisão 2 = Europa League). */
+export function divisionBrand(branding: Brand & { divisions?: Record<string, Brand> }, spec: Record<string, unknown>, scope: Record<string, unknown> | null, data: Record<string, unknown> | null): Brand {
+  const divs = branding.divisions;
+  if (!divs) return branding;
+  const raw = [spec.division, scope?.division, data?.division, (data?.enquete as { division?: unknown } | undefined)?.division, (data?.cobranca as { division?: unknown } | undefined)?.division]
+    .find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+  if (!raw) return branding;
+  const n = raw.match(/\d+/)?.[0] ?? (/segunda|europa/i.test(raw) ? '2' : /primeira|champions/i.test(raw) ? '1' : null);
+  return (n && divs[n]) || branding;
+}
+
 export async function createArtwork(ctx: AppContext, league: LeagueRow, contentId: string, view: LeagueView, opts: { ai?: boolean } = {}): Promise<{ path: string; signedUrl: string | null; ai?: string }> {
   const c = must(await ctx.db.from('content_items').select('id,title,body,scope,data_snapshot,programs(key,name)').eq('id', contentId).single(), 'conteúdo') as unknown as {
     id: string;
@@ -173,8 +184,8 @@ export async function createArtwork(ctx: AppContext, league: LeagueRow, contentI
       aiNote = `Imagem do GPT indisponível (${(e as Error).message}); usada a arte sem foto.`;
     }
   }
-  const branding = ((await ctx.db.from('leagues').select('branding').eq('id', league.id).maybeSingle()).data?.branding ?? null) as Brand | null;
-  if (branding?.theme) (spec as { brand?: Brand }).brand = branding;
+  const branding = ((await ctx.db.from('leagues').select('branding').eq('id', league.id).maybeSingle()).data?.branding ?? null) as (Brand & { divisions?: Record<string, Brand> }) | null;
+  if (branding?.theme) (spec as { brand?: Brand }).brand = divisionBrand(branding, spec as unknown as Record<string, unknown>, c.scope as Record<string, unknown> | null, c.data_snapshot);
   const png = await renderArtwork(spec);
   // template do programa; se ainda não existir no banco, usa o genérico em vez de falhar
   const tpl = must(await ctx.db.from('art_templates').select('id,key').in('key', [prog?.art ?? 'noticia', 'noticia']), 'template') as Array<{ id: string; key: string }>;

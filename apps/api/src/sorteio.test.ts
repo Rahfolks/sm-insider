@@ -45,3 +45,13 @@ describe('sorteio', () => {
     expect(effectiveRevealed(d, t0 + 999_000)).toBe(20);
   });
 });
+
+import { divisionBrand } from './content.js';
+describe('identidade por divisão', () => {
+  const b = { theme: 'ucl', line1: 'CHAMPIONS', line2: 'LEAGUE', divisions: { '1': { theme: 'ucl' }, '2': { theme: 'uel', line1: 'EUROPA', line2: 'LEAGUE' } } };
+  it('Divisão 2 usa a Europa League e Divisão 1 a Champions', () => {
+    expect(divisionBrand(b, { division: 'Divisão 2' }, null, null).theme).toBe('uel');
+    expect(divisionBrand(b, {}, { division: 'Divisão 1' }, null).theme).toBe('ucl');
+    expect(divisionBrand(b, {}, null, null).theme).toBe('ucl');
+  });
+});

@@ -323,7 +323,7 @@ export interface LeagueInfo {
   game_world_id: number;
   season: number;
   timezone: string;
-  branding?: { theme?: string; line1?: string; line2?: string; title?: string } | null;
+  branding?: { theme?: string; line1?: string; line2?: string; title?: string; divisions?: Record<string, { theme?: string; line1?: string; line2?: string; title?: string }> } | null;
 }
 export interface Me {
   id: string;

@@ -17,7 +17,7 @@ const ROUTES: Route[] = [
 
 /** Marca da liga ativa (Donos da Bola por padrão; a Champions League tem a própria). */
 let ACTIVE_BRAND: { theme?: string; line1?: string; line2?: string } | null = null;
-const logoSrc = () => (ACTIVE_BRAND?.theme === 'ucl' ? '/brand/ucl-icon.png' : '/logo-160.png');
+const logoSrc = () => (ACTIVE_BRAND?.theme === 'ucl' ? '/brand/ucl-icon.png' : ACTIVE_BRAND?.theme === 'uel' ? '/brand/uel-icon.png' : '/logo-160.png');
 const Logo = () => (
   <div className="logo">
     <img className="logo-img" src={logoSrc()} width="40" height="40" alt="" />
@@ -123,13 +123,20 @@ function Shell({ me }: { me: Me }) {
     return me.leagues[0]?.id ?? '';
   });
   const league = me.leagues.find((l) => l.id === leagueId);
-  ACTIVE_BRAND = league?.branding?.theme ? league.branding : null;
+  // ligas com identidade por divisão (Champions D1 / Europa D2): o visual do app segue a divisão escolhida
+  const divKey = `sm-div-theme:${leagueId}`;
+  const [divVis, setDivVis] = useState<string>(() => { try { return localStorage.getItem(divKey) ?? '1'; } catch { return '1'; } });
+  useEffect(() => { try { setDivVis(localStorage.getItem(divKey) ?? '1'); } catch { setDivVis('1'); } }, [divKey]);
+  const pickDiv = (d: string) => { setDivVis(d); try { localStorage.setItem(divKey, d); } catch { /* ignore */ } };
+  const divBrand = league?.branding?.divisions?.[divVis];
+  const brand = league?.branding?.theme ? { ...league.branding, ...(divBrand ?? {}) } : null;
+  ACTIVE_BRAND = brand;
   useEffect(() => {
-    const t = league?.branding?.theme ?? '';
+    const t = brand?.theme ?? '';
     if (t) document.documentElement.dataset.leagueTheme = t;
     else delete document.documentElement.dataset.leagueTheme;
     document.title = league?.branding?.title ?? 'Donos da Bola';
-  }, [league?.branding?.theme, league?.branding?.title]);
+  }, [brand?.theme, league?.branding?.title]);
   const role: Role = me.isSuperadmin ? 'superadmin' : (me.memberships.find((m) => m.league_id === leagueId)?.role ?? 'coach');
   const view = useAsync(() => (league ? api<ViewData>(`/leagues/${league.id}/view`) : Promise.resolve(null)), [leagueId]);
   const [route, arg] = useHash();
@@ -224,8 +231,17 @@ function Shell({ me }: { me: Me }) {
             </div>
           ) : (
             <>
-              {ACTIVE_BRAND?.theme === 'ucl' && current.key === 'inicio' && (
-                <div className="wrap" style={{ paddingBottom: 0 }}><div className="ucl-hero"><img src="/brand/ucl-wordmark.jpg" alt="Champions League · Soccer Manager Worlds" /></div></div>
+              {league?.branding?.divisions && current.key === 'inicio' && (
+                <div className="wrap" style={{ paddingBottom: 0 }}>
+                  <div className="div-heroes">
+                    {Object.entries(league.branding.divisions).map(([k, b]) => (
+                      <button key={k} className={`div-hero ${divVis === k ? 'on' : ''}`} onClick={() => pickDiv(k)} aria-pressed={divVis === k}>
+                        <img src={`/brand/theme/${b.theme}-banner.jpg`} alt={b.title ?? `Divisão ${k}`} />
+                        <span>Divisão {k} · {b.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
               <Page />
             </>
