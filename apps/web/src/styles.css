@@ -1328,5 +1328,7 @@ html[data-league-theme='uel'] .top { background: linear-gradient(90deg, #0b0b0b,
 .div-hero span { display: block; padding: 6px 10px; font-size: 12px; font-weight: 800; color: #fff; background: #0b0b0b; }
 .div-hero.on { opacity: 1; border-color: var(--brand); }
 @media (max-width: 640px) { .div-heroes { grid-template-columns: 1fr; } .div-hero:not(.on) img { aspect-ratio: 6 / 1; } }
-.tile.art { padding: 0; overflow: hidden; border: 0; background: #000; aspect-ratio: 16 / 7; max-height: 170px; min-height: 0; }
-.tile.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tile.art { padding: 0; overflow: hidden; border: 0; background: #000; min-height: 0; }
+.tile.art img { display: block; width: 100%; height: 168px; object-fit: contain; }
+html[data-league-theme='uel'] .tile.art { background: #0b0b0b; }
+html[data-league-theme='ucl'] .tile.art { background: #06163f; }
