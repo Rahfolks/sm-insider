@@ -1457,3 +1457,16 @@ html[data-league-theme] .btn.pri:hover { filter: brightness(1.08); }
 html[data-league-theme] .chips .on, html[data-league-theme] .chips button.on { background: var(--lt-p); border-color: var(--lt-p); color: #fff; }
 html[data-league-theme='uel'] .chips .on, html[data-league-theme='uel'] .chips button.on { color: #1a0e00; }
 @media (prefers-reduced-motion: reduce) { .lfc, .top { transition: none; } .lfc:hover { transform: none; } }
+/* ajustes de validação em 390px */
+.lfc.compact { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.lfc.compact .lfc-art { position: absolute; right: 10px; top: 10px; padding: 0; }
+.lfc.compact .lfc-art svg { width: 40px; height: 40px; }
+.lfc.compact .lfc-title { padding-right: 44px; font-size: 15px; }
+html[data-league-theme='uel'] .lfc.compact .lfc-title { font-size: 16px; }
+.lfc.compact .lfc-desc { margin-top: 8px; }
+@media (max-width: 760px) {
+  .top { gap: 6px; }
+  .top-emb .emblem { width: 28px; height: 28px; }
+  .top .top-h1 { font-size: 18px; }
+  .top .top-sel { max-width: 160px; font-size: 13px; padding: 0 24px 0 10px; }
+}
