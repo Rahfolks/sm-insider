@@ -29,3 +29,4 @@ create index if not exists draw_links_draw on draw_links(draw_id);
 alter table draws enable row level security;
 alter table draw_links enable row level security;
 insert into programs (key, name, default_tone) values ('sorteio', 'Sorteio da liga', 'provocativo') on conflict (key) do nothing;
+grant select, insert, update, delete on draws, draw_links to service_role;
