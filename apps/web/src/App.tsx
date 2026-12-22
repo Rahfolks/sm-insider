@@ -233,14 +233,35 @@ function Shell({ me }: { me: Me }) {
             <>
               {league?.branding?.divisions && current.key === 'inicio' && (
                 <div className="wrap" style={{ paddingBottom: 0 }}>
-                  <div className="div-heroes">
+                  <div className="div-switch" role="tablist" aria-label="Divisão">
                     {Object.entries(league.branding.divisions).map(([k, b]) => (
-                      <button key={k} className={`div-hero ${divVis === k ? 'on' : ''}`} onClick={() => pickDiv(k)} aria-pressed={divVis === k}>
-                        <img src={`/brand/theme/${b.theme}-banner.jpg`} alt={b.title ?? `Divisão ${k}`} />
-                        <span>Divisão {k} · {b.title}</span>
+                      <button key={k} role="tab" aria-selected={divVis === k} className={`div-tab t-${b.theme} ${divVis === k ? 'on' : ''}`} onClick={() => pickDiv(k)}>
+                        <img src={`/brand/${b.theme}-icon.png`} alt="" width="24" height="24" />
+                        <span>{b.title}</span>
                       </button>
                     ))}
                   </div>
+                  {(() => {
+                    const b = league.branding.divisions[divVis] ?? Object.values(league.branding.divisions)[0]!;
+                    const t = b.theme;
+                    const cards: Array<[string, string, string]> = [
+                      ['mercado', 'mercadobola', 'Mercado da Bola'], ['tribunal', 'tribunal', 'Tribunal da Bola'], ['setorista', 'setorista_fake', 'Plantão do Setorista'],
+                      ['diario', 'jornal_da_rodada', 'Diário da Bola'], ['bolao', 'bolao', 'Bolão da Rodada'], ['tecnicos', 'tecnicos', 'Ranking dos Técnicos'], ['time', 'time', 'Time da Rodada'],
+                    ];
+                    return (
+                      <>
+                        <img className="div-banner" src={`/brand/theme/${t}-banner.jpg`} alt={b.title ?? ''} />
+                        <h2 className={`destaque-h t-${t}`}>Em destaque</h2>
+                        <div className={`destaque g-${t}`}>
+                          {cards.map(([img, route, label]) => (
+                            <a key={img} className={`dq dq-${img}`} href={`#criar/${route}`} aria-label={label}>
+                              <img src={`/brand/theme/${t}-${img}.jpg`} alt={label} loading="lazy" />
+                            </a>
+                          ))}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
               <Page />

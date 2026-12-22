@@ -1332,3 +1332,24 @@ html[data-league-theme='uel'] .top { background: linear-gradient(90deg, #0b0b0b,
 .tile.art img { display: block; width: 100%; height: 168px; object-fit: contain; }
 html[data-league-theme='uel'] .tile.art { background: #0b0b0b; }
 html[data-league-theme='ucl'] .tile.art { background: #06163f; }
+
+/* ——— Início: Champions / Europa na mesma tela ——— */
+.div-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.div-tab { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); color: var(--text); font: 800 15px/1 var(--body); cursor: pointer; }
+.div-tab img { width: 24px; height: 24px; border-radius: 50%; }
+.div-tab.t-ucl.on { background: linear-gradient(90deg, #081638, #1749cf); border-color: #68b5ff; color: #fff; }
+.div-tab.t-uel.on { background: linear-gradient(90deg, #0b0b0b, #3a1d05); border-color: #ff7900; color: #fff; }
+.div-banner { display: block; width: 100%; border-radius: 16px; margin-bottom: 14px; }
+.destaque-h { margin: 4px 0 10px; font: 800 20px/1 var(--disp); padding-left: 10px; border-left: 4px solid var(--brand); }
+.destaque-h.t-uel { font-style: italic; text-transform: uppercase; border-left: 0; padding-left: 0; }
+.destaque-h.t-uel::before { content: '// '; color: #ff7900; }
+.destaque { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.destaque.g-uel { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.destaque.g-uel .dq-mercado, .destaque.g-uel .dq-tribunal, .destaque.g-uel .dq-setorista, .destaque.g-uel .dq-diario { grid-column: span 3; }
+.destaque.g-uel .dq-bolao, .destaque.g-uel .dq-tecnicos, .destaque.g-uel .dq-time { grid-column: span 2; }
+.destaque.g-ucl .dq-time { grid-column: 1 / -1; }
+.dq { display: block; border-radius: 14px; overflow: hidden; background: #000; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.dq img { display: block; width: 100%; height: auto; }
+.dq:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6); }
+.dq:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+@media (min-width: 1000px) { .div-banner, .destaque, .div-switch, .destaque-h { max-width: 860px; } }
