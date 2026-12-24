@@ -57,7 +57,7 @@ export function ArteJogo() {
     <div className="wrap aj">
       <section className="card">
         <h2 className="h2">Arte do jogo</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Arte no formato da tela de jogo do SM (estádio, público, escudos, placar, técnicos e gols) ou capa com manchete, mais duas perguntas venenosas para cada técnico, separadas, usando os números do confronto. Fica na Fila até você mandar para o grupo.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>Arte no formato da tela de jogo do SM (estádio, público, escudos, placar, técnicos e gols) ou capa com manchete, mais uma pergunta provocativa para cada técnico, com os números do jogo, sem repetir as perguntas dos outros confrontos da rodada. Fica na Fila até você mandar para o grupo.</p>
         <div className="chips" style={{ marginBottom: 12 }}>
           <button className={mode === 'pre' ? 'on' : ''} onClick={() => { setMode('pre'); setMatchId(''); setRes(null); }}>Pré-jogo</button>
           <button className={mode === 'pos' ? 'on' : ''} onClick={() => { setMode('pos'); setMatchId(''); setRes(null); }}>Pós-jogo</button>
