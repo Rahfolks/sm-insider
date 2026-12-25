@@ -120,10 +120,7 @@ export function EnqueteClubes() {
           </div>
         </div>
         <label className="f">Chamada (opcional)<input className="in" value={intro} maxLength={500} onChange={(e) => setIntro(e.target.value)} placeholder={`Treinadores, vocês decidem: quais ${pick} clubes entram na ${league.name}?`} /></label>
-        <label className="row" style={{ gap: 8, alignItems: 'center', marginTop: 4 }}>
-          <input type="checkbox" checked={mentionAll} onChange={(e) => setMentionAll(e.target.checked)} />
-          <span>📣 Marcar todos do grupo no envio</span>
-        </label>
+        <label className="check" style={{ marginTop: 4 }}><input type="checkbox" checked={mentionAll} onChange={(e) => setMentionAll(e.target.checked)} /> 📣 Marcar todos do grupo no envio</label>
         <div className="row" style={{ gap: 8, marginTop: 14 }}>
           <button className="btn pri" disabled={busy || total < 2 || pick >= total} onClick={gerar}>{busy && !res ? <><span className="spin" /> Gerando…</> : res ? '🎨 Gerar de novo' : 'Gerar arte e enquete'}</button>
         </div>
