@@ -160,7 +160,6 @@ function Integridade({ d }: { d: Data }) {
   const rows: Array<{ ok: boolean; icon: string; text: string }> = [
     { ok: !!d.commit, icon: '🔒', text: 'Sorteio lacrado antes do início.' },
     { ok: d.unchanged === true, icon: '🛡️', text: 'Nenhuma alteração após o lacre.' },
-    { ok: done && d.verified === true, icon: '✅', text: 'Integridade do resultado verificada.' },
   ];
   const baixar = () => {
     const blob = new Blob([JSON.stringify(d.verify, null, 2)], { type: 'application/json' });
@@ -174,10 +173,11 @@ function Integridade({ d }: { d: Data }) {
       <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
       {rows.filter((r) => r.ok).map((r) => <div key={r.text} className="sp-integ-row">{r.icon} {r.text}</div>)}
       {done && d.verified === false && <div className="sp-integ-row">⚠️ O resultado não bateu com o lacre.</div>}
-      {!!d.rules?.length && <div className="sp-integ-rule">{d.rules.map((r) => <p key={r}>📋 {r}</p>)}</div>}
       <button className="sp-integ-row lnk" onClick={() => setOpen(!open)}>🔗 Verificar autenticidade do sorteio</button>
       {open && (
         <div className="sp-integ-det">
+          {!!d.rules?.length && <div className="sp-integ-rule" style={{ borderTop: 0, paddingTop: 0 }}><p><b>Regras registradas no lacre</b></p>{d.rules.map((r) => <p key={r}>📋 {r}</p>)}</div>}
+          {done && d.verified === true && <p>✅ Resultado conferido: é exatamente o que foi lacrado antes do sorteio.</p>}
           <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><code>{d.commit}</code></p>
           {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes, potes e regra):<br /><code>{d.configHash}</code></p>}
           {done && d.seed ? <p>Semente revelada:<br /><code>{d.seed}</code></p> : <p>A semente é revelada quando a última bolinha sair. Aí qualquer um refaz a conta e confere.</p>}
