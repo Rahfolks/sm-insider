@@ -115,7 +115,7 @@ export function EnqueteClubes() {
         </div>
         {list.data?.items.length ? (
           <div className="stack" style={{ marginTop: 10 }}>
-            {[...list.data.items].sort((x, y) => Number(y.sent) - Number(x.sent)).map((it) => <Votacao key={it.id} it={it} onName={() => list.reload()} />)}
+            {list.data.items.filter((i) => i.sent || !anySent).map((it) => <Votacao key={it.id} it={it} onName={() => list.reload()} />)}
           </div>
         ) : (
           <p className="sm faint">Nenhuma enquete de clubes ainda.</p>
@@ -237,6 +237,9 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
   const [open, setOpen] = useState(true);
   const max = Math.max(1, ...it.results.map((r) => r.votes));
   const cut = it.results[it.pick - 1]?.votes ?? 0;
+  // empate na última vaga: mais clubes com a nota de corte do que vagas sobrando
+  const above = it.results.filter((r) => r.votes > cut).length;
+  const tie = cut > 0 && it.results.filter((r) => r.votes === cut).length > it.pick - above;
   return (
     <div className="cq-vote">
       <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -252,7 +255,7 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
             {it.results.filter((o) => o.votes > 0).map((o, i) => (
               <div key={o.club}>
                 <div className="cq-bar" style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) 32px' }}>
-                  <span>{i < it.pick ? '✅ ' : ''}{o.club}{i >= it.pick && o.votes === cut && cut > 0 ? ' (empatado)' : ''}</span>
+                  <span>{i < it.pick && !(tie && o.votes === cut) ? '✅ ' : tie && o.votes === cut ? '⚖️ ' : ''}{o.club}{tie && o.votes === cut ? ' (empate na vaga)' : ''}</span>
                   <i style={{ width: `${(o.votes / max) * 100}%` }} />
                   <b>{o.votes}</b>
                 </div>
