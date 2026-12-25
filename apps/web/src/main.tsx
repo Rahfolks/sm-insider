@@ -11,11 +11,16 @@ const hadController = !!navigator.serviceWorker?.controller;
 registerSW({
   immediate: true,
   onRegisteredSW(_url, r) {
-    if (r) setInterval(() => r.update().catch(() => undefined), 20 * 60_000);
+    if (!r) return;
+    r.update().catch(() => undefined); // já confere versão nova ao abrir
+    setInterval(() => r.update().catch(() => undefined), 20 * 60_000);
   },
 });
 navigator.serviceWorker?.addEventListener('controllerchange', () => {
-  if (hadController) window.dispatchEvent(new Event('app-updated'));
+  if (!hadController) return;
+  // páginas públicas (link do sorteio/palpite) não têm nada a perder: recarrega direto na versão nova
+  if (/^#(sorteio|palpite)\//.test(location.hash)) location.reload();
+  else window.dispatchEvent(new Event('app-updated'));
 });
 
 createRoot(document.getElementById('root')!).render(
