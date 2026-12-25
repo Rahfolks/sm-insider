@@ -159,10 +159,21 @@ export function SorteioPublico({ token }: { token: string }) {
 /** Integridade do sorteio: só os indicadores que a auditoria de fato confirma. */
 function Integridade({ d, token }: { d: Data; token: string }) {
   if (!d.commit) return null;
+  const done = d.status === 'done';
+  const baixar = () => {
+    const blob = new Blob([JSON.stringify(d.verify, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'conferencia-sorteio.json';
+    a.click();
+  };
   return (
-    <footer className="sp-seal sp-integ">
+    <footer className="sp-seal sp-integ sp-verif">
       <div className="sp-kick">🔒 CÓDIGO DE VERIFICAÇÃO DO LACRE</div>
-      <a className="sp-integ-hash" href={`#sorteio/${token}/verificar`} title="Abrir a verificação">{d.commit}</a>
+      <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><a className="sp-integ-hash" href={`#sorteio/${token}/verificar`} title="Abrir a verificação">{d.commit}</a></p>
+      {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes, potes e condições):<br /><code>{d.configHash}</code></p>}
+      {done && d.seed ? <p>Semente revelada:<br /><code>{d.seed}</code></p> : <p>Semente revelada:<br /><code>revelada quando a última bolinha sair</code></p>}
+      {done && !!d.verify && <button className="sp-integ-btn" onClick={baixar}>⬇️ Baixar dados completos para conferência</button>}
     </footer>
   );
 }
