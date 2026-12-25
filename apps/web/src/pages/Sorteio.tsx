@@ -109,14 +109,14 @@ export function Sorteio() {
 
       {d.status === 'draft' && (
         <>
-          <p className="muted">A cerimônia abre primeiro a Champions League (Divisão 1), pote 1 ao 5, e depois a Europa League (Divisão 2). Toque em um clube e depois em outro para trocar os dois de lugar. Quando os potes estiverem certos, lacre o sorteio: o resultado é gerado e guardado com um código, e ninguém consegue mudar depois.</p>
+          <p className="muted">A cerimônia abre primeiro a Champions League (Divisão 1), pote 1 ao 5, e depois a Europa League (Divisão 2). Toque em um clube e depois em outro para trocar os dois de lugar. O primeiro de cada pote (★) é o cabeça de chave. Quando os potes estiverem certos, lacre o sorteio: o resultado é gerado e guardado com um código, e ninguém consegue mudar depois.</p>
           <div className="so-pots">
             {d.pots.map((p, i) => (
               <div key={i} className="so-pot">
                 <div className="so-pot-h">Pote {i + 1}</div>
-                {p.map((c) => (
+                {p.map((c, j) => (
                   <button key={c.smClubId} className={`so-club ${sel === c.smClubId ? 'sel' : ''}`} onClick={() => swap(c.smClubId)} disabled={busy === 'swap'}>
-                    <img src={crest(c.smClubId)} alt="" /> <span>{c.name}</span>
+                    <img src={crest(c.smClubId)} alt="" /> <span>{c.name}</span>{j === 0 && <b className="so-seed" title="Cabeça de chave">★</b>}
                   </button>
                 ))}
               </div>

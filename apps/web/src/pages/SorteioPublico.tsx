@@ -108,14 +108,17 @@ export function SorteioPublico({ token }: { token: string }) {
           {d.status === 'done' && <div className="sp-next">Sorteio encerrado</div>}
         </section>
 
+        <div className="sp-seed-leg">★ Cabeça de chave de cada pote</div>
         <section className="sp-pots">
           {d.pots.map((p, i) => (
             <div key={i} className={`sp-pot ${i + 1 === pot && d.status === 'locked' ? 'on' : ''}`}>
               <div className="sp-pot-h">Pote {i + 1}</div>
+              {p[0] && <div className="sp-pot-seed">★ {p[0].name}</div>}
               <div className="sp-balls">
-                {p.map((c) => (
-                  <div key={c.smClubId} className={`sp-slot ${c.drawn ? 'out' : ''}`} title={c.name}>
+                {p.map((c, j) => (
+                  <div key={c.smClubId} className={`sp-slot ${c.drawn ? 'out' : ''} ${j === 0 ? 'seed' : ''}`} title={j === 0 ? `${c.name} · cabeça de chave` : c.name}>
                     <img src={crest(c.smClubId)} alt={c.name} />
+                    {j === 0 && <span className="sp-seed" aria-label="cabeça de chave">★</span>}
                   </div>
                 ))}
               </div>
