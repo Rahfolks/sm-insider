@@ -18,6 +18,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
   const [withArt, setWithArt] = useState(true);
   const [busy, setBusy] = useState(false);
   const health = useAsync(() => api<{ whatsapp: { driver: string; state: string }; officialSend: boolean }>('/health'), []);
+  const lset = useAsync(() => api<{ allow_official_send?: boolean }>(`/leagues/${league.id}/settings`).catch(() => null), [league.id]);
   const tags = useAsync(() => api<{ items: Array<{ name: string; club: string; status: 'marca' | 'sem_numero' | 'opt_out' | 'inativo' }> }>(`/content/${item.id}/mentions`), [item.id]);
   const stale = (tags.data?.items ?? []).filter((t) => t.status === 'inativo');
   const g = groups.data?.items.find((x) => x.id === groupId);
@@ -34,6 +35,8 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
         ? 'O número do Donos da Bola ainda não está neste grupo (vincule em WhatsApp Connect).'
         : g.kind === 'official' && !health.data?.officialSend
           ? 'Grupos oficiais estão bloqueados durante a homologação.'
+          : g.kind === 'official' && lset.data && lset.data.allow_official_send === false
+            ? 'O envio a grupo oficial está desligado nesta liga.'
           : g.kind === 'official' && !atLeast(role, 'league_admin')
             ? 'Só o administrador da liga envia a grupos oficiais.'
             : health.data?.whatsapp.state !== 'connected'
