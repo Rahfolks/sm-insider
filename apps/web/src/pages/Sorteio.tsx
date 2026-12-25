@@ -78,7 +78,7 @@ export function Sorteio() {
     }
   };
   const mensagem = (l: Draw['links'][number]) =>
-    `🎰 *${d!.title.toUpperCase()}*\n\nFala, ${l.coach}! 👇 *Toque no link para ver o sorteio ao vivo e descobrir o SEU clube:*\n${l.link}\n\nEsse link é só seu: quando a sua bolinha sair, o seu clube aparece em destaque na tela.\n🔐 O resultado já está lacrado. Ninguém mexe, nem o ADM.`;
+    `🎰 *${d!.title.toUpperCase()}*\n\nFala, ${l.coach}! 👇 *Toque no link para ver o sorteio ao vivo e descobrir o SEU clube:*\n${l.link}\n\nEsse link é só seu: quando a sua bolinha sair, o seu clube aparece em destaque na tela.`;
 
   if (publishing)
     return (
@@ -132,7 +132,7 @@ export function Sorteio() {
           </div>
           <div className="so-card">
             <h3>Pote exclusivo do organizador</h3>
-            <p className="muted">Só o ADM pode ter pote exclusivo: ele sai aleatoriamente entre os clubes escolhidos. A regra entra no código lacrado e aparece para todos no card de integridade e na chamada.</p>
+            <p className="muted">Só o ADM pode ter pote exclusivo: ele sai aleatoriamente entre os clubes escolhidos. A regra aparece para todos na chamada do grupo.</p>
             {(ex ?? d.exclusive ?? []).map((g, gi) => {
               const list = ex ?? d.exclusive ?? [];
               const upd = (ng: Ex) => setEx(list.map((x, i) => (i === gi ? ng : x)));
