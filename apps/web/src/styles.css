@@ -1370,3 +1370,5 @@ html[data-league-theme='uel'] .cgroup-h h2::before { color: #ff7900; }
 .sp-integ-det { border-top: 1px solid #3a2a63; padding-top: 6px; }
 .sp-integ-det p code { display: block; margin-top: 4px; }
 .sp.ucl .sp-integ { background: #0a1640; border-color: #24408f; }
+.sp-integ-rule { border-top: 1px solid #3a2a63; padding-top: 6px; }
+.sp-integ-rule p { margin: 0; font-size: 13px; color: #e6e1f5; }

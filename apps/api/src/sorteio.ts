@@ -11,6 +11,7 @@ import type { LeagueRow } from './sync.js';
 
 export interface DrawClub { name: string; smClubId: string }
 export interface DrawCoach { id: string; name: string }
+export interface ExclusiveGroup { label: string; coachIds: string[]; clubIds: string[] }
 export interface DrawPick { n: number; pot: number; coachId: string; coach: string; club: string; smClubId: string; division: 1 | 2 }
 
 /** Potes padrão pela força dos elencos originais (dá para trocar no app antes de lacrar). */
@@ -61,12 +62,38 @@ function shuffle<T>(arr: T[], rnd: () => number): T[] {
  * Em cada pote, metade dos clubes vai para a Divisão 1 e metade para a Divisão 2.
  * `forbid` impede que um técnico reassuma clube proibido (ex.: o que o demitiu).
  */
-export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Record<string, string[]>, rnd: () => number): DrawPick[] {
+export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Record<string, string[]>, rnd: () => number, exclusive: ExclusiveGroup[] = []): DrawPick[] {
   const total = pots.reduce((s, p) => s + p.length, 0);
   if (total !== coaches.length) throw new HttpError(400, `São ${total} clubes nos potes e ${coaches.length} técnicos. Precisa ser o mesmo número.`);
+  const allClubs = new Set(pots.flat().map((c) => c.smClubId));
+  const byId = new Map(coaches.map((c) => [c.id, c]));
+  const inExclusive = new Set<string>();
+  for (const g of exclusive) {
+    if (g.coachIds.length > g.clubIds.length) throw new HttpError(400, `O pote exclusivo "${g.label}" tem mais técnicos que clubes.`);
+    for (const cid of g.coachIds) {
+      if (!byId.has(cid)) throw new HttpError(400, `Técnico do pote exclusivo "${g.label}" não está na urna.`);
+      if (inExclusive.has(cid)) throw new HttpError(400, 'Um técnico só pode estar em um pote exclusivo.');
+      inExclusive.add(cid);
+    }
+    for (const k of g.clubIds) if (!allClubs.has(k)) throw new HttpError(400, `Clube do pote exclusivo "${g.label}" não está nos potes.`);
+  }
   for (let attempt = 0; attempt < 2000; attempt++) {
+    // 1) potes exclusivos: cada técnico vinculado sai aleatoriamente entre os clubes elegíveis do grupo
+    const pre = new Map<string, DrawCoach>();
     let ok = true;
-    const order = shuffle(coaches, rnd);
+    for (const g of exclusive) {
+      const clubs = shuffle(g.clubIds.filter((k) => !pre.has(k)), rnd);
+      for (const cid of shuffle(g.coachIds, rnd)) {
+        const bad = new Set(forbid[cid] ?? []);
+        const i = clubs.findIndex((k) => !bad.has(k));
+        if (i < 0) { ok = false; break; }
+        pre.set(clubs.splice(i, 1)[0]!, byId.get(cid)!);
+      }
+      if (!ok) break;
+    }
+    if (!ok) continue;
+    // 2) os demais técnicos vão para a urna normal, pote a pote
+    const order = shuffle(coaches.filter((c) => !inExclusive.has(c.id)), rnd);
     const picks: DrawPick[] = [];
     let k = 0;
     pots.forEach((pot, pi) => {
@@ -74,6 +101,12 @@ export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Recor
       const clubs = shuffle(pot, rnd);
       const divs = shuffle(pot.map((_, i) => (i < Math.ceil(pot.length / 2) ? 1 : 2) as 1 | 2), rnd);
       const slots = clubs.map((c, i) => ({ c, d: divs[i]! }));
+      for (const s of [...slots]) {
+        const coach = pre.get(s.c.smClubId);
+        if (!coach) continue;
+        slots.splice(slots.indexOf(s), 1);
+        picks.push({ n: 0, pot: pi + 1, coachId: coach.id, coach: coach.name, club: s.c.name, smClubId: s.c.smClubId, division: s.d });
+      }
       const who = order.slice(k, k + slots.length);
       k += slots.length;
       for (const coach of who) {
@@ -97,18 +130,19 @@ export function commitOf(result: DrawPick[], seed: string, configHash?: string |
 }
 
 /** Configuração registrada antes do sorteio (participantes, clubes, potes e regras), em ordem fixa para o hash. */
-export function drawConfig(d: Pick<DrawRow, 'title' | 'coaches' | 'pots'>) {
+export function drawConfig(d: Pick<DrawRow, 'title' | 'coaches' | 'pots' | 'exclusive'>) {
   return {
     title: d.title,
     coaches: d.coaches.map((c) => ({ id: c.id, name: c.name })),
     pots: d.pots.map((p) => p.map((c) => ({ name: c.name, smClubId: c.smClubId }))),
+    exclusive: (d.exclusive ?? []).map((g) => ({ label: g.label, coachIds: [...g.coachIds].sort(), clubIds: [...g.clubIds].sort() })),
   };
 }
-export const configHashOf = (d: Pick<DrawRow, 'title' | 'coaches' | 'pots'>) => createHash('sha256').update(JSON.stringify(drawConfig(d))).digest('hex');
+export const configHashOf = (d: Pick<DrawRow, 'title' | 'coaches' | 'pots' | 'exclusive'>) => createHash('sha256').update(JSON.stringify(drawConfig(d))).digest('hex');
 
 type DrawRow = {
   id: string; league_id: string; title: string; status: 'draft' | 'locked' | 'done'; pots: DrawClub[][]; coaches: DrawCoach[]; forbid: Record<string, string[]>;
-  config_hash: string | null; published_at: string | null;
+  exclusive: ExclusiveGroup[]; config_hash: string | null; published_at: string | null;
   result: DrawPick[] | null; seed: string | null; commit: string | null; revealed: number; auto_every: number | null; revealed_at: string | null; public_token: string | null; content_id: string | null; created_at: string;
 };
 
@@ -122,8 +156,20 @@ export function effectiveRevealed(d: Pick<DrawRow, 'status' | 'result' | 'reveal
   return Math.max(0, Math.min(total, n));
 }
 
+/** Regras anunciadas (cabeças de chave): técnico que só pode sair em alguns clubes, em texto para mostrar a todos. */
+export function drawRules(d: Pick<DrawRow, 'pots' | 'coaches' | 'exclusive'>): string[] {
+  const clubs = d.pots.flat();
+  const out: string[] = [];
+  const nameOf = new Map(clubs.map((c) => [c.smClubId, c.name]));
+  const coachOf = new Map(d.coaches.map((c) => [c.id, c.name]));
+  for (const g of d.exclusive ?? []) {
+    out.push(`Pote exclusivo do organizador: ${g.coachIds.map((x) => coachOf.get(x) ?? x).join(', ')} é sorteado entre ${g.clubIds.map((x) => nameOf.get(x) ?? x).join(', ')}. Os demais técnicos seguem as regras gerais.`);
+  }
+  return out;
+}
+
 /** Texto da chamada do sorteio para o grupo (o link de cada um vai no privado). */
-export function ctaBody(title: string, total: number, when: string | undefined, publicLink: string | null, test: boolean) {
+export function ctaBody(title: string, total: number, when: string | undefined, publicLink: string | null, test: boolean, rules: string[] = []) {
   return [
     ...(test ? ['🧪 *TESTE* (não vale)', ''] : []),
     `🎰 *${title.toUpperCase()}*`,
@@ -132,7 +178,8 @@ export function ctaBody(title: string, total: number, when: string | undefined, 
     '',
     '📩 *Seu link chegou no privado.* Abre ele: é lá que você acompanha o sorteio ao vivo e descobre *o seu clube* quando a sua bolinha sair.',
     '',
-    '🔐 Sorteio 100% aleatório, com as mesmas condições para todos, lacrado antes de começar. Ninguém mexe, nem o ADM.',
+    ...(rules.length ? ['📋 *Regra do sorteio:*', ...rules.map((r) => `• ${r}`), ''] : []),
+    rules.length ? '🔐 Fora essas condições, tudo é sorteado ao acaso. Potes, técnicos e condições ficam registrados e lacrados antes de começar. Ninguém mexe, nem o ADM.' : '🔐 O resultado é lacrado antes de começar. Ninguém mexe, nem o ADM.',
     ...(publicLink ? ['', `👀 Só quer assistir? ${publicLink}`] : []),
     '',
     'Não recebeu o link? Chama o ADM aqui.',
@@ -165,6 +212,8 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       id: d.id, title: d.title, status: d.status, pots: d.pots, coaches: d.coaches, commit: d.commit, total: d.result?.length ?? d.coaches.length,
       revealed: n, autoEvery: d.auto_every, picks: d.result ?? [], createdAt: d.created_at, contentId: d.content_id,
       publicLink: d.public_token ? webLink(d.public_token) : null,
+      rules: drawRules(d),
+      exclusive: d.exclusive ?? [],
       configHash: d.config_hash,
       published: !!d.published_at,
       links: (links ?? []).map((l) => ({ coachId: l.coach_id, coach: l.coach_name, link: webLink(l.token as string), opened: !!l.opened_at })),
@@ -209,9 +258,22 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       title: z.string().trim().min(3).max(80).optional(),
       swap: z.tuple([z.string(), z.string()]).optional(),
       participants: z.array(z.string().trim().min(1).max(60)).max(64).optional(),
+      // só o ADM pode ter pote exclusivo: no máximo 1 pote, com 1 técnico
+      exclusive: z.array(z.object({ label: z.string().trim().min(1).max(40), coachIds: z.array(z.string()).length(1), clubIds: z.array(z.string()).min(2).max(40) })).max(1).optional(),
     }).parse(req.body ?? {});
     const patch: Record<string, unknown> = {};
     if (b.title) patch.title = b.title;
+    if (b.exclusive) {
+      const coachIds = new Set(d.coaches.map((c) => c.id));
+      const clubIds = new Set(d.pots.flat().map((c) => c.smClubId));
+      const seen = new Set<string>();
+      for (const g of b.exclusive) {
+        if (g.coachIds.length > g.clubIds.length) throw new HttpError(400, `O pote "${g.label}" tem mais técnicos que clubes.`);
+        for (const c of g.coachIds) { if (!coachIds.has(c)) throw new HttpError(400, 'Técnico não está na urna.'); if (seen.has(c)) throw new HttpError(400, 'Um técnico só pode estar em um pote exclusivo.'); seen.add(c); }
+        for (const k of g.clubIds) if (!clubIds.has(k)) throw new HttpError(400, 'Clube não está nos potes.');
+      }
+      patch.exclusive = b.exclusive;
+    }
     if (b.participants) {
       // técnicos digitados à mão (liga nova ainda sem técnicos sincronizados); mantém o id de quem já existia
       const known = new Map(d.coaches.map((c) => [c.name.toLowerCase(), c.id]));
@@ -244,8 +306,8 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     if (b.action === 'lock') {
       if (d.status !== 'draft') throw new HttpError(409, 'Esse sorteio já foi lacrado.');
       const seed = randomBytes(16).toString('hex');
-      // todos nas mesmas condições: sem proibições nem potes exclusivos
-      const result = drawPlan(d.pots, d.coaches, {}, seeded(seed));
+      // regras gerais para todos; a única exceção é o pote exclusivo do ADM, registrado no lacre
+      const result = drawPlan(d.pots, d.coaches, {}, seeded(seed), (d.exclusive ?? []).slice(0, 1));
       const configHash = configHashOf(d);
       patch = { status: 'locked', result, seed, config_hash: configHash, commit: commitOf(result, seed, configHash), revealed: 0, auto_every: null, revealed_at: now, published_at: null };
       const { data: have } = await ctx.db.from('draw_links').select('coach_id').eq('draw_id', did);
@@ -310,7 +372,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     const d = await load(id, did);
     const league = await leagueOf(id);
     const total = d.coaches.length || d.pots.reduce((n, p) => n + p.length, 0);
-    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token) : null, b.test);
+    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token) : null, b.test, drawRules(d));
     const saved = await saveContent(ctx, league, {
       program: 'sorteio', scope: {}, tone: 'provocativo', title: `${b.test ? 'TESTE · ' : ''}Chamada · ${d.title}`, body,
       data: { plain: true, mentionAll: true, division: '1', sorteioCta: { title: d.title, total, when: b.when ?? null, test: b.test } },
@@ -350,6 +412,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       commit: d.commit,
       configHash: d.config_hash,
       published: !!d.published_at,
+      rules: drawRules(d),
       // auditoria: a configuração registrada no lacre continua igual
       unchanged: d.config_hash ? configHashOf(d) === d.config_hash : null,
       seed: done ? d.seed : null,

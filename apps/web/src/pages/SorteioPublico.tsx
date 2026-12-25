@@ -7,7 +7,7 @@ type Data = {
   theme: string | null;
   title: string; status: 'draft' | 'locked' | 'done'; total: number; revealed: number; nextIn: number | null;
   pots: Club[][]; coaches: Array<{ name: string; drawn: boolean; me: boolean }>; picks: Pick[];
-  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; configHash?: string | null; published?: boolean; unchanged?: boolean | null; verify?: unknown;
+  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; configHash?: string | null; published?: boolean; unchanged?: boolean | null; verify?: unknown; rules?: string[];
 };
 
 const crest = (id: string) => `/crests/${id}.png`;
@@ -174,11 +174,12 @@ function Integridade({ d }: { d: Data }) {
       <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
       {rows.filter((r) => r.ok).map((r) => <div key={r.text} className="sp-integ-row">{r.icon} {r.text}</div>)}
       {done && d.verified === false && <div className="sp-integ-row">⚠️ O resultado não bateu com o lacre.</div>}
+      {!!d.rules?.length && <div className="sp-integ-rule">{d.rules.map((r) => <p key={r}>📋 {r}</p>)}</div>}
       <button className="sp-integ-row lnk" onClick={() => setOpen(!open)}>🔗 Verificar autenticidade do sorteio</button>
       {open && (
         <div className="sp-integ-det">
           <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><code>{d.commit}</code></p>
-          {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes e potes):<br /><code>{d.configHash}</code></p>}
+          {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes, potes e regra):<br /><code>{d.configHash}</code></p>}
           {done && d.seed ? <p>Semente revelada:<br /><code>{d.seed}</code></p> : <p>A semente é revelada quando a última bolinha sair. Aí qualquer um refaz a conta e confere.</p>}
           {done && !!d.verify && <button className="lnk" onClick={baixar}>⬇️ Baixar dados para conferência</button>}
         </div>
