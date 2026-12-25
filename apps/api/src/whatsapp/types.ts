@@ -47,6 +47,8 @@ export interface RawPollVote {
   encPayload: Uint8Array;
   encIv: Uint8Array;
   at: Date;
+  /** Nome que a pessoa usa no WhatsApp (pushName), quando vem. */
+  voterName?: string | null;
 }
 
 /**

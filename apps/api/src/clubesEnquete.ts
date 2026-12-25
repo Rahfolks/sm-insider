@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
+import { decrypt } from './crypto.js';
 import { loadLeagueView } from './leagueView.js';
 import type { LeagueRow } from './sync.js';
 
@@ -152,25 +153,43 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
     return { id: saved.id, body, art, polls: polls.length, pollList: polls.map((p) => ({ question: p.question, options: p.options, selectable: p.selectable })) };
   });
 
-  /** Enquetes de clubes já criadas. Cada técnico tem 1 voto: se votou em mais de uma enquete, vale o último. */
+  /** Enquetes de clubes já criadas: resultado parcial (1 voto por técnico, vale o último), quem votou em quê e quem falta. */
   app.get('/leagues/:id/enquete-clubes', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
-    const rows = must(await ctx.db.from('content_items').select('id,title,status,created_at,data_snapshot,programs!inner(key)').eq('league_id', id).eq('programs.key', 'enquete_clubes').order('created_at', { ascending: false }).limit(5), 'enquetes') as Array<{ id: string; title: string; status: string; created_at: string; data_snapshot: { clubes?: { pick: number; groups: ClubGroup[] } } }>;
+    const rows = must(await ctx.db.from('content_items').select('id,title,status,created_at,data_snapshot,programs!inner(key)').eq('league_id', id).eq('programs.key', 'enquete_clubes').in('status', ['approved', 'scheduled', 'published', 'draft']).order('created_at', { ascending: false }).limit(5), 'enquetes') as Array<{ id: string; title: string; status: string; created_at: string; data_snapshot: { clubes?: { pick: number; groups: ClubGroup[] } } }>;
+    const names = await voterNames(ctx, id);
     const items = await Promise.all(
       rows.map(async (r) => {
-        const { data: polls } = await ctx.db.from('wa_polls').select('id,options').eq('content_id', r.id);
+        const { data: polls } = await ctx.db.from('wa_polls').select('id,group_jid').eq('content_id', r.id);
         const counts = new Map<string, number>();
-        const voters = new Set<string>();
         for (const g of r.data_snapshot?.clubes?.groups ?? []) for (const c of g.clubs) counts.set(c, 0);
         const ids = (polls ?? []).map((p) => p.id as string);
-        if (ids.length) {
-          const { data: votes } = await ctx.db.from('wa_poll_votes').select('voter,options,voted_at').in('poll_id', ids);
-          for (const [voter, club] of oneVotePerCoach((votes ?? []) as VoteRow[])) {
-            voters.add(voter);
-            counts.set(club, (counts.get(club) ?? 0) + 1);
-          }
-        }
+        const votes = ids.length ? ((await ctx.db.from('wa_poll_votes').select('voter,options,voted_at,voter_name').in('poll_id', ids)).data ?? []) as Array<VoteRow & { voter_name: string | null }> : [];
+        const groupJid = (polls?.[0]?.group_jid as string | undefined) ?? null;
+        const parts = groupJid ? await participants(ctx, groupJid) : [];
+        const alias = new Map<string, string>(); // LID -> número
+        for (const p of parts) if (p.phoneJid) alias.set(p.jid, p.phoneJid);
+        const key = (jid: string) => alias.get(jid) ?? jid;
+        const pushName = new Map<string, string>();
+        for (const v of votes) if (v.voter_name) pushName.set(key(v.voter), v.voter_name);
+        const who = (jid: string) => {
+          const k = key(jid);
+          const phone = k.endsWith('@s.whatsapp.net') ? fmtPhone(k) : null;
+          return { jid: k, name: names.get(k) ?? names.get(jid) ?? pushName.get(k) ?? null, phone };
+        };
+        const final = oneVotePerCoach(votes.map((v) => ({ ...v, voter: key(v.voter) })));
+        const multi = new Set<string>();
+        const per = new Map<string, number>();
+        for (const v of votes) if (v.options?.length) per.set(key(v.voter), (per.get(key(v.voter)) ?? 0) + 1);
+        for (const [k, n] of per) if (n > 1) multi.add(k);
+        const lastAt = new Map<string, string>();
+        for (const v of votes) if (v.options?.length) { const k = key(v.voter); if (!lastAt.has(k) || String(v.voted_at) > lastAt.get(k)!) lastAt.set(k, String(v.voted_at)); }
+        const voters = [...final].map(([jid, club]) => ({ ...who(jid), club, at: lastAt.get(jid) ?? null, both: multi.has(jid) })).sort((x, y) => String(y.at).localeCompare(String(x.at)));
+        for (const v of voters) counts.set(v.club, (counts.get(v.club) ?? 0) + 1);
+        const voted = new Set(voters.map((v) => v.jid));
+        const me = ctx.wa.status().me ? String(ctx.wa.status().me).replace(/:\d+@/, '@') : '';
+        const pending = parts.map((p) => who(p.jid)).filter((p) => !voted.has(p.jid) && p.jid !== me && !(me && p.jid.split('@')[0] === me.split('@')[0]));
         return {
           id: r.id,
           title: r.title,
@@ -178,11 +197,62 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
           created_at: r.created_at,
           pick: r.data_snapshot?.clubes?.pick ?? 5,
           sent: ids.length > 0,
-          voters: voters.size,
-          results: [...counts.entries()].map(([club, votes]) => ({ club, votes })).sort((a, b) => b.votes - a.votes),
+          voters: voters.length,
+          members: parts.length ? parts.length - 1 : null,
+          results: [...counts.entries()].map(([club, n]) => ({ club, votes: n, who: voters.filter((v) => v.club === club).map((v) => v.name ?? v.phone ?? 'Sem nome') })).sort((x, y) => y.votes - x.votes),
+          list: voters,
+          pending,
         };
       }),
     );
     return { items };
   });
+
+  /** Dá um nome a um número do grupo (quem ainda não tem técnico ligado). */
+  app.put('/leagues/:id/contact-names', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const b = z.object({ jid: z.string().min(5).max(80), name: z.string().trim().max(60) }).parse(req.body);
+    if (!b.name) await ctx.db.from('wa_contact_names').delete().eq('league_id', id).eq('jid', b.jid);
+    else must(await ctx.db.from('wa_contact_names').upsert({ league_id: id, jid: b.jid, name: b.name, updated_at: new Date().toISOString() }), 'nome');
+    return { ok: true };
+  });
+}
+
+/** +55 27 99840-8080 */
+export function fmtPhone(jid: string) {
+  const d = jid.split('@')[0]!.replace(/\D/g, '');
+  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) {
+    const ddd = d.slice(2, 4), n = d.slice(4);
+    return `+55 ${ddd} ${n.slice(0, n.length - 4)}-${n.slice(-4)}`;
+  }
+  return `+${d}`;
+}
+
+async function participants(ctx: AppContext, groupJid: string) {
+  try {
+    if (ctx.wa.status().state !== 'connected') return [];
+    return (await ctx.wa.groupParticipants(groupJid)).map((p) => ({ jid: p.jid.replace(/:\d+@/, '@'), phoneJid: p.phoneJid ? p.phoneJid.replace(/:\d+@/, '@') : null }));
+  } catch {
+    return [];
+  }
+}
+
+/** Nomes conhecidos dos números: apelido dado nesta liga e técnicos ligados em qualquer liga do app. */
+async function voterNames(ctx: AppContext, leagueId: string) {
+  const map = new Map<string, string>();
+  const { data: cc } = await ctx.db.from('coach_contacts').select('whatsapp_jid,whatsapp_alt,coaches!inner(name)');
+  for (const c of (cc ?? []) as unknown as Array<{ whatsapp_jid: string | null; whatsapp_alt: string | null; coaches: { name: string } }>) {
+    for (const enc of [c.whatsapp_jid, c.whatsapp_alt]) {
+      if (!enc) continue;
+      try {
+        map.set(decrypt(enc, ctx.env.APP_ENCRYPTION_KEY).replace(/:\d+@/, '@'), c.coaches.name);
+      } catch {
+        /* chave antiga */
+      }
+    }
+  }
+  const { data: nn } = await ctx.db.from('wa_contact_names').select('jid,name').eq('league_id', leagueId);
+  for (const n of nn ?? []) map.set(n.jid as string, n.name as string);
+  return map;
 }

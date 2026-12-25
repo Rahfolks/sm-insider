@@ -38,7 +38,7 @@ export function registerPollVotes(ctx: AppContext) {
       return;
     }
     const { voter, options } = dec;
-    await ctx.db.from('wa_poll_votes').upsert({ poll_id: poll.id, voter, options, voted_at: v.at.toISOString() }, { onConflict: 'poll_id,voter' });
+    await ctx.db.from('wa_poll_votes').upsert({ poll_id: poll.id, voter, options, voted_at: v.at.toISOString(), ...(v.voterName?.trim() ? { voter_name: v.voterName.trim().slice(0, 60) } : {}) }, { onConflict: 'poll_id,voter' });
   });
 }
 

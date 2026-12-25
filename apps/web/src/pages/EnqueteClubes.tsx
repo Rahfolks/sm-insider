@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, useAsync } from '../lib';
 import { Icon, Sheet, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type Group = { country: string; clubs: string[] };
-type Item = { id: string; title: string; status: string; created_at: string; pick: number; sent: boolean; voters: number; results: Array<{ club: string; votes: number }> };
+type Person = { jid: string; name: string | null; phone: string | null };
+type Voter = Person & { club: string; at: string | null; both: boolean };
+type Item = { id: string; title: string; status: string; created_at: string; pick: number; sent: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number; who: string[] }>; list: Voter[]; pending: Person[] };
 type Res = { id: string; body: string; art: string | null; polls: number; pollList?: Array<{ question: string; options: string[]; selectable: number }> };
 
 const EXEMPLO = `🇮🇹 *Itália*
@@ -55,6 +57,12 @@ export function EnqueteClubes() {
   const { league } = useApp();
   const toast = useToast();
   const list = useAsync(() => api<{ items: Item[] }>(`/leagues/${league.id}/enquete-clubes`), [league.id]);
+  // resultado parcial ao vivo: recarrega a cada 30 s
+  useEffect(() => {
+    const t = setInterval(() => list.reload(), 30_000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [league.id]);
   const [title, setTitle] = useState('Escolha dos clubes');
   const [text, setText] = useState(EXEMPLO);
   const [pick, setPick] = useState(5);
@@ -98,8 +106,26 @@ export function EnqueteClubes() {
     }
   };
 
+  const anySent = !!list.data?.items.some((i) => i.sent);
+  const votacao = (
+      <section className="card">
+        <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+          <h2 className="h2" style={{ margin: 0 }}>Votação</h2>
+          <button className="btn sm" onClick={() => list.reload()} disabled={list.loading}>{list.loading ? <span className="spin" /> : '↻ Atualizar'}</button>
+        </div>
+        {list.data?.items.length ? (
+          <div className="stack" style={{ marginTop: 10 }}>
+            {[...list.data.items].sort((x, y) => Number(y.sent) - Number(x.sent)).map((it) => <Votacao key={it.id} it={it} onName={() => list.reload()} />)}
+          </div>
+        ) : (
+          <p className="sm faint">Nenhuma enquete de clubes ainda.</p>
+        )}
+      </section>
+  );
+
   return (
     <div className="wrap stack eq">
+      {anySent && votacao}
       <section className="card">
         <h2 className="h2">Enquete dos clubes</h2>
         <p className="sm muted" style={{ marginTop: 0 }}>Cole a lista no formato do grupo (país e clubes numerados). O app manda o banner da chamada e, logo depois, as enquetes nativas do WhatsApp com os clubes como opções. Cada técnico tem 1 voto e os mais votados entram. Cada enquete aceita até 12 opções, então a lista é dividida por país.</p>
@@ -160,37 +186,7 @@ export function EnqueteClubes() {
         </section>
       )}
 
-      <section className="card">
-        <h2 className="h2">Votação</h2>
-        {list.data?.items.length ? (
-          <div className="stack">
-            {list.data.items.map((it) => {
-              const max = Math.max(1, ...it.results.map((r) => r.votes));
-              return (
-                <div key={it.id} className="cq-vote">
-                  <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <b>{it.title}</b>
-                    <span className={`tag ${it.voters ? 'warn' : ''}`}>{it.sent ? `${it.voters} ${it.voters === 1 ? 'técnico votou' : 'técnicos votaram'}` : 'Na Fila'}</span>
-                  </div>
-                  {it.sent && (
-                    <div className="cq-bars">
-                      {it.results.map((o, i) => (
-                        <div key={o.club} className="cq-bar" style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) 32px' }}>
-                          <span>{i < it.pick && o.votes > 0 ? '✅ ' : ''}{o.club}</span>
-                          <i style={{ width: `${(o.votes / max) * 100}%` }} />
-                          <b>{o.votes}</b>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="sm faint">Nenhuma enquete de clubes ainda.</p>
-        )}
-      </section>
+      {!anySent && votacao}
 
       <Sheet open={!!publishing} onClose={() => setPublishing(null)}>
         {publishing && (
@@ -200,6 +196,97 @@ export function EnqueteClubes() {
           </>
         )}
       </Sheet>
+    </div>
+  );
+}
+
+const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+
+/** Nome editável de um número sem técnico ligado. */
+function Nome({ p, onSaved }: { p: Person; onSaved: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(p.name ?? '');
+  const save = async () => {
+    try {
+      await api(`/leagues/${league.id}/contact-names`, { method: 'PUT', body: { jid: p.jid, name: v.trim() } });
+      setEdit(false);
+      onSaved();
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  if (edit)
+    return (
+      <span className="row" style={{ gap: 6, flex: 1, minWidth: 0 }}>
+        <input className="in" style={{ flex: 1, minWidth: 0, padding: '4px 8px' }} autoFocus value={v} maxLength={60} placeholder="Nome do técnico" onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <button className="mini" onClick={save} aria-label="Salvar nome">✓</button>
+      </span>
+    );
+  return (
+    <span style={{ flex: 1, minWidth: 0 }}>
+      <b>{p.name ?? p.phone ?? 'Sem nome'}</b>
+      {p.name && p.phone && <span className="sm faint"> · {p.phone}</span>}
+      <button className="mini" style={{ marginLeft: 6 }} onClick={() => setEdit(true)} aria-label="Dar nome">✎</button>
+    </span>
+  );
+}
+
+function Votacao({ it, onName }: { it: Item; onName: () => void }) {
+  const [open, setOpen] = useState(true);
+  const max = Math.max(1, ...it.results.map((r) => r.votes));
+  const cut = it.results[it.pick - 1]?.votes ?? 0;
+  return (
+    <div className="cq-vote">
+      <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <b>{it.title}</b>
+        <span className={`tag ${it.voters ? 'warn' : ''}`}>
+          {it.sent ? `${it.voters}${it.members ? ` de ${it.members}` : ''} ${it.voters === 1 ? 'votou' : 'votaram'}` : 'Na Fila (não enviada)'}
+        </span>
+      </div>
+      {it.sent && (
+        <>
+          <div className="eyebrow" style={{ marginTop: 10 }}>Resultado parcial · os {it.pick} primeiros entram</div>
+          <div className="cq-bars">
+            {it.results.filter((o) => o.votes > 0).map((o, i) => (
+              <div key={o.club}>
+                <div className="cq-bar" style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) 32px' }}>
+                  <span>{i < it.pick ? '✅ ' : ''}{o.club}{i >= it.pick && o.votes === cut && cut > 0 ? ' (empatado)' : ''}</span>
+                  <i style={{ width: `${(o.votes / max) * 100}%` }} />
+                  <b>{o.votes}</b>
+                </div>
+                <div className="sm faint" style={{ margin: '-2px 0 6px' }}>{o.who.join(', ')}</div>
+              </div>
+            ))}
+            {!it.voters && <p className="sm faint">Ainda sem votos.</p>}
+          </div>
+          {it.results.some((o) => o.votes === 0) && <p className="sm faint" style={{ marginTop: 4 }}>Sem voto: {it.results.filter((o) => o.votes === 0).map((o) => o.club).join(', ')}</p>}
+          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setOpen(!open)}>{open ? 'Esconder quem votou' : 'Ver quem votou'}</button>
+          {open && (
+            <div className="stack" style={{ gap: 6, marginTop: 10 }}>
+              <div className="eyebrow">Quem votou ({it.list.length})</div>
+              {it.list.map((v) => (
+                <div key={v.jid} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Nome p={v} onSaved={onName} />
+                  <span className="tag">{v.club}</span>
+                  <span className="sm faint">{hora(v.at)}{v.both ? ' · votou nas 2, vale o último' : ''}</span>
+                </div>
+              ))}
+              {it.pending.length > 0 && (
+                <>
+                  <div className="eyebrow" style={{ marginTop: 8 }}>Ainda não votaram ({it.pending.length})</div>
+                  {it.pending.map((p) => (
+                    <div key={p.jid} className="row" style={{ gap: 8, alignItems: 'center' }}>
+                      <Nome p={p} onSaved={onName} />
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

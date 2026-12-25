@@ -147,6 +147,7 @@ export class BaileysDriver implements WhatsAppDriver {
             encPayload: pu.vote.encPayload as Uint8Array,
             encIv: pu.vote.encIv as Uint8Array,
             at: new Date(Number(msg.messageTimestamp ?? Date.now() / 1000) * 1000),
+            voterName: msg.key.fromMe ? null : (msg.pushName ?? null),
           };
           for (const h of this.pollHandlers) {
             try {
