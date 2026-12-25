@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, configured, supabase, useAsync, useHash, useSession } from './lib';
 import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, setCrests, useToast, type Me, type Role, type ViewData } from './ui';
 import { Ajustes, Criar, Fila, Grupo, Inicio, LEGACY, Liga } from './pages/Sections';
-import { SorteioPublico } from './pages/SorteioPublico';
+import { SorteioPublico, SorteioVerificacao } from './pages/SorteioPublico';
 import { Palpite } from './pages/Palpite';
 
 type Route = { key: string; label: string; icon: string; min: Role; page: () => JSX.Element | null };
@@ -285,7 +285,10 @@ export default function App() {
   // link público de palpite do Bolão: abre sem login
   const [hk, hv] = useHash();
   if (hk === 'palpite' && hv) return <Palpite token={hv} />;
-  if (hk === 'sorteio' && hv) return <SorteioPublico token={hv} />;
+  if (hk === 'sorteio' && hv) {
+    const [tok, sub] = hv.split('/');
+    return sub === 'verificar' ? <SorteioVerificacao token={tok!} /> : <SorteioPublico token={tok!} />;
+  }
   return <AppAuth />;
 }
 

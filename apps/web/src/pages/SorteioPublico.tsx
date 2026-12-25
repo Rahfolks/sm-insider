@@ -147,19 +147,50 @@ export function SorteioPublico({ token }: { token: string }) {
           </div>
         </section>
 
-        {d.commit && <Integridade d={d} />}
+        {d.commit && <Integridade d={d} token={token} />}
       </div>
     </div>
   );
 }
 
 /** Integridade do sorteio: só os indicadores que a auditoria de fato confirma. */
-function Integridade({ d }: { d: Data }) {
-  const [open, setOpen] = useState(false);
+function Integridade({ d, token }: { d: Data; token: string }) {
   const done = d.status === 'done';
-  // cada indicador mostra o estado real da validação: confirmado, pendente ou falhou
-  const lacre = d.commit ? { icon: '🔒', text: 'Sorteio lacrado antes do início.' } : { icon: '⏳', text: 'Aguardando o lacre.' };
-  const sem = d.unchanged === true ? { icon: '🛡️', text: 'Nenhuma alteração após o lacre.' } : d.unchanged === false ? { icon: '⚠️', text: 'A configuração mudou depois do lacre.' } : { icon: '⏳', text: 'Verificação de alterações pendente.' };
+  // estado real da validação: só mostra "verificada" quando a conferência criptográfica confirmou
+  const status = done
+    ? d.verified === true ? null : d.verified === false ? '⚠️ Os dados não conferem com o lacre.' : '⏳ Validando…'
+    : d.unchanged === false ? '⚠️ A configuração mudou depois do lacre.' : d.commit ? '🔒 Lacrado. A conferência final acontece quando a última bolinha sair.' : '⏳ Aguardando o lacre.';
+  return (
+    <footer className="sp-seal sp-integ">
+      <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
+      {d.commit && <div className="sp-integ-code">SHA-256 <code>{d.commit.slice(0, 16)}…{d.commit.slice(-8)}</code></div>}
+      {done && d.verified === true ? <div className="sp-integ-row">✅ Integridade verificada. Os dados conferem com o lacre original.</div> : status && <div className="sp-integ-row">{status}</div>}
+      <a className="sp-integ-btn" href={`#sorteio/${token}/verificar`}>Verificar integridade</a>
+    </footer>
+  );
+}
+
+/** Página separada de verificação: dados técnicos, condições do sorteio e download para conferência. */
+export function SorteioVerificacao({ token }: { token: string }) {
+  const [d, setD] = useState<Data | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await fetch(`${API_URL}/public/sorteio/${token}`);
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.message ?? 'Link inválido.');
+        if (alive) setD(j as Data);
+      } catch (e) {
+        if (alive) setErr((e as Error).message);
+      }
+    })();
+    return () => { alive = false; };
+  }, [token]);
+  if (err) return <div className="sp"><div className="sp-wrap"><div className="sp-card sp-center"><h2>Ops</h2><p>{err}</p></div></div></div>;
+  if (!d) return <div className="sp"><div className="sp-wrap"><div className="sp-card sp-center"><span className="spin" /></div></div></div>;
+  const done = d.status === 'done';
   const baixar = () => {
     const blob = new Blob([JSON.stringify(d.verify, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -168,28 +199,36 @@ function Integridade({ d }: { d: Data }) {
     a.click();
   };
   return (
-    <footer className="sp-seal sp-integ">
-      <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
-      <div className="sp-integ-row">{lacre.icon} {lacre.text}</div>
-      <div className="sp-integ-row">{sem.icon} {sem.text}</div>
-      {d.commit && <div className="sp-integ-code">SHA-256 <code>{d.commit.slice(0, 16)}…{d.commit.slice(-8)}</code></div>}
-      {done && d.verified === false && <div className="sp-integ-row">⚠️ O resultado não bateu com o lacre.</div>}
-      <button className="sp-integ-row lnk" onClick={() => setOpen(!open)}>🔗 {open ? 'Fechar auditoria' : 'Verificar integridade do sorteio'}</button>
-      {open && (
-        <div className="sp-integ-det">
-          <div className="sp-kick" style={{ marginBottom: 4 }}>AUDITORIA</div>
-          {done ? (
-            d.verified === true ? <p>✅ Resultado conferido: é exatamente o que foi lacrado antes do sorteio.</p> : d.verified === false ? <p>⚠️ O resultado não confere com o lacre.</p> : null
-          ) : (
-            <p>⏳ A conferência do resultado acontece quando a última bolinha sair e a semente for revelada.</p>
-          )}
-          {!!d.rules?.length && <div className="sp-integ-rule" style={{ borderTop: 0, paddingTop: 0 }}><p><b>Condições registradas no lacre</b></p>{d.rules.map((r) => <p key={r}>📋 {r}</p>)}</div>}
-          <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><code>{d.commit}</code></p>
+    <div className={`sp ${d.theme === 'ucl' ? 'ucl' : ''}`}>
+      <div className="sp-wrap">
+        <header className="sp-head">
+          <img src={d.theme === 'ucl' ? '/brand/ucl-icon.png' : '/icon-v2-192.png'} alt="" className="sp-logo" />
+          <div>
+            <div className="sp-kick">VERIFICAÇÃO DO SORTEIO</div>
+            <h1 className="sp-title">{d.title}</h1>
+          </div>
+        </header>
+        <section className="sp-seal sp-integ sp-verif">
+          <div className="sp-kick">STATUS</div>
+          <div className="sp-integ-row">{d.commit ? '🔒 Sorteio lacrado antes do início.' : '⏳ Aguardando o lacre.'}</div>
+          <div className="sp-integ-row">{d.unchanged === true ? '🛡️ Nenhuma alteração após o lacre.' : d.unchanged === false ? '⚠️ A configuração mudou depois do lacre.' : '⏳ Verificação de alterações pendente.'}</div>
+          <div className="sp-integ-row">{done ? (d.verified === true ? '✅ Integridade verificada. Os dados conferem com o lacre original.' : d.verified === false ? '⚠️ Os dados não conferem com o lacre.' : '⏳ Validando…') : '⏳ A conferência do resultado acontece quando a última bolinha sair.'}</div>
+        </section>
+        {!!d.rules?.length && (
+          <section className="sp-seal sp-integ sp-verif">
+            <div className="sp-kick">CONDIÇÕES DO SORTEIO</div>
+            {d.rules.map((r) => <p key={r} style={{ margin: 0 }}>📋 {r}</p>)}
+          </section>
+        )}
+        <section className="sp-seal sp-integ sp-verif">
+          <div className="sp-kick">DADOS TÉCNICOS</div>
+          <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><code>{d.commit ?? '-'}</code></p>
           {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes, potes e condições):<br /><code>{d.configHash}</code></p>}
           {done && d.seed ? <p>Semente revelada:<br /><code>{d.seed}</code></p> : <p>A semente é revelada quando a última bolinha sair. Aí qualquer um refaz a conta e confere.</p>}
-          {done && !!d.verify && <button className="lnk" onClick={baixar}>⬇️ Baixar dados para conferência</button>}
-        </div>
-      )}
-    </footer>
+          {done && !!d.verify && <button className="sp-integ-btn" onClick={baixar}>⬇️ Baixar dados completos para conferência</button>}
+        </section>
+        <a className="sp-integ-back" href={`#sorteio/${token}`}>← Voltar ao sorteio</a>
+      </div>
+    </div>
   );
 }
