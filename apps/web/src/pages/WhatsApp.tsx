@@ -13,8 +13,16 @@ function Mentions({ groups }: { groups: Group[] }) {
   const { league } = useApp();
   const toast = useToast();
   const linked = groups.filter((g) => g.jid);
-  const [gid, setGid] = useState(linked.find((g) => g.kind === 'test')?.id ?? linked[0]?.id ?? '');
-  const data = useAsync(() => (gid ? api<{ group: string; participants: Participant[]; coaches: CoachOpt[] }>(`/leagues/${league.id}/groups/${gid}/participants`) : Promise.resolve(null)), [league.id, gid]);
+  const pickDefault = () => linked.find((g) => g.kind === 'test')?.id ?? linked[0]?.id ?? '';
+  const [gid, setGid] = useState(pickDefault);
+  // trocou de liga: o grupo escolhido antes não pertence a esta liga
+  const ids = linked.map((g) => g.id).join(',');
+  useEffect(() => {
+    if (!linked.some((g) => g.id === gid)) setGid(pickDefault());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
+  const valid = linked.some((g) => g.id === gid);
+  const data = useAsync(() => (gid && valid ? api<{ group: string; participants: Participant[]; coaches: CoachOpt[] }>(`/leagues/${league.id}/groups/${gid}/participants`) : Promise.resolve(null)), [league.id, gid, valid]);
   const [saving, setSaving] = useState<string | null>(null);
   if (!linked.length) return <Empty title="Vincule um grupo primeiro">O número do Donos da Bola precisa estar no grupo.</Empty>;
   const d = data.data;
