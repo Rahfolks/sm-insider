@@ -1362,3 +1362,11 @@ html[data-league-theme='uel'] .cgroup-h h2::before { color: #ff7900; }
 .dq:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6); }
 .dq:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 @media (min-width: 1000px) { .div-banner, .destaque, .div-switch, .destaque-h { max-width: 860px; } }
+/* integridade do sorteio */
+.sp-integ { border-style: solid; display: grid; gap: 8px; }
+.sp-integ .sp-kick { margin-bottom: 2px; }
+.sp-integ-row { font-size: 14px; color: #fff; font-weight: 600; text-align: left; }
+.sp-integ button.sp-integ-row { background: none; border: 0; padding: 0; cursor: pointer; color: #ffd23f; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-weight: 600; }
+.sp-integ-det { border-top: 1px solid #3a2a63; padding-top: 6px; }
+.sp-integ-det p code { display: block; margin-top: 4px; }
+.sp.ucl .sp-integ { background: #0a1640; border-color: #24408f; }

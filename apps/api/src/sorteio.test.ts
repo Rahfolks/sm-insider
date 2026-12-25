@@ -56,31 +56,15 @@ describe('identidade por divisão', () => {
   });
 });
 
-describe('potes exclusivos e commit-reveal', () => {
+describe('commit-reveal com configuração', () => {
   const pots = DEFAULT_POTS.map((p, i) => p.map((name, j) => ({ name, smClubId: `${i}${j}` })));
   const coaches = Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, name: `T${i}` }));
-  const ex = [{ label: 'Grandes', coachIds: ['c0'], clubIds: ['00', '01', '02', '10'] }];
-  it('técnico do pote exclusivo sempre sai entre os clubes elegíveis, e varia entre eles', async () => {
-    const got = new Set<string>();
-    for (let s = 0; s < 60; s++) {
-      const r = drawPlan(pots, coaches, {}, seeded(`e${s}`), ex);
-      const mine = r.find((p) => p.coachId === 'c0')!;
-      expect(ex[0]!.clubIds).toContain(mine.smClubId);
-      got.add(mine.smClubId);
-      expect(new Set(r.map((p) => p.smClubId)).size).toBe(20);
-      expect(new Set(r.map((p) => p.coachId)).size).toBe(20);
-    }
-    expect(got.size).toBeGreaterThan(1);
-  });
-  it('hash da configuração entra no código lacrado', async () => {
+  it('hash da configuração muda com qualquer alteração e entra no código lacrado', async () => {
     const { configHashOf } = await import('./sorteio.js');
-    const base = { title: 'x', coaches, pots, forbid: {}, exclusive: ex };
+    const base = { title: 'x', coaches, pots };
     const h1 = configHashOf(base);
-    expect(configHashOf({ ...base, exclusive: [] })).not.toBe(h1);
-    const r = drawPlan(pots, coaches, {}, seeded('k'), ex);
+    expect(configHashOf({ ...base, coaches: coaches.slice().reverse() })).not.toBe(h1);
+    const r = drawPlan(pots, coaches, {}, seeded('k'));
     expect(commitOf(r, 'k', h1)).not.toBe(commitOf(r, 'k', 'outro'));
-  });
-  it('recusa pote exclusivo com mais técnicos que clubes', () => {
-    expect(() => drawPlan(pots, coaches, {}, seeded('a'), [{ label: 'x', coachIds: ['c0', 'c1'], clubIds: ['00'] }])).toThrow();
   });
 });

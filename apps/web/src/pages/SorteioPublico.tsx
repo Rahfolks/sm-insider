@@ -7,7 +7,7 @@ type Data = {
   theme: string | null;
   title: string; status: 'draft' | 'locked' | 'done'; total: number; revealed: number; nextIn: number | null;
   pots: Club[][]; coaches: Array<{ name: string; drawn: boolean; me: boolean }>; picks: Pick[];
-  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; rules?: string[]; configHash?: string | null; published?: boolean; verify?: unknown;
+  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; configHash?: string | null; published?: boolean; unchanged?: boolean | null; verify?: unknown;
 };
 
 const crest = (id: string) => `/crests/${id}.png`;
@@ -147,31 +147,42 @@ export function SorteioPublico({ token }: { token: string }) {
           </div>
         </section>
 
-        {!!d.rules?.length && (
-          <section className="sp-card" style={{ marginTop: 12 }}>
-            <div className="sp-kick">📋 CONDIÇÕES DO SORTEIO</div>
-            {d.rules.map((r) => <p key={r} style={{ margin: '6px 0 0' }}>{r}</p>)}
-            <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Fora essas condições, tudo é sorteado ao acaso. Potes, técnicos e condições foram registrados e entram no código lacrado antes da primeira bolinha.</p>
-            {d.commit && <p style={{ margin: '10px 0 0' }}>🔐 Código lacrado antes da primeira bolinha.</p>}
-            {d.status === 'done' && d.verified && <p style={{ margin: '4px 0 0' }}>✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.</p>}
-          </section>
-        )}
-
-        {d.commit && (
-          <footer className="sp-seal">
-            <div>🔐 Código lacrado antes da primeira bolinha</div>
-            <code>{d.commit}</code>
-            {d.status === 'done' && d.seed && (
-              <p>{d.verified ? '✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.' : '⚠️ O código não bateu.'} Semente revelada: <code>{d.seed}</code></p>
-            )}
-            {d.configHash && <p style={{ margin: '6px 0 0' }}>Configuração registrada: <code>{d.configHash}</code></p>}
-            {d.status !== 'done' && <p>O resultado já está guardado e não pode mais mudar. No fim, a semente aparece aqui e o app confere que bate com esse código.</p>}
-            {d.status === 'done' && !!d.verify && (
-              <p><button className="lnk" onClick={() => { const blob = new Blob([JSON.stringify(d.verify, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'conferencia-sorteio.json'; a.click(); }}>⬇️ Baixar dados para conferência</button> · SHA-256 da configuração = código de configuração; SHA-256 de resultado|semente|configuração = código lacrado.</p>
-            )}
-          </footer>
-        )}
+        {d.commit && <Integridade d={d} />}
       </div>
     </div>
+  );
+}
+
+/** Integridade do sorteio: só os indicadores que a auditoria de fato confirma. */
+function Integridade({ d }: { d: Data }) {
+  const [open, setOpen] = useState(false);
+  const done = d.status === 'done';
+  const rows: Array<{ ok: boolean; icon: string; text: string }> = [
+    { ok: !!d.commit, icon: '🔒', text: 'Sorteio lacrado antes do início.' },
+    { ok: d.unchanged === true, icon: '🛡️', text: 'Nenhuma alteração após o lacre.' },
+    { ok: done && d.verified === true, icon: '✅', text: 'Integridade do resultado verificada.' },
+  ];
+  const baixar = () => {
+    const blob = new Blob([JSON.stringify(d.verify, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'conferencia-sorteio.json';
+    a.click();
+  };
+  return (
+    <footer className="sp-seal sp-integ">
+      <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
+      {rows.filter((r) => r.ok).map((r) => <div key={r.text} className="sp-integ-row">{r.icon} {r.text}</div>)}
+      {done && d.verified === false && <div className="sp-integ-row">⚠️ O resultado não bateu com o lacre.</div>}
+      <button className="sp-integ-row lnk" onClick={() => setOpen(!open)}>🔗 Verificar autenticidade do sorteio</button>
+      {open && (
+        <div className="sp-integ-det">
+          <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><code>{d.commit}</code></p>
+          {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes e potes):<br /><code>{d.configHash}</code></p>}
+          {done && d.seed ? <p>Semente revelada:<br /><code>{d.seed}</code></p> : <p>A semente é revelada quando a última bolinha sair. Aí qualquer um refaz a conta e confere.</p>}
+          {done && !!d.verify && <button className="lnk" onClick={baixar}>⬇️ Baixar dados para conferência</button>}
+        </div>
+      )}
+    </footer>
   );
 }
