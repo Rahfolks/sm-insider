@@ -1378,3 +1378,5 @@ html[data-league-theme='uel'] .cgroup-h h2::before { color: #ff7900; }
 .sp-verif { margin-top: 12px; }
 .sp-verif p { margin: 0; }
 .sp-integ-back { display: inline-block; margin: 16px 0 8px; color: #c9bff0; font-size: 13px; }
+a.sp-integ-code { text-decoration: none; }
+a.sp-integ-code code { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,.35); }

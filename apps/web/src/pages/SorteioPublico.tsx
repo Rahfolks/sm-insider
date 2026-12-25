@@ -163,9 +163,12 @@ function Integridade({ d, token }: { d: Data; token: string }) {
   return (
     <footer className="sp-seal sp-integ">
       <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
-      {d.commit && <div className="sp-integ-code">SHA-256 <code>{d.commit.slice(0, 16)}…{d.commit.slice(-8)}</code></div>}
+      {d.commit && (
+        <a className="sp-integ-code" href={`#sorteio/${token}/verificar`} title="Abrir a verificação completa">
+          SHA-256 <code>{d.commit.slice(0, 16)}…{d.commit.slice(-8)}</code>
+        </a>
+      )}
       {done && d.verified === true ? <div className="sp-integ-row">✅ Integridade verificada. Os dados conferem com o lacre original.</div> : status && <div className="sp-integ-row">{status}</div>}
-      <a className="sp-integ-btn" href={`#sorteio/${token}/verificar`}>Verificar integridade</a>
     </footer>
   );
 }
