@@ -6,8 +6,8 @@ import type { ContentRow } from './Insider';
 
 type Group = { country: string; clubs: string[] };
 type Person = { jid: string; name: string | null; phone: string | null };
-type Voter = Person & { club: string; at: string | null; both: boolean };
-type Item = { id: string; title: string; status: string; created_at: string; pick: number; sent: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number; who: string[] }>; list: Voter[]; pending: Person[] };
+type Voter = Person & { club: string; clubs: string[]; at: string | null; both: boolean };
+type Item = { id: string; title: string; status: string; created_at: string; pick: number; sent: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number; who: string[] }>; resultsOne?: Array<{ club: string; votes: number; who: string[] }>; votesTotal?: number; list: Voter[]; pending: Person[] };
 type Res = { id: string; body: string; art: string | null; polls: number; pollList?: Array<{ question: string; options: string[]; selectable: number }> };
 
 const EXEMPLO = `🇮🇹 *Itália*
@@ -233,13 +233,53 @@ function Nome({ p, onSaved }: { p: Person; onSaved: () => void }) {
   );
 }
 
+type Share = { id: string; body: string; art: string | null };
+
 function Votacao({ it, onName }: { it: Item; onName: () => void }) {
+  const { league } = useApp();
+  const toast = useToast();
   const [open, setOpen] = useState(true);
-  const max = Math.max(1, ...it.results.map((r) => r.votes));
-  const cut = it.results[it.pick - 1]?.votes ?? 0;
+  const [mode, setMode] = useState<'whatsapp' | 'um'>('whatsapp');
+  const [sharing, setSharing] = useState(false);
+  const [share, setShare] = useState<Share | null>(null);
+  const [text, setText] = useState('');
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const results = mode === 'um' && it.resultsOne ? it.resultsOne : it.results;
+  const max = Math.max(1, ...results.map((r) => r.votes));
+  const cut = results[it.pick - 1]?.votes ?? 0;
   // empate na última vaga: mais clubes com a nota de corte do que vagas sobrando
-  const above = it.results.filter((r) => r.votes > cut).length;
-  const tie = cut > 0 && it.results.filter((r) => r.votes === cut).length > it.pick - above;
+  const above = results.filter((r) => r.votes > cut).length;
+  const tie = cut > 0 && results.filter((r) => r.votes === cut).length > it.pick - above;
+  const gerar = async (final: boolean) => {
+    setSharing(true);
+    try {
+      const r = await api<Share>(`/leagues/${league.id}/enquete-clubes/${it.id}/parcial`, { method: 'POST', body: { mode, final } });
+      setShare(r);
+      setText(r.body);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setSharing(false);
+    }
+  };
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Texto copiado.');
+    } catch {
+      toast('Não consegui copiar; segure no texto para copiar.', true);
+    }
+  };
+  const enviar = async () => {
+    if (!share) return;
+    try {
+      if (text.trim() !== share.body.trim()) await api(`/content/${share.id}`, { method: 'PATCH', body: { title: `Parcial · ${it.title}`, body: text.trim() } });
+      await api(`/content/${share.id}/approve`, { method: 'POST' });
+      setPublishing({ id: share.id, status: 'approved', title: `Parcial · ${it.title}`, body: text.trim(), tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'enquete_clubes_parcial', name: 'Parcial da enquete dos clubes' }, publications: [] });
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
   return (
     <div className="cq-vote">
       <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -250,9 +290,14 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
       </div>
       {it.sent && (
         <>
+          <div className="chips" style={{ marginTop: 10 }}>
+            <button className={mode === 'whatsapp' ? 'on' : ''} onClick={() => setMode('whatsapp')}>Como no WhatsApp</button>
+            <button className={mode === 'um' ? 'on' : ''} onClick={() => setMode('um')}>1 voto por técnico</button>
+          </div>
+          <p className="sm faint" style={{ margin: '6px 0 0' }}>{mode === 'whatsapp' ? `Soma das enquetes, igual ao que o grupo vê (${it.votesTotal ?? ''} votos de ${it.voters} técnicos).` : 'Cada técnico conta 1 vez: se votou nas duas enquetes, vale o último voto.'}</p>
           <div className="eyebrow" style={{ marginTop: 10 }}>Resultado parcial · os {it.pick} primeiros entram</div>
           <div className="cq-bars">
-            {it.results.filter((o) => o.votes > 0).map((o, i) => (
+            {results.filter((o) => o.votes > 0).map((o, i) => (
               <div key={o.club}>
                 <div className="cq-bar" style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) 32px' }}>
                   <span>{i < it.pick && !(tie && o.votes === cut) ? '✅ ' : tie && o.votes === cut ? '⚖️ ' : ''}{o.club}{tie && o.votes === cut ? ' (empate na vaga)' : ''}</span>
@@ -264,7 +309,30 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
             ))}
             {!it.voters && <p className="sm faint">Ainda sem votos.</p>}
           </div>
-          {it.results.some((o) => o.votes === 0) && <p className="sm faint" style={{ marginTop: 4 }}>Sem voto: {it.results.filter((o) => o.votes === 0).map((o) => o.club).join(', ')}</p>}
+          {results.some((o) => o.votes === 0) && <p className="sm faint" style={{ marginTop: 4 }}>Sem voto: {results.filter((o) => o.votes === 0).map((o) => o.club).join(', ')}</p>}
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <button className="btn pri" disabled={sharing || !it.voters} onClick={() => gerar(false)}>{sharing ? <span className="spin" /> : '📤 Compartilhar parcial'}</button>
+            <button className="btn" disabled={sharing || !it.voters} onClick={() => gerar(true)}>🏆 Resultado final</button>
+          </div>
+          {share && (
+            <div className="stack" style={{ marginTop: 12 }}>
+              {share.art ? <img src={share.art} alt="Arte da parcial" style={{ width: '100%', maxWidth: 420, borderRadius: 14 }} /> : <p className="sm faint">A arte não saiu; vai só o texto.</p>}
+              <textarea className="in" style={{ minHeight: 220 }} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} />
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn pri" onClick={enviar}>Enviar ao grupo</button>
+                <button className="btn" onClick={copiar}>Copiar texto</button>
+                {share.art && <a className="btn" href={share.art} target="_blank" rel="noreferrer">Abrir imagem</a>}
+              </div>
+            </div>
+          )}
+          <Sheet open={!!publishing} onClose={() => setPublishing(null)}>
+            {publishing && (
+              <>
+                <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar parcial</h2>
+                <PublishPanel item={publishing} onDone={() => { setPublishing(null); setShare(null); toast('Parcial enviada.'); }} />
+              </>
+            )}
+          </Sheet>
           <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setOpen(!open)}>{open ? 'Esconder quem votou' : 'Ver quem votou'}</button>
           {open && (
             <div className="stack" style={{ gap: 6, marginTop: 10 }}>
@@ -272,8 +340,8 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
               {it.list.map((v) => (
                 <div key={v.jid} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Nome p={v} onSaved={onName} />
-                  <span className="tag">{v.club}</span>
-                  <span className="sm faint">{hora(v.at)}{v.both ? ' · votou nas 2, vale o último' : ''}</span>
+                  {(mode === 'whatsapp' ? v.clubs : [v.club]).map((c) => <span key={c} className="tag">{c}</span>)}
+                  <span className="sm faint">{hora(v.at)}{v.both ? (mode === 'um' ? ' · votou nas 2, vale o último' : ' · votou nas 2') : ''}</span>
                 </div>
               ))}
               {it.pending.length > 0 && (

@@ -276,6 +276,7 @@ export type ArtSpec =
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'sorteio'; title: string; d1: SorteioRow[]; d2: SorteioRow[] }
+  | { kind: 'clubes_parcial'; title: string; pick: number; final: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number }>; none: string[] }
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
@@ -2363,6 +2364,59 @@ function clubesBanner(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
 </svg>`;
 }
 
+/** Parcial da enquete dos clubes: ranking em barras, ✅ para quem está dentro e aviso de empate na última vaga. */
+function parcialArt(s: Extract<ArtSpec, { kind: 'clubes_parcial' }>): string {
+  const accent = BRAND.theme === 'uel' ? '#FF8A1F' : '#FFD23F';
+  const rows = s.results.slice(0, 12);
+  const cut = rows[s.pick - 1]?.votes ?? 0;
+  const above = rows.filter((r) => r.votes > cut).length;
+  const tie = cut > 0 && rows.filter((r) => r.votes === cut).length > s.pick - above;
+  const inside = (r: { votes: number }, i: number) => (tie ? r.votes > cut : i < s.pick);
+  const max = Math.max(1, ...rows.map((r) => r.votes));
+  const top = 420, bottom = H - 220;
+  const rh = Math.min(84, (bottom - top) / Math.max(rows.length, 1));
+  const fs = Math.round(Math.min(34, rh * 0.42));
+  const x = PAD, wFull = W - PAD * 2, labelW = 380, barX = x + labelW, barW = wFull - labelW - 90;
+  let b = '';
+  rows.forEach((r, i) => {
+    const y = top + i * rh;
+    const isIn = inside(r, i), isTie = tie && r.votes === cut;
+    const color = isIn ? accent : isTie ? '#FFFFFF' : '#8F87B5';
+    b += `<rect x="${x}" y="${y + 6}" width="${wFull}" height="${rh - 12}" rx="${(rh - 12) / 2}" fill="#0B0820" fill-opacity="${isIn ? 0.86 : 0.62}" stroke="${isIn ? accent : isTie ? '#FFFFFF' : 'none'}" stroke-opacity="0.6" stroke-width="2"/>`;
+    const cy = y + rh / 2;
+    if (isIn) b += `<circle cx="${x + 34}" cy="${cy}" r="16" fill="${accent}"/><path d="M${x + 26} ${cy} l6 6 l11 -12" fill="none" stroke="#0B0820" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else if (isTie) b += `<circle cx="${x + 34}" cy="${cy}" r="16" fill="none" stroke="#FFFFFF" stroke-width="3"/>${text('=', x + 34, cy + 9, { font: F.black, size: 26, fill: '#FFFFFF', anchor: 'middle' })}`;
+    else b += text(String(i + 1), x + 34, cy + 10, { font: F.black, size: 26, fill: '#8F87B5', anchor: 'middle' });
+    b += text(r.club, x + 66, cy + fs * 0.36, { font: F.black, size: fs, fill: '#FFFFFF', maxWidth: labelW - 80 });
+    const bw = Math.max(10, (r.votes / max) * barW);
+    b += `<rect x="${barX}" y="${cy - 11}" width="${barW}" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.1"/><rect x="${barX}" y="${cy - 11}" width="${bw}" height="22" rx="11" fill="${color}"/>`;
+    b += text(String(r.votes), x + wFull - 34, cy + fs * 0.38, { font: F.black, size: Math.round(fs * 1.15), fill: color, anchor: 'middle' });
+  });
+  const kick = s.final ? 'RESULTADO DA VOTAÇÃO' : 'PARCIAL DA VOTAÇÃO';
+  const kw = width(kick, F.bold, 28, 0.12) + 44;
+  const sub = `${s.voters}${s.members ? ` de ${s.members}` : ''} técnicos votaram · os ${s.pick} mais votados entram`;
+  const vagas = s.pick - rows.filter((r, i) => inside(r, i)).length;
+  const tiedN = rows.filter((r) => r.votes === cut).length;
+  const msg = tie ? (vagas === 1 ? `${s.pick}ª VAGA EMPATADA ENTRE ${tiedN} CLUBES` : `${vagas} VAGAS EMPATADAS ENTRE ${tiedN} CLUBES`) : s.final ? `ESSES ${s.pick} ESTÃO DENTRO` : 'AINDA DÁ PARA VIRAR';
+  const none = s.none.length ? `Sem voto: ${s.none.join(', ')}` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient></defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.6"/>
+  ${brandLockup(W / 2, 104)}
+  <rect x="${(W - kw) / 2}" y="210" width="${kw}" height="48" rx="24" fill="url(#brand)"/>
+  ${text(kick, W / 2, 244, { font: F.bold, size: 28, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
+  ${text(up(s.title), W / 2, 336, { font: F.black, size: 60, fill: '#FFFFFF', anchor: 'middle', maxWidth: W - PAD * 2 })}
+  ${text(sub, W / 2, 380, { font: F.bodyBold, size: 24, fill: '#E6E1F5', anchor: 'middle', maxWidth: W - PAD * 2 })}
+  ${b}
+  ${none ? text(none, W / 2, H - 186, { font: F.bodyBold, size: 20, fill: '#B9B2D6', anchor: 'middle', maxWidth: W - PAD * 2 }) : ''}
+  <rect x="${PAD}" y="${H - 154}" width="${W - PAD * 2}" height="60" rx="30" fill="${tie ? '#FFFFFF' : accent}"/>
+  ${text(msg, W / 2, H - 113, { font: F.black, size: 30, fill: '#0B0820', anchor: 'middle', tracking: 0.08 })}
+  ${brandAvatar(W / 2 - 132, H - 40, 24)}
+  ${text(BRAND.handle, W / 2 - 96, H - 30, { font: F.black, size: 28, fill: '#FFFFFF', tracking: 0.08 })}
+</svg>`;
+}
+
 /** Enquete dos clubes: países em cartões, clubes numerados como na mensagem do grupo. */
 function clubesArt(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
   const gap = 24, colW = (W - PAD * 2 - gap) / 2, top = 410, bottom = H - 160;
@@ -3167,6 +3221,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return partidaArt(spec);
     case 'sorteio':
       return sorteioArt(spec);
+    case 'clubes_parcial':
+      return parcialArt(spec);
     case 'clubes':
       return spec.style === 'lista' ? clubesArt(spec) : clubesBanner(spec);
     case 'enquete':

@@ -340,6 +340,11 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const rows = await Promise.all([...t.picks].sort((a, b) => a.pot - b.pot).map(async (p) => ({ ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null })));
       return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
     }
+    case 'enquete_clubes_parcial': {
+      const e = c.data.parcial as Extract<ArtSpec, { kind: 'clubes_parcial' }> | undefined;
+      if (!e?.results) break;
+      return { ...e, kind: 'clubes_parcial' } as ArtSpec;
+    }
     case 'enquete_clubes': {
       const e = c.data.clubes as { style?: 'banner' | 'lista'; title: string; pick: number; groups: Array<{ country: string; clubs: string[] }> } | undefined;
       if (!e?.groups?.length) break;

@@ -160,52 +160,40 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
     const rows = must(await ctx.db.from('content_items').select('id,title,status,created_at,data_snapshot,programs!inner(key)').eq('league_id', id).eq('programs.key', 'enquete_clubes').in('status', ['approved', 'scheduled', 'published', 'draft']).order('created_at', { ascending: false }).limit(5), 'enquetes') as Array<{ id: string; title: string; status: string; created_at: string; data_snapshot: { clubes?: { pick: number; groups: ClubGroup[] } } }>;
     const names = await voterNames(ctx, id);
     const items = await Promise.all(
-      rows.map(async (r) => {
-        const { data: polls } = await ctx.db.from('wa_polls').select('id,group_jid').eq('content_id', r.id);
-        const counts = new Map<string, number>();
-        for (const g of r.data_snapshot?.clubes?.groups ?? []) for (const c of g.clubs) counts.set(c, 0);
-        const ids = (polls ?? []).map((p) => p.id as string);
-        const votes = ids.length ? ((await ctx.db.from('wa_poll_votes').select('voter,options,voted_at,voter_name').in('poll_id', ids)).data ?? []) as Array<VoteRow & { voter_name: string | null }> : [];
-        const groupJid = (polls?.[0]?.group_jid as string | undefined) ?? null;
-        const parts = groupJid ? await participants(ctx, groupJid) : [];
-        const alias = new Map<string, string>(); // LID -> número
-        for (const p of parts) if (p.phoneJid) alias.set(p.jid, p.phoneJid);
-        const key = (jid: string) => alias.get(jid) ?? jid;
-        const pushName = new Map<string, string>();
-        for (const v of votes) if (v.voter_name) pushName.set(key(v.voter), v.voter_name);
-        const who = (jid: string) => {
-          const k = key(jid);
-          const phone = k.endsWith('@s.whatsapp.net') ? fmtPhone(k) : null;
-          return { jid: k, name: names.get(k) ?? names.get(jid) ?? pushName.get(k) ?? null, phone };
-        };
-        const final = oneVotePerCoach(votes.map((v) => ({ ...v, voter: key(v.voter) })));
-        const multi = new Set<string>();
-        const per = new Map<string, number>();
-        for (const v of votes) if (v.options?.length) per.set(key(v.voter), (per.get(key(v.voter)) ?? 0) + 1);
-        for (const [k, n] of per) if (n > 1) multi.add(k);
-        const lastAt = new Map<string, string>();
-        for (const v of votes) if (v.options?.length) { const k = key(v.voter); if (!lastAt.has(k) || String(v.voted_at) > lastAt.get(k)!) lastAt.set(k, String(v.voted_at)); }
-        const voters = [...final].map(([jid, club]) => ({ ...who(jid), club, at: lastAt.get(jid) ?? null, both: multi.has(jid) })).sort((x, y) => String(y.at).localeCompare(String(x.at)));
-        for (const v of voters) counts.set(v.club, (counts.get(v.club) ?? 0) + 1);
-        const voted = new Set(voters.map((v) => v.jid));
-        const me = ctx.wa.status().me ? String(ctx.wa.status().me).replace(/:\d+@/, '@') : '';
-        const pending = parts.map((p) => who(p.jid)).filter((p) => !voted.has(p.jid) && p.jid !== me && !(me && p.jid.split('@')[0] === me.split('@')[0]));
-        return {
-          id: r.id,
-          title: r.title,
-          status: r.status,
-          created_at: r.created_at,
-          pick: r.data_snapshot?.clubes?.pick ?? 5,
-          sent: ids.length > 0,
-          voters: voters.length,
-          members: parts.length ? parts.length - 1 : null,
-          results: [...counts.entries()].map(([club, n]) => ({ club, votes: n, who: voters.filter((v) => v.club === club).map((v) => v.name ?? v.phone ?? 'Sem nome') })).sort((x, y) => y.votes - x.votes),
-          list: voters,
-          pending,
-        };
-      }),
+      rows.map((r) => enqueteStatus(ctx, r, names)),
     );
     return { items };
+  });
+
+  /** Parcial para compartilhar: texto + arte do resultado do momento, vira rascunho para enviar ao grupo. */
+  app.post('/leagues/:id/enquete-clubes/:cid/parcial', async (req) => {
+    const { id, cid } = req.params as { id: string; cid: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ division: z.enum(['1', '2']).default('1'), final: z.boolean().default(false), mode: z.enum(['whatsapp', 'um']).default('whatsapp') }).parse(req.body ?? {});
+    const row = must(await ctx.db.from('content_items').select('id,title,status,created_at,data_snapshot').eq('id', cid).eq('league_id', id).single(), 'enquete') as EnqRow;
+    const st = await enqueteStatus(ctx, row, await voterNames(ctx, id));
+    if (!st.sent) throw new HttpError(409, 'Essa enquete ainda não foi enviada ao grupo.');
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const res = b.mode === 'um' ? st.resultsOne : st.results;
+    const ranked = res.filter((r) => r.votes > 0);
+    const none = res.filter((r) => r.votes === 0).map((r) => r.club);
+    const body = parcialBody(row.title, st.pick, ranked, none, st.voters, st.members, b.final);
+    const saved = await saveContent(ctx, league, {
+      program: 'enquete_clubes_parcial',
+      scope: {},
+      tone: 'provocativo',
+      title: `${b.final ? 'Resultado' : 'Parcial'} · ${row.title}`,
+      body,
+      data: { plain: true, division: b.division, enquete: cid, parcial: { title: row.title, pick: st.pick, final: b.final, voters: st.voters, members: st.members, results: ranked.map((r) => ({ club: r.club, votes: r.votes })), none } },
+      missing: [],
+      actorId: u.id,
+    });
+    const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league), { ai: false }).catch((e) => {
+      ctx.log.warn({ err: (e as Error).message }, 'arte da parcial falhou');
+      return null;
+    }))?.signedUrl ?? null;
+    return { id: saved.id, body, art };
   });
 
   /** Dá um nome a um número do grupo (quem ainda não tem técnico ligado). */
@@ -217,6 +205,85 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
     else must(await ctx.db.from('wa_contact_names').upsert({ league_id: id, jid: b.jid, name: b.name, updated_at: new Date().toISOString() }), 'nome');
     return { ok: true };
   });
+}
+
+type EnqRow = { id: string; title: string; status: string; created_at: string; data_snapshot: { clubes?: { pick: number; groups: ClubGroup[] } } };
+
+/** Resultado parcial de uma enquete de clubes: 1 voto por técnico (o último), quem votou em quê e quem falta. */
+async function enqueteStatus(ctx: AppContext, r: EnqRow, names: Map<string, string>) {
+    const { data: polls } = await ctx.db.from('wa_polls').select('id,group_jid').eq('content_id', r.id);
+    const counts = new Map<string, number>();
+    for (const g of r.data_snapshot?.clubes?.groups ?? []) for (const c of g.clubs) counts.set(c, 0);
+    const ids = (polls ?? []).map((p) => p.id as string);
+    const votes = ids.length ? ((await ctx.db.from('wa_poll_votes').select('voter,options,voted_at,voter_name').in('poll_id', ids)).data ?? []) as Array<VoteRow & { voter_name: string | null }> : [];
+    const groupJid = (polls?.[0]?.group_jid as string | undefined) ?? null;
+    const parts = groupJid ? await participants(ctx, groupJid) : [];
+    const alias = new Map<string, string>(); // LID -> número
+    for (const p of parts) if (p.phoneJid) alias.set(p.jid, p.phoneJid);
+    const key = (jid: string) => alias.get(jid) ?? jid;
+    const pushName = new Map<string, string>();
+    for (const v of votes) if (v.voter_name) pushName.set(key(v.voter), v.voter_name);
+    const who = (jid: string) => {
+      const k = key(jid);
+      const phone = k.endsWith('@s.whatsapp.net') ? fmtPhone(k) : null;
+      return { jid: k, name: names.get(k) ?? names.get(jid) ?? pushName.get(k) ?? null, phone };
+    };
+    const final = oneVotePerCoach(votes.map((v) => ({ ...v, voter: key(v.voter) })));
+    const multi = new Set<string>();
+    const per = new Map<string, number>();
+    for (const v of votes) if (v.options?.length) per.set(key(v.voter), (per.get(key(v.voter)) ?? 0) + 1);
+    for (const [k, n] of per) if (n > 1) multi.add(k);
+    const lastAt = new Map<string, string>();
+    for (const v of votes) if (v.options?.length) { const k = key(v.voter); if (!lastAt.has(k) || String(v.voted_at) > lastAt.get(k)!) lastAt.set(k, String(v.voted_at)); }
+    // tudo o que cada um marcou (um voto vigente por enquete), como o WhatsApp mostra
+    const all = new Map<string, string[]>();
+    for (const v of votes) for (const o of v.options ?? []) all.set(key(v.voter), [...(all.get(key(v.voter)) ?? []), o]);
+    const voters = [...final].map(([jid, club]) => ({ ...who(jid), club, clubs: all.get(jid) ?? [club], at: lastAt.get(jid) ?? null, both: multi.has(jid) })).sort((x, y) => String(y.at).localeCompare(String(x.at)));
+    const sum = new Map(counts);
+    for (const v of voters) counts.set(v.club, (counts.get(v.club) ?? 0) + 1);
+    for (const v of voters) for (const c of v.clubs) sum.set(c, (sum.get(c) ?? 0) + 1);
+    const label = (v: (typeof voters)[number]) => v.name ?? v.phone ?? 'Sem nome';
+    const voted = new Set(voters.map((v) => v.jid));
+    const me = ctx.wa.status().me ? String(ctx.wa.status().me).replace(/:\d+@/, '@') : '';
+    const pending = parts.map((p) => who(p.jid)).filter((p) => !voted.has(p.jid) && p.jid !== me && !(me && p.jid.split('@')[0] === me.split('@')[0]));
+    return {
+      id: r.id,
+      title: r.title,
+      status: r.status,
+      created_at: r.created_at,
+      pick: r.data_snapshot?.clubes?.pick ?? 5,
+      sent: ids.length > 0,
+      voters: voters.length,
+      members: parts.length || null,
+      votesTotal: [...sum.values()].reduce((a, b2) => a + b2, 0),
+      // padrão: como aparece no WhatsApp (soma das enquetes, cada técnico pode ter 1 voto em cada)
+      results: [...sum.entries()].map(([club, n]) => ({ club, votes: n, who: voters.filter((v) => v.clubs.includes(club)).map(label) })).sort((x, y) => y.votes - x.votes),
+      // alternativa: 1 voto por técnico, vale o último
+      resultsOne: [...counts.entries()].map(([club, n]) => ({ club, votes: n, who: voters.filter((v) => v.club === club).map(label) })).sort((x, y) => y.votes - x.votes),
+      list: voters,
+      pending,
+    };
+}
+
+/** Situação da última vaga: quem está dentro, quem está empatado na linha de corte. */
+export function cutLine(ranked: Array<{ club: string; votes: number }>, pick: number) {
+  const cut = ranked[pick - 1]?.votes ?? 0;
+  const above = ranked.filter((r) => r.votes > cut).length;
+  const atCut = ranked.filter((r) => r.votes === cut);
+  const tie = cut > 0 && atCut.length > pick - above;
+  return { cut, tie, inside: ranked.filter((r) => (tie ? r.votes > cut : ranked.indexOf(r) < pick)), tied: tie ? atCut : [] };
+}
+
+export function parcialBody(title: string, pick: number, ranked: Array<{ club: string; votes: number }>, none: string[], voters: number, members: number | null, final: boolean) {
+  const { tie, tied, inside } = cutLine(ranked, pick);
+  const lines = [`🗳️ *${final ? 'RESULTADO' : 'PARCIAL'} · ${title.toUpperCase()}*`, `${voters}${members ? ` de ${members}` : ''} técnicos votaram`, ''];
+  for (const r of ranked) lines.push(`${inside.includes(r) ? '✅' : tie && tied.includes(r) ? '⚖️' : '▫️'} ${r.club} — ${r.votes}`);
+  if (none.length) lines.push('', `Sem voto: ${none.join(', ')}`);
+  lines.push('');
+  const vagas = pick - inside.length;
+  if (tie) lines.push(vagas === 1 ? `A ${pick}ª vaga está *empatada* entre ${tied.length} clubes 👀` : `${vagas} vagas *empatadas* entre ${tied.length} clubes 👀`);
+  else lines.push(final ? `Esses são os ${pick} clubes que entram! 🏆` : `Por enquanto, esses ${pick} estão dentro. Ainda dá para virar 👀`);
+  return lines.join('\n');
 }
 
 /** +55 27 99840-8080 */

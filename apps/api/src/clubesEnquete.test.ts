@@ -33,3 +33,24 @@ describe('enquete dos clubes', () => {
     expect([...r]).toEqual([['a', 'Brighton'], ['c', 'Roma']]);
   });
 });
+
+describe('parcial da enquete dos clubes', () => {
+  it('soma das enquetes sem empate fecha os 5', async () => {
+    const { parcialBody, cutLine } = await import('./clubesEnquete.js');
+    const ranked = [{ club: 'Como', votes: 9 }, { club: 'Borussia Dortmund', votes: 8 }, { club: 'Roma', votes: 3 }, { club: 'Milan', votes: 3 }, { club: 'Brighton', votes: 3 }, { club: 'Lazio', votes: 1 }];
+    expect(cutLine(ranked, 5).tie).toBe(false);
+    const t = parcialBody('Escolha dos clubes', 5, ranked, ['Atalanta'], 19, 20, false);
+    expect(t).toContain('✅ Como — 9');
+    expect(t).toContain('▫️ Lazio — 1');
+  });
+  it('empate na 5ª vaga', async () => {
+    const { cutLine } = await import('./clubesEnquete.js');
+    const r = cutLine([{ club: 'A', votes: 7 }, { club: 'B', votes: 3 }, { club: 'C', votes: 3 }, { club: 'D', votes: 2 }, { club: 'E', votes: 1 }, { club: 'F', votes: 1 }], 5);
+    expect(r.tie).toBe(true);
+    expect(r.tied.map((x) => x.club)).toEqual(['E', 'F']);
+  });
+  it('arte da parcial', async () => {
+    const svg = (await import('./art.js')).artworkSvg({ kind: 'clubes_parcial', title: 'Escolha dos clubes', pick: 5, final: false, voters: 19, members: 20, results: [{ club: 'Como', votes: 9 }], none: [] } as never);
+    expect(svg).toContain('PARCIAL DA VOTAÇÃO');
+  });
+});
