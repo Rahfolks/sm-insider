@@ -111,8 +111,21 @@ export function effectiveRevealed(d: Pick<DrawRow, 'status' | 'result' | 'reveal
   return Math.max(0, Math.min(total, n));
 }
 
+/** Regras anunciadas (cabeças de chave): técnico que só pode sair em alguns clubes, em texto para mostrar a todos. */
+export function drawRules(d: Pick<DrawRow, 'pots' | 'coaches' | 'forbid'>): string[] {
+  const clubs = d.pots.flat();
+  const out: string[] = [];
+  for (const c of d.coaches) {
+    const bad = new Set(d.forbid?.[c.id] ?? []);
+    if (!bad.size) continue;
+    const ok = clubs.filter((k) => !bad.has(k.smClubId)).map((k) => k.name);
+    out.push(ok.length <= clubs.length / 2 ? `${c.name} só pode sair em: ${ok.join(', ')}` : `${c.name} não pode sair em: ${clubs.filter((k) => bad.has(k.smClubId)).map((k) => k.name).join(', ')}`);
+  }
+  return out;
+}
+
 /** Texto da chamada do sorteio para o grupo (o link de cada um vai no privado). */
-export function ctaBody(title: string, total: number, when: string | undefined, publicLink: string | null, test: boolean) {
+export function ctaBody(title: string, total: number, when: string | undefined, publicLink: string | null, test: boolean, rules: string[] = []) {
   return [
     ...(test ? ['🧪 *TESTE* (não vale)', ''] : []),
     `🎰 *${title.toUpperCase()}*`,
@@ -121,7 +134,8 @@ export function ctaBody(title: string, total: number, when: string | undefined, 
     '',
     '📩 *Seu link chegou no privado.* Abre ele: é lá que você acompanha o sorteio ao vivo e descobre *o seu clube* quando a sua bolinha sair.',
     '',
-    '🔐 O resultado é lacrado antes de começar. Ninguém mexe, nem o ADM.',
+    ...(rules.length ? ['📌 *Regra anunciada (cabeça de chave):*', ...rules.map((r) => `• ${r}`), ''] : []),
+    rules.length ? '🔐 Fora essa regra, tudo é sorteado ao acaso e lacrado antes de começar. Ninguém mexe, nem o ADM.' : '🔐 O resultado é lacrado antes de começar. Ninguém mexe, nem o ADM.',
     ...(publicLink ? ['', `👀 Só quer assistir? ${publicLink}`] : []),
     '',
     'Não recebeu o link? Chama o ADM aqui.',
@@ -154,6 +168,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       id: d.id, title: d.title, status: d.status, pots: d.pots, coaches: d.coaches, commit: d.commit, total: d.result?.length ?? d.coaches.length,
       revealed: n, autoEvery: d.auto_every, picks: d.result ?? [], createdAt: d.created_at, contentId: d.content_id,
       publicLink: d.public_token ? webLink(d.public_token) : null,
+      rules: drawRules(d),
       links: (links ?? []).map((l) => ({ coachId: l.coach_id, coach: l.coach_name, link: webLink(l.token as string), opened: !!l.opened_at })),
     };
   };
@@ -293,7 +308,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     const d = await load(id, did);
     const league = await leagueOf(id);
     const total = d.coaches.length || d.pots.reduce((n, p) => n + p.length, 0);
-    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token) : null, b.test);
+    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token) : null, b.test, drawRules(d));
     const saved = await saveContent(ctx, league, {
       program: 'sorteio', scope: {}, tone: 'provocativo', title: `${b.test ? 'TESTE · ' : ''}Chamada · ${d.title}`, body,
       data: { plain: true, mentionAll: true, division: '1', sorteioCta: { title: d.title, total, when: b.when ?? null, test: b.test } },
@@ -331,6 +346,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       picks,
       me: link ? { name: link.coach_name, pick: mine } : null,
       commit: d.commit,
+      rules: drawRules(d),
       seed: done ? d.seed : null,
       verified: done && d.result && d.seed ? commitOf(d.result, d.seed) === d.commit : null,
     };

@@ -7,7 +7,7 @@ type Data = {
   theme: string | null;
   title: string; status: 'draft' | 'locked' | 'done'; total: number; revealed: number; nextIn: number | null;
   pots: Club[][]; coaches: Array<{ name: string; drawn: boolean; me: boolean }>; picks: Pick[];
-  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null;
+  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; rules?: string[];
 };
 
 const crest = (id: string) => `/crests/${id}.png`;
@@ -147,12 +147,20 @@ export function SorteioPublico({ token }: { token: string }) {
           </div>
         </section>
 
+        {!!d.rules?.length && (
+          <section className="sp-card" style={{ marginTop: 12 }}>
+            <div className="sp-kick">📌 REGRA ANUNCIADA · CABEÇA DE CHAVE</div>
+            {d.rules.map((r) => <p key={r} style={{ margin: '6px 0 0' }}>{r}</p>)}
+            <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Fora essa regra, tudo é sorteado ao acaso e lacrado antes da primeira bolinha.</p>
+          </section>
+        )}
+
         {d.commit && (
           <footer className="sp-seal">
             <div>🔐 Código lacrado antes da primeira bolinha</div>
             <code>{d.commit}</code>
             {d.status === 'done' && d.seed && (
-              <p>{d.verified ? '✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.' : '⚠️ O código não bateu.'} Semente revelada: <code>{d.seed}</code></p>
+              <p>{d.verified ? `✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio${d.rules?.length ? ', seguindo a regra anunciada' : ''}.` : '⚠️ O código não bateu.'} Semente revelada: <code>{d.seed}</code></p>
             )}
             {d.status !== 'done' && <p>O resultado já está guardado e não pode mais mudar. No fim, a semente aparece aqui e o app confere que bate com esse código.</p>}
           </footer>

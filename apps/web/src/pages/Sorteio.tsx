@@ -11,6 +11,7 @@ type Draw = {
   id: string; title: string; status: 'draft' | 'locked' | 'done'; pots: Club[][]; coaches: Array<{ id: string; name: string }>; commit: string | null;
   total: number; revealed: number; autoEvery: number | null; picks: Pick[]; publicLink: string | null; contentId: string | null;
   links: Array<{ coachId: string; coach: string; link: string; opened: boolean }>;
+  rules?: string[];
 };
 
 const crest = (id: string) => `/crests/${id}.png`;
@@ -152,6 +153,14 @@ export function Sorteio() {
             )}
             {d.commit && <p className="so-commit">🔐 Código lacrado: <code>{d.commit.slice(0, 16)}…</code></p>}
           </div>
+
+          {!!d.rules?.length && (
+            <div className="so-card">
+              <h3>📌 Regra anunciada (cabeça de chave)</h3>
+              {d.rules.map((r) => <p key={r} style={{ margin: '4px 0' }}>{r}</p>)}
+              <p className="muted">Aparece na página do sorteio, na chamada do grupo e na verificação final.</p>
+            </div>
+          )}
 
           <div className="so-card">
             <h3>📣 Chamada para o grupo</h3>
