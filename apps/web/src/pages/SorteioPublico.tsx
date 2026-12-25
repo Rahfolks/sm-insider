@@ -155,20 +155,11 @@ export function SorteioPublico({ token }: { token: string }) {
 
 /** Integridade do sorteio: só os indicadores que a auditoria de fato confirma. */
 function Integridade({ d, token }: { d: Data; token: string }) {
-  const done = d.status === 'done';
-  // estado real da validação: só mostra "verificada" quando a conferência criptográfica confirmou
-  const status = done
-    ? d.verified === true ? null : d.verified === false ? '⚠️ Os dados não conferem com o lacre.' : '⏳ Validando…'
-    : d.unchanged === false ? '⚠️ A configuração mudou depois do lacre.' : d.commit ? '🔒 Lacrado. A conferência final acontece quando a última bolinha sair.' : '⏳ Aguardando o lacre.';
+  if (!d.commit) return null;
   return (
     <footer className="sp-seal sp-integ">
-      <div className="sp-kick">INTEGRIDADE DO SORTEIO</div>
-      {d.commit && (
-        <a className="sp-integ-code" href={`#sorteio/${token}/verificar`} title="Abrir a verificação completa">
-          SHA-256 <code>{d.commit.slice(0, 16)}…{d.commit.slice(-8)}</code>
-        </a>
-      )}
-      {done && d.verified === true ? <div className="sp-integ-row">✅ Integridade verificada. Os dados conferem com o lacre original.</div> : status && <div className="sp-integ-row">{status}</div>}
+      <div className="sp-kick">🔒 CÓDIGO DE VERIFICAÇÃO DO LACRE</div>
+      <a className="sp-integ-hash" href={`#sorteio/${token}/verificar`} title="Abrir a verificação">{d.commit}</a>
     </footer>
   );
 }

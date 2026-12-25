@@ -1380,3 +1380,4 @@ html[data-league-theme='uel'] .cgroup-h h2::before { color: #ff7900; }
 .sp-integ-back { display: inline-block; margin: 16px 0 8px; color: #c9bff0; font-size: 13px; }
 a.sp-integ-code { text-decoration: none; }
 a.sp-integ-code code { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,.35); }
+.sp-integ-hash { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #fff; word-break: break-all; text-decoration: none; line-height: 1.5; }
