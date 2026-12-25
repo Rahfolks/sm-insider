@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { FormResult, LeagueView, Match, StandingRow } from '@sm/core';
 
@@ -156,7 +157,8 @@ export const useToast = () => useContext(ToastCtx);
 /* ---------- painel lateral ---------- */
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   if (!open) return null;
-  return (
+  // no body: dentro de um cartão com animação/transform o fixed ficaria preso ao cartão
+  return createPortal(
     <div className="modal" onClick={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="sheet" role="dialog" aria-modal="true">
         <div className="tabs">
@@ -164,7 +166,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

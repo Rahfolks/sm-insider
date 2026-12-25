@@ -270,6 +270,27 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
       toast('Não consegui copiar; segure no texto para copiar.', true);
     }
   };
+  // compartilhar pelo celular/computador (WhatsApp, Instagram...): imagem + texto
+  const compartilhar = async () => {
+    if (!share) return;
+    try {
+      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      let files: File[] = [];
+      if (share.art) {
+        const blob = await (await fetch(share.art)).blob();
+        files = [new File([blob], 'parcial-escolha-dos-clubes.png', { type: blob.type || 'image/png' })];
+      }
+      if (nav.share && files.length && nav.canShare?.({ files })) await nav.share({ files, text });
+      else if (nav.share) await nav.share({ text, url: share.art ?? undefined });
+      else {
+        await navigator.clipboard.writeText(text);
+        if (share.art) window.open(share.art, '_blank');
+        toast('Texto copiado e imagem aberta: é só colar no grupo.');
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') toast('Não consegui abrir o compartilhamento; use Copiar texto e Abrir imagem.', true);
+    }
+  };
   const enviar = async () => {
     if (!share) return;
     try {
@@ -319,7 +340,8 @@ function Votacao({ it, onName }: { it: Item; onName: () => void }) {
               {share.art ? <img src={share.art} alt="Arte da parcial" style={{ width: '100%', maxWidth: 420, borderRadius: 14 }} /> : <p className="sm faint">A arte não saiu; vai só o texto.</p>}
               <textarea className="in" style={{ minHeight: 220 }} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} />
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn pri" onClick={enviar}>Enviar ao grupo</button>
+                <button className="btn pri" onClick={compartilhar}>📲 Compartilhar</button>
+                <button className="btn" onClick={enviar}>Enviar pelo app ao grupo</button>
                 <button className="btn" onClick={copiar}>Copiar texto</button>
                 {share.art && <a className="btn" href={share.art} target="_blank" rel="noreferrer">Abrir imagem</a>}
               </div>
