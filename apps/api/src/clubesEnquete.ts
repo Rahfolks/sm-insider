@@ -74,6 +74,21 @@ export function clubesBody(title: string, intro: string, groups: ClubGroup[], pi
   return lines.join('\n');
 }
 
+/** Texto curto para ir com o banner: os clubes ficam nas opções das enquetes. */
+export function chamadaBody(title: string, intro: string, groups: ClubGroup[], pick: number, polls: number) {
+  const total = groups.reduce((n, g) => n + g.clubs.length, 0);
+  return [
+    `🗳️ *${title.toUpperCase()}*`,
+    '',
+    intro,
+    '',
+    `${groups.map((g) => `${g.flag} ${g.country}`).join(' · ')}`,
+    `${total} clubes na disputa, só ${pick} entram.`,
+    '',
+    polls > 1 ? `👇 Os clubes estão nas ${polls} enquetes abaixo. Marque até *${pick} no total*.` : `👇 Os clubes estão na enquete abaixo. Marque até *${pick}*.`,
+  ].join('\n');
+}
+
 export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
   app.post('/leagues/:id/enquete-clubes', async (req) => {
     const { id } = req.params as { id: string };
@@ -87,6 +102,7 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
         pick: z.number().int().min(1).max(12).default(5),
         mentionAll: z.boolean().default(true),
         division: z.enum(['1', '2']).default('1'),
+        style: z.enum(['banner', 'lista']).default('banner'),
       })
       .parse(req.body);
     const groups: ClubGroup[] = b.groups.map((g) => ({ country: g.country, flag: g.flag || flagOf(g.country), clubs: g.clubs }));
@@ -103,14 +119,14 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
       selectable: Math.min(b.pick, p.reduce((n, g) => n + g.clubs.length, 0)),
       meta: { kind: 'clubes', part: i + 1, of: parts.length },
     }));
-    const body = clubesBody(b.title, intro, groups, b.pick, polls.length);
+    const body = b.style === 'banner' ? chamadaBody(b.title, intro, groups, b.pick, polls.length) : clubesBody(b.title, intro, groups, b.pick, polls.length);
     const saved = await saveContent(ctx, league, {
       program: 'enquete_clubes',
       scope: {},
       tone: 'provocativo',
       title: b.title,
       body,
-      data: { plain: true, mentionAll: b.mentionAll, division: b.division, polls, clubes: { title: b.title, pick: b.pick, groups } },
+      data: { plain: true, mentionAll: b.mentionAll, division: b.division, polls, clubes: { title: b.title, pick: b.pick, groups, style: b.style } },
       missing: [],
       actorId: u.id,
     });
@@ -118,7 +134,7 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
       ctx.log.warn({ err: (e as Error).message }, 'arte da enquete dos clubes falhou');
       return null;
     }))?.signedUrl ?? null;
-    return { id: saved.id, body, art, polls: polls.length };
+    return { id: saved.id, body, art, polls: polls.length, pollList: polls.map((p) => ({ question: p.question, options: p.options, selectable: p.selectable })) };
   });
 
   /** Enquetes de clubes já criadas, com os votos somados de todas as partes (cada técnico conta uma vez por clube). */

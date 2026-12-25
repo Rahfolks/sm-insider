@@ -6,7 +6,7 @@ import type { ContentRow } from './Insider';
 
 type Group = { country: string; clubs: string[] };
 type Item = { id: string; title: string; status: string; created_at: string; pick: number; sent: boolean; voters: number; results: Array<{ club: string; votes: number }> };
-type Res = { id: string; body: string; art: string | null; polls: number };
+type Res = { id: string; body: string; art: string | null; polls: number; pollList?: Array<{ question: string; options: string[]; selectable: number }> };
 
 const EXEMPLO = `🇮🇹 *Itália*
 1. Milan
@@ -59,6 +59,7 @@ export function EnqueteClubes() {
   const [text, setText] = useState(EXEMPLO);
   const [pick, setPick] = useState(5);
   const [division, setDivision] = useState<'1' | '2'>('1');
+  const [style, setStyle] = useState<'banner' | 'lista'>('banner');
   const [mentionAll, setMentionAll] = useState(true);
   const [intro, setIntro] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,7 @@ export function EnqueteClubes() {
   const gerar = async () => {
     setBusy(true);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/enquete-clubes`, { method: 'POST', body: { title: title.trim() || 'Escolha dos clubes', intro: intro.trim(), groups, pick, mentionAll, division } });
+      const r = await api<Res>(`/leagues/${league.id}/enquete-clubes`, { method: 'POST', body: { title: title.trim() || 'Escolha dos clubes', intro: intro.trim(), groups, pick, mentionAll, division, style } });
       setRes(r);
       setBody(r.body);
       list.reload();
@@ -101,7 +102,7 @@ export function EnqueteClubes() {
     <div className="wrap stack eq">
       <section className="card">
         <h2 className="h2">Enquete dos clubes</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Cole a lista no formato do grupo (país e clubes numerados). O app monta a arte no tema da liga, a mensagem e as enquetes do WhatsApp. Cada enquete aceita até 12 clubes, então a lista é dividida por país.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>Cole a lista no formato do grupo (país e clubes numerados). O app manda o banner da chamada e, logo depois, as enquetes nativas do WhatsApp com os clubes como opções para os técnicos marcarem. Cada enquete aceita até 12 opções, então a lista é dividida por país.</p>
         <label className="f">Título<input className="in" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="f">Clubes por país<textarea className="in" style={{ minHeight: 300, fontFamily: 'inherit' }} value={text} onChange={(e) => setText(e.target.value)} /></label>
         <p className="sm faint" style={{ marginTop: -4 }}>
@@ -111,6 +112,13 @@ export function EnqueteClubes() {
           <label className="f" style={{ margin: 0 }}>Quantos clubes entram
             <input className="in" type="number" min={1} max={Math.max(1, Math.min(12, total - 1))} value={pick} onChange={(e) => setPick(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} style={{ width: 90 }} />
           </label>
+          <div>
+            <div className="eyebrow">Imagem</div>
+            <div className="chips">
+              <button className={style === 'banner' ? 'on' : ''} onClick={() => setStyle('banner')}>Banner da chamada</button>
+              <button className={style === 'lista' ? 'on' : ''} onClick={() => setStyle('lista')}>Arte com a lista</button>
+            </div>
+          </div>
           <div>
             <div className="eyebrow">Tema da arte</div>
             <div className="chips">
@@ -129,10 +137,21 @@ export function EnqueteClubes() {
       {res && (
         <section className="card">
           <h2 className="h2">Prévia</h2>
-          {res.art ? <img src={res.art} alt="Arte da enquete dos clubes" style={{ width: '100%', maxWidth: 480, borderRadius: 14, display: 'block' }} /> : <p className="sm faint">A arte não saiu; a mensagem e as enquetes vão sem imagem.</p>}
+          {res.art ? <img src={res.art} alt="Arte da enquete dos clubes" style={{ width: '100%', maxWidth: style === 'banner' ? 640 : 480, borderRadius: 14, display: 'block' }} /> : <p className="sm faint">A arte não saiu; a mensagem e as enquetes vão sem imagem.</p>}
           <label className="f" style={{ marginTop: 12 }}>Mensagem (dá para editar)<textarea className="in" style={{ minHeight: 260 }} value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} /></label>
-          <p className="sm faint" style={{ marginTop: -4 }}>
-            Depois da arte vão {res.polls} {res.polls === 1 ? 'enquete' : 'enquetes'} (cada técnico marca até {pick}).{mentionAll ? ' Todos do grupo são marcados.' : ''}
+          {res.pollList?.map((p, i) => (
+            <div key={i} className="cq-vote" style={{ marginTop: 10 }}>
+              <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <b>📊 {p.question}</b>
+                <span className="tag">marca até {p.selectable}</span>
+              </div>
+              <div className="stack" style={{ gap: 4, marginTop: 6 }}>
+                {p.options.map((o) => <div key={o} className="row" style={{ gap: 8, alignItems: 'center' }}><span style={{ width: 16, height: 16, borderRadius: 4, border: '2px solid currentColor', opacity: 0.6, display: 'inline-block' }} />{o}</div>)}
+              </div>
+            </div>
+          ))}
+          <p className="sm faint" style={{ marginTop: 8 }}>
+            Depois da arte vão {res.polls} {res.polls === 1 ? 'enquete nativa' : 'enquetes nativas'} do WhatsApp, com os clubes como opções (cada técnico marca até {pick}).{mentionAll ? ' Todos do grupo são marcados.' : ''}
           </p>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className="btn pri" disabled={busy} onClick={enviar}>{busy ? <span className="spin" /> : 'Aprovar e enviar'}</button>

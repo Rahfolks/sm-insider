@@ -276,7 +276,7 @@ export type ArtSpec =
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'sorteio'; title: string; d1: SorteioRow[]; d2: SorteioRow[] }
-  | { kind: 'clubes'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
+  | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
 
@@ -2320,6 +2320,49 @@ function flagArt(country: string, x: number, y: number, w: number, h: number, id
   return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/></clipPath><g clip-path="url(#${id})">${body}</g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>`;
 }
 
+/** Banner da chamada da enquete dos clubes (16:9): pergunta grande, bandeiras dos países e o aviso para votar nas opções. */
+function clubesBanner(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
+  const BW = 1600, BH = 900;
+  const accent = BRAND.theme === 'uel' ? '#FF8A1F' : '#FFD23F';
+  const total = s.groups.reduce((n, g) => n + g.clubs.length, 0);
+  const kick = 'ENQUETE DOS TREINADORES';
+  const kw = width(kick, F.bold, 30, 0.14) + 52;
+  const t1 = `QUAIS ${s.pick} CLUBES`;
+  const t2 = 'ENTRAM NA LIGA?';
+  // bandeiras dos países lado a lado, centralizadas
+  const fw = 96, fh = 64, slot = Math.min(250, (BW - 240) / Math.max(1, s.groups.length));
+  const x0 = BW / 2 - (slot * s.groups.length) / 2;
+  let flags = '';
+  s.groups.forEach((g, i) => {
+    const cx = x0 + slot * i + slot / 2;
+    flags += flagArt(g.country, cx - fw / 2, 520, fw, fh, `bf${i}`);
+    flags += text(up(g.country), cx, 626, { font: F.black, size: 30, fill: '#FFFFFF', anchor: 'middle', tracking: 0.06, maxWidth: slot - 16 });
+    flags += text(`${g.clubs.length} ${g.clubs.length === 1 ? 'clube' : 'clubes'}`, cx, 660, { font: F.bodyBold, size: 22, fill: '#CFC8E8', anchor: 'middle' });
+  });
+  const cta = s.polls > 1 ? `ESCOLHA NAS ${s.polls} ENQUETES ABAIXO` : 'ESCOLHA NA ENQUETE ABAIXO';
+  const cw = width(cta, F.black, 34, 0.08) + 200;
+  const cy = 720;
+  const arrow = (x: number) => `<path d="M${x - 11} ${cy + 22} L${x + 11} ${cy + 22} L${x + 11} ${cy + 34} L${x + 22} ${cy + 34} L${x} ${cy + 54} L${x - 22} ${cy + 34} L${x - 11} ${cy + 34} Z" fill="#0B0820"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BW}" height="${BH}" viewBox="0 0 ${BW} ${BH}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+  <radialGradient id="bvig" cx="0.5" cy="0.45" r="0.75"><stop offset="0.35" stop-color="#0B0820" stop-opacity="0.25"/><stop offset="1" stop-color="#0B0820" stop-opacity="0.85"/></radialGradient></defs>
+  <svg x="0" y="0" width="${BW}" height="${BH}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${stadiumBg()}</svg>
+  <rect width="${BW}" height="${BH}" fill="#0B0820" fill-opacity="0.5"/>
+  <rect width="${BW}" height="${BH}" fill="url(#bvig)"/>
+  <g transform="translate(${(BW - W) / 2} 4)">${brandLockup(W / 2, 96)}</g>
+  <rect x="${(BW - kw) / 2}" y="198" width="${kw}" height="52" rx="26" fill="url(#brand)"/>
+  ${text(kick, BW / 2, 235, { font: F.bold, size: 30, fill: '#fff', tracking: 0.14, anchor: 'middle' })}
+  ${text(t1, BW / 2, 352, { font: F.black, size: 112, fill: '#FFFFFF', anchor: 'middle', tracking: 0.01 })}
+  ${text(t2, BW / 2, 466, { font: F.black, size: 112, fill: accent, anchor: 'middle', tracking: 0.01 })}
+  ${flags}
+  <rect x="${(BW - cw) / 2}" y="${cy}" width="${cw}" height="76" rx="38" fill="${accent}"/>
+  ${arrow((BW - cw) / 2 + 56)}${arrow((BW + cw) / 2 - 56)}
+  ${text(cta, BW / 2, cy + 50, { font: F.black, size: 34, fill: '#0B0820', anchor: 'middle', tracking: 0.08 })}
+  ${text(`${total} clubes na disputa · os ${s.pick} mais votados entram`, BW / 2, 840, { font: F.bodyBold, size: 26, fill: '#E6E1F5', anchor: 'middle' })}
+  ${text(BRAND.handle, BW / 2, 880, { font: F.black, size: 24, fill: '#FFFFFF', anchor: 'middle', tracking: 0.1 })}
+</svg>`;
+}
+
 /** Enquete dos clubes: países em cartões, clubes numerados como na mensagem do grupo. */
 function clubesArt(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
   const gap = 24, colW = (W - PAD * 2 - gap) / 2, top = 410, bottom = H - 160;
@@ -3125,7 +3168,7 @@ function artworkSvgInner(spec: ArtSpec): string {
     case 'sorteio':
       return sorteioArt(spec);
     case 'clubes':
-      return clubesArt(spec);
+      return spec.style === 'lista' ? clubesArt(spec) : clubesBanner(spec);
     case 'enquete':
       return enqueteArt(spec);
     case 'mercadoBola':
