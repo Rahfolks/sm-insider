@@ -12,9 +12,13 @@ type Draw = {
   total: number; revealed: number; autoEvery: number | null; picks: Pick[]; publicLink: string | null; contentId: string | null;
   links: Array<{ coachId: string; coach: string; link: string; opened: boolean }>;
   rules?: string[];
+  exclusive?: Array<{ label: string; coachIds: string[]; clubIds: string[] }>;
+  configHash?: string | null;
+  published?: boolean;
 };
 
 const crest = (id: string) => `/crests/${id}.png`;
+type Ex = { label: string; coachIds: string[]; clubIds: string[] };
 const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 
 /** Sorteio estilo Champions: monta os potes, lacra o resultado, gera um link por técnico e conduz a cerimônia. */
@@ -27,6 +31,7 @@ export function Sorteio() {
   const [sel, setSel] = useState<string | null>(null);
   const [every, setEvery] = useState(8);
   const [names, setNames] = useState<string | null>(null);
+  const [ex, setEx] = useState<Ex[] | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [post, setPost] = useState<{ id: string; body: string; art: string | null } | null>(null);
   const [cta, setCta] = useState<{ id: string; body: string; art: string | null } | null>(null);
@@ -125,7 +130,38 @@ export function Sorteio() {
               <button className="btn" disabled={!!busy} onClick={async () => { const list = names.split('\n').map((x) => x.trim()).filter(Boolean); await run('names', () => api(`/leagues/${league.id}/draws/${d.id}`, { method: 'PATCH', body: { participants: list } })); setNames(null); }}>{busy === 'names' ? <span className="spin" /> : 'Salvar técnicos'}</button>
             )}
           </div>
-          <button className="btn pri" disabled={!!busy} onClick={() => act('lock')}>{busy === 'lock' ? <span className="spin" /> : '🔐 Lacrar sorteio e gerar os links'}</button>
+          <div className="so-card">
+            <h3>Potes exclusivos</h3>
+            <p className="muted">Vincula técnicos a um grupo de clubes: cada um sai aleatoriamente entre os clubes elegíveis. A condição aparece para todos antes do sorteio e entra no código lacrado.</p>
+            {(ex ?? d.exclusive ?? []).map((g, gi) => {
+              const list = ex ?? d.exclusive ?? [];
+              const upd = (ng: Ex) => setEx(list.map((x, i) => (i === gi ? ng : x)));
+              const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+              return (
+                <div key={gi} className="so-ex" style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, marginBottom: 10 }}>
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <input className="in" style={{ flex: 1 }} value={g.label} maxLength={40} onChange={(e) => upd({ ...g, label: e.target.value })} placeholder="Nome do pote (ex.: Organizador)" />
+                    <button className="btn sm" onClick={() => setEx(list.filter((_, i) => i !== gi))}>Remover</button>
+                  </div>
+                  <div className="eyebrow" style={{ marginTop: 8 }}>Técnicos</div>
+                  <div className="chips">{d.coaches.map((c) => <button key={c.id} className={g.coachIds.includes(c.id) ? 'on' : ''} onClick={() => upd({ ...g, coachIds: toggle(g.coachIds, c.id) })}>{c.name}</button>)}</div>
+                  <div className="eyebrow" style={{ marginTop: 8 }}>Clubes elegíveis</div>
+                  <div className="chips">{d.pots.flat().map((c) => <button key={c.smClubId} className={g.clubIds.includes(c.smClubId) ? 'on' : ''} onClick={() => upd({ ...g, clubIds: toggle(g.clubIds, c.smClubId) })}>{c.name}</button>)}</div>
+                </div>
+              );
+            })}
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn" onClick={() => setEx([...(ex ?? d.exclusive ?? []), { label: 'Pote exclusivo', coachIds: [], clubIds: [] }])}>+ Pote exclusivo</button>
+              {ex !== null && <button className="btn pri" disabled={!!busy} onClick={async () => { await run('ex', () => api(`/leagues/${league.id}/draws/${d.id}`, { method: 'PATCH', body: { exclusive: ex.filter((g) => g.coachIds.length && g.clubIds.length) } })); setEx(null); }}>{busy === 'ex' ? <span className="spin" /> : 'Salvar potes exclusivos'}</button>}
+            </div>
+          </div>
+          {!!d.rules?.length && (
+            <div className="so-card">
+              <h3>Condições que os técnicos vão ver</h3>
+              {d.rules.map((r) => <p key={r} style={{ margin: '4px 0' }}>{r}</p>)}
+            </div>
+          )}
+          <button className="btn pri" disabled={!!busy || ex !== null} onClick={() => act('lock')}>{busy === 'lock' ? <span className="spin" /> : '🔐 Lacrar sorteio e gerar os links'}</button>
         </>
       )}
 
@@ -146,12 +182,19 @@ export function Sorteio() {
                 </span>
               )}
               <button className="btn" disabled={!!busy || d.status === 'done'} onClick={() => act('all')}>⏭ Revelar tudo</button>
-              <button className="btn" disabled={!!busy} onClick={() => { if (window.confirm('Reiniciar apaga o resultado lacrado e volta para os potes. Os links dos técnicos continuam os mesmos.')) void act('reset'); }}>↺ Reiniciar teste</button>
+              {!d.published && <button className="btn" disabled={!!busy} onClick={() => { if (window.confirm('Reiniciar apaga o resultado lacrado e volta para os potes. Os links dos técnicos continuam os mesmos.')) void act('reset'); }}>↺ Reiniciar teste</button>}
             </div>
             {d.publicLink && (
               <p className="so-link">Link geral (para quem só quer assistir): <a href={d.publicLink} target="_blank" rel="noreferrer">abrir</a> · <button className="lnk" onClick={async () => toast((await copy(d.publicLink!)) ? 'Link copiado.' : d.publicLink!)}>copiar</button></p>
             )}
-            {d.commit && <p className="so-commit">🔐 Código lacrado: <code>{d.commit.slice(0, 16)}…</code></p>}
+            {d.commit && <p className="so-commit">🔐 Código lacrado: <code>{d.commit.slice(0, 16)}…</code>{d.configHash && <> · Configuração: <code>{d.configHash.slice(0, 12)}…</code></>}</p>}
+            {d.commit && !d.published && (
+              <div style={{ marginTop: 8 }}>
+                <button className="btn pri" disabled={!!busy} onClick={() => { if (window.confirm('Publicar o código trava o sorteio: depois disso não dá para reiniciar nem mudar potes, técnicos ou regras. Publique quando for o sorteio de verdade.')) void act('publish'); }}>📢 Publicar código (trava o sorteio)</button>
+                <button className="lnk" style={{ marginLeft: 8 }} onClick={async () => toast((await copy(`🔐 *SORTEIO LACRADO*\nCódigo do resultado: ${d.commit}\nConfiguração registrada: ${d.configHash ?? '-'}\n\nGuardem esses códigos. No fim a semente é revelada e qualquer um confere no link do sorteio que o resultado é exatamente esse.`)) ? 'Mensagem do código copiada.' : 'Não consegui copiar.')}>copiar mensagem do código</button>
+              </div>
+            )}
+            {d.published && <p className="so-commit">📢 Código publicado: o sorteio está travado e não pode mais ser refeito.</p>}
           </div>
 
           {!!d.rules?.length && (

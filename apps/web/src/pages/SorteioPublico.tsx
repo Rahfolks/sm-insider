@@ -7,7 +7,7 @@ type Data = {
   theme: string | null;
   title: string; status: 'draft' | 'locked' | 'done'; total: number; revealed: number; nextIn: number | null;
   pots: Club[][]; coaches: Array<{ name: string; drawn: boolean; me: boolean }>; picks: Pick[];
-  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; rules?: string[];
+  me: { name: string; pick: Pick | null } | null; commit: string | null; seed: string | null; verified: boolean | null; rules?: string[]; configHash?: string | null; published?: boolean; verify?: unknown;
 };
 
 const crest = (id: string) => `/crests/${id}.png`;
@@ -149,9 +149,9 @@ export function SorteioPublico({ token }: { token: string }) {
 
         {!!d.rules?.length && (
           <section className="sp-card" style={{ marginTop: 12 }}>
-            <div className="sp-kick">📌 REGRA ANUNCIADA · CABEÇA DE CHAVE</div>
+            <div className="sp-kick">📋 CONDIÇÕES DO SORTEIO</div>
             {d.rules.map((r) => <p key={r} style={{ margin: '6px 0 0' }}>{r}</p>)}
-            <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Fora essa regra, tudo é sorteado ao acaso e lacrado antes da primeira bolinha.</p>
+            <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Fora essas condições, tudo é sorteado ao acaso. Potes, técnicos e condições foram registrados e entram no código lacrado antes da primeira bolinha.</p>
             {d.commit && <p style={{ margin: '10px 0 0' }}>🔐 Código lacrado antes da primeira bolinha.</p>}
             {d.status === 'done' && d.verified && <p style={{ margin: '4px 0 0' }}>✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.</p>}
           </section>
@@ -164,7 +164,11 @@ export function SorteioPublico({ token }: { token: string }) {
             {d.status === 'done' && d.seed && (
               <p>{d.verified ? '✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.' : '⚠️ O código não bateu.'} Semente revelada: <code>{d.seed}</code></p>
             )}
+            {d.configHash && <p style={{ margin: '6px 0 0' }}>Configuração registrada: <code>{d.configHash}</code></p>}
             {d.status !== 'done' && <p>O resultado já está guardado e não pode mais mudar. No fim, a semente aparece aqui e o app confere que bate com esse código.</p>}
+            {d.status === 'done' && !!d.verify && (
+              <p><button className="lnk" onClick={() => { const blob = new Blob([JSON.stringify(d.verify, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'conferencia-sorteio.json'; a.click(); }}>⬇️ Baixar dados para conferência</button> · SHA-256 da configuração = código de configuração; SHA-256 de resultado|semente|configuração = código lacrado.</p>
+            )}
           </footer>
         )}
       </div>

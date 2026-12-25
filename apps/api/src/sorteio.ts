@@ -11,6 +11,7 @@ import type { LeagueRow } from './sync.js';
 
 export interface DrawClub { name: string; smClubId: string }
 export interface DrawCoach { id: string; name: string }
+export interface ExclusiveGroup { label: string; coachIds: string[]; clubIds: string[] }
 export interface DrawPick { n: number; pot: number; coachId: string; coach: string; club: string; smClubId: string; division: 1 | 2 }
 
 /** Potes padrão pela força dos elencos originais (dá para trocar no app antes de lacrar). */
@@ -61,21 +62,53 @@ function shuffle<T>(arr: T[], rnd: () => number): T[] {
  * Em cada pote, metade dos clubes vai para a Divisão 1 e metade para a Divisão 2.
  * `forbid` impede que um técnico reassuma clube proibido (ex.: o que o demitiu).
  */
-export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Record<string, string[]>, rnd: () => number): DrawPick[] {
+export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Record<string, string[]>, rnd: () => number, exclusive: ExclusiveGroup[] = []): DrawPick[] {
   const total = pots.reduce((s, p) => s + p.length, 0);
   if (total !== coaches.length) throw new HttpError(400, `São ${total} clubes nos potes e ${coaches.length} técnicos. Precisa ser o mesmo número.`);
+  const allClubs = new Set(pots.flat().map((c) => c.smClubId));
+  const byId = new Map(coaches.map((c) => [c.id, c]));
+  const inExclusive = new Set<string>();
+  for (const g of exclusive) {
+    if (g.coachIds.length > g.clubIds.length) throw new HttpError(400, `O pote exclusivo "${g.label}" tem mais técnicos que clubes.`);
+    for (const cid of g.coachIds) {
+      if (!byId.has(cid)) throw new HttpError(400, `Técnico do pote exclusivo "${g.label}" não está na urna.`);
+      if (inExclusive.has(cid)) throw new HttpError(400, 'Um técnico só pode estar em um pote exclusivo.');
+      inExclusive.add(cid);
+    }
+    for (const k of g.clubIds) if (!allClubs.has(k)) throw new HttpError(400, `Clube do pote exclusivo "${g.label}" não está nos potes.`);
+  }
   for (let attempt = 0; attempt < 2000; attempt++) {
-    const order = shuffle(coaches, rnd);
+    // 1) potes exclusivos: cada técnico vinculado sai aleatoriamente entre os clubes elegíveis do grupo
+    const pre = new Map<string, DrawCoach>();
+    let ok = true;
+    for (const g of exclusive) {
+      const clubs = shuffle(g.clubIds.filter((k) => !pre.has(k)), rnd);
+      for (const cid of shuffle(g.coachIds, rnd)) {
+        const bad = new Set(forbid[cid] ?? []);
+        const i = clubs.findIndex((k) => !bad.has(k));
+        if (i < 0) { ok = false; break; }
+        pre.set(clubs.splice(i, 1)[0]!, byId.get(cid)!);
+      }
+      if (!ok) break;
+    }
+    if (!ok) continue;
+    // 2) os demais técnicos vão para a urna normal, pote a pote
+    const order = shuffle(coaches.filter((c) => !inExclusive.has(c.id)), rnd);
     const picks: DrawPick[] = [];
     let k = 0;
-    let ok = true;
     pots.forEach((pot, pi) => {
       if (!ok) return;
       const clubs = shuffle(pot, rnd);
       const divs = shuffle(pot.map((_, i) => (i < Math.ceil(pot.length / 2) ? 1 : 2) as 1 | 2), rnd);
       const slots = clubs.map((c, i) => ({ c, d: divs[i]! }));
-      const who = order.slice(k, k + pot.length);
-      k += pot.length;
+      for (const s of [...slots]) {
+        const coach = pre.get(s.c.smClubId);
+        if (!coach) continue;
+        slots.splice(slots.indexOf(s), 1);
+        picks.push({ n: 0, pot: pi + 1, coachId: coach.id, coach: coach.name, club: s.c.name, smClubId: s.c.smClubId, division: s.d });
+      }
+      const who = order.slice(k, k + slots.length);
+      k += slots.length;
       for (const coach of who) {
         const bad = new Set(forbid[coach.id] ?? []);
         const idx = slots.findIndex((s) => !bad.has(s.c.smClubId));
@@ -85,19 +118,32 @@ export function drawPlan(pots: DrawClub[][], coaches: DrawCoach[], forbid: Recor
       }
     });
     // cerimônia: primeiro a Champions League (Divisão 1) pote a pote, depois a Europa League (Divisão 2)
-    if (ok) return [...picks].sort((a, b) => a.division - b.division || a.pot - b.pot).map((p, i) => ({ ...p, n: i + 1 }));
+    if (ok) return shuffle(picks, rnd).sort((a, b) => a.division - b.division || a.pot - b.pot).map((p, i) => ({ ...p, n: i + 1 }));
   }
   throw new HttpError(400, 'Não foi possível fazer um sorteio que respeite as proibições. Revise os potes.');
 }
 
 /** Código lacrado: publicado antes, confere depois com a semente revelada. */
-export function commitOf(result: DrawPick[], seed: string): string {
+export function commitOf(result: DrawPick[], seed: string, configHash?: string | null): string {
   const core = result.map((p) => [p.n, p.coachId, p.smClubId, p.division]);
-  return createHash('sha256').update(`${JSON.stringify(core)}|${seed}`).digest('hex');
+  return createHash('sha256').update(`${JSON.stringify(core)}|${seed}${configHash ? `|${configHash}` : ''}`).digest('hex');
 }
+
+/** Configuração registrada antes do sorteio (participantes, clubes, potes e regras), em ordem fixa para o hash. */
+export function drawConfig(d: Pick<DrawRow, 'title' | 'coaches' | 'pots' | 'forbid' | 'exclusive'>) {
+  return {
+    title: d.title,
+    coaches: d.coaches.map((c) => ({ id: c.id, name: c.name })),
+    pots: d.pots.map((p) => p.map((c) => ({ name: c.name, smClubId: c.smClubId }))),
+    exclusive: (d.exclusive ?? []).map((g) => ({ label: g.label, coachIds: [...g.coachIds].sort(), clubIds: [...g.clubIds].sort() })),
+    forbid: Object.keys(d.forbid ?? {}).sort().map((k) => [k, [...(d.forbid[k] ?? [])].sort()]),
+  };
+}
+export const configHashOf = (d: Pick<DrawRow, 'title' | 'coaches' | 'pots' | 'forbid' | 'exclusive'>) => createHash('sha256').update(JSON.stringify(drawConfig(d))).digest('hex');
 
 type DrawRow = {
   id: string; league_id: string; title: string; status: 'draft' | 'locked' | 'done'; pots: DrawClub[][]; coaches: DrawCoach[]; forbid: Record<string, string[]>;
+  exclusive: ExclusiveGroup[]; config_hash: string | null; published_at: string | null;
   result: DrawPick[] | null; seed: string | null; commit: string | null; revealed: number; auto_every: number | null; revealed_at: string | null; public_token: string | null; content_id: string | null; created_at: string;
 };
 
@@ -112,9 +158,14 @@ export function effectiveRevealed(d: Pick<DrawRow, 'status' | 'result' | 'reveal
 }
 
 /** Regras anunciadas (cabeças de chave): técnico que só pode sair em alguns clubes, em texto para mostrar a todos. */
-export function drawRules(d: Pick<DrawRow, 'pots' | 'coaches' | 'forbid'>): string[] {
+export function drawRules(d: Pick<DrawRow, 'pots' | 'coaches' | 'forbid' | 'exclusive'>): string[] {
   const clubs = d.pots.flat();
   const out: string[] = [];
+  const nameOf = new Map(clubs.map((c) => [c.smClubId, c.name]));
+  const coachOf = new Map(d.coaches.map((c) => [c.id, c.name]));
+  for (const g of d.exclusive ?? []) {
+    out.push(`Pote exclusivo "${g.label}": ${g.coachIds.map((x) => coachOf.get(x) ?? x).join(', ')} ${g.coachIds.length === 1 ? 'é sorteado' : 'são sorteados'} entre ${g.clubIds.map((x) => nameOf.get(x) ?? x).join(', ')}`);
+  }
   for (const c of d.coaches) {
     const bad = new Set(d.forbid?.[c.id] ?? []);
     if (!bad.size) continue;
@@ -134,8 +185,8 @@ export function ctaBody(title: string, total: number, when: string | undefined, 
     '',
     '📩 *Seu link chegou no privado.* Abre ele: é lá que você acompanha o sorteio ao vivo e descobre *o seu clube* quando a sua bolinha sair.',
     '',
-    ...(rules.length ? ['📌 *Regra anunciada (cabeça de chave):*', ...rules.map((r) => `• ${r}`), ''] : []),
-    rules.length ? '🔐 Fora essa regra, tudo é sorteado ao acaso e lacrado antes de começar. Ninguém mexe, nem o ADM.' : '🔐 O resultado é lacrado antes de começar. Ninguém mexe, nem o ADM.',
+    ...(rules.length ? ['📋 *Condições do sorteio:*', ...rules.map((r) => `• ${r}`), ''] : []),
+    rules.length ? '🔐 Fora essas condições, tudo é sorteado ao acaso. Potes, técnicos e condições ficam registrados e lacrados antes de começar. Ninguém mexe, nem o ADM.' : '🔐 O resultado é lacrado antes de começar. Ninguém mexe, nem o ADM.',
     ...(publicLink ? ['', `👀 Só quer assistir? ${publicLink}`] : []),
     '',
     'Não recebeu o link? Chama o ADM aqui.',
@@ -169,6 +220,9 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       revealed: n, autoEvery: d.auto_every, picks: d.result ?? [], createdAt: d.created_at, contentId: d.content_id,
       publicLink: d.public_token ? webLink(d.public_token) : null,
       rules: drawRules(d),
+      exclusive: d.exclusive ?? [],
+      configHash: d.config_hash,
+      published: !!d.published_at,
       links: (links ?? []).map((l) => ({ coachId: l.coach_id, coach: l.coach_name, link: webLink(l.token as string), opened: !!l.opened_at })),
     };
   };
@@ -211,9 +265,21 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       title: z.string().trim().min(3).max(80).optional(),
       swap: z.tuple([z.string(), z.string()]).optional(),
       participants: z.array(z.string().trim().min(1).max(60)).max(64).optional(),
+      exclusive: z.array(z.object({ label: z.string().trim().min(1).max(40), coachIds: z.array(z.string()).min(1).max(20), clubIds: z.array(z.string()).min(1).max(40) })).max(10).optional(),
     }).parse(req.body ?? {});
     const patch: Record<string, unknown> = {};
     if (b.title) patch.title = b.title;
+    if (b.exclusive) {
+      const coachIds = new Set(d.coaches.map((c) => c.id));
+      const clubIds = new Set(d.pots.flat().map((c) => c.smClubId));
+      const seen = new Set<string>();
+      for (const g of b.exclusive) {
+        if (g.coachIds.length > g.clubIds.length) throw new HttpError(400, `O pote "${g.label}" tem mais técnicos que clubes.`);
+        for (const c of g.coachIds) { if (!coachIds.has(c)) throw new HttpError(400, 'Técnico não está na urna.'); if (seen.has(c)) throw new HttpError(400, 'Um técnico só pode estar em um pote exclusivo.'); seen.add(c); }
+        for (const k of g.clubIds) if (!clubIds.has(k)) throw new HttpError(400, 'Clube não está nos potes.');
+      }
+      patch.exclusive = b.exclusive;
+    }
     if (b.participants) {
       // técnicos digitados à mão (liga nova ainda sem técnicos sincronizados); mantém o id de quem já existia
       const known = new Map(d.coaches.map((c) => [c.name.toLowerCase(), c.id]));
@@ -238,7 +304,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
   app.post('/leagues/:id/draws/:did/action', async (req) => {
     const { id, did } = req.params as { id: string; did: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
-    const b = z.object({ action: z.enum(['lock', 'reveal', 'auto', 'pause', 'all', 'reset']), every: z.number().int().min(3).max(120).default(8) }).parse(req.body ?? {});
+    const b = z.object({ action: z.enum(['lock', 'publish', 'reveal', 'auto', 'pause', 'all', 'reset']), every: z.number().int().min(3).max(120).default(8) }).parse(req.body ?? {});
     let d = await settle(await load(id, did));
     const now = new Date().toISOString();
     const n = effectiveRevealed(d);
@@ -246,19 +312,22 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     if (b.action === 'lock') {
       if (d.status !== 'draft') throw new HttpError(409, 'Esse sorteio já foi lacrado.');
       const seed = randomBytes(16).toString('hex');
-      const result = drawPlan(d.pots, d.coaches, d.forbid ?? {}, seeded(seed));
-      patch = { status: 'locked', result, seed, commit: commitOf(result, seed), revealed: 0, auto_every: null, revealed_at: now };
+      const result = drawPlan(d.pots, d.coaches, d.forbid ?? {}, seeded(seed), d.exclusive ?? []);
+      const configHash = configHashOf(d);
+      patch = { status: 'locked', result, seed, config_hash: configHash, commit: commitOf(result, seed, configHash), revealed: 0, auto_every: null, revealed_at: now, published_at: null };
       const { data: have } = await ctx.db.from('draw_links').select('coach_id').eq('draw_id', did);
       const exists = new Set((have ?? []).map((l) => String(l.coach_id)));
       const fresh = d.coaches.filter((c) => !exists.has(c.id)).map((c) => ({ token: token(), draw_id: did, coach_id: c.id, coach_name: c.name }));
       if (fresh.length) must(await ctx.db.from('draw_links').insert(fresh).select('token'), 'links');
     } else {
       if (d.status === 'draft' && b.action !== 'reset') throw new HttpError(409, 'Lacre o sorteio antes de abrir as bolinhas.');
+      if (b.action === 'reset' && d.published_at) throw new HttpError(409, 'O código já foi publicado para os técnicos. Depois disso o sorteio não pode ser refeito nem alterado.');
+      if (b.action === 'publish') patch = { published_at: d.published_at ?? now };
       if (b.action === 'reveal') patch = { revealed: Math.min(n + 1, d.result?.length ?? 0), revealed_at: now };
       if (b.action === 'auto') patch = { revealed: n, auto_every: b.every, revealed_at: now };
       if (b.action === 'pause') patch = { revealed: n, auto_every: null, revealed_at: now };
       if (b.action === 'all') patch = { revealed: d.result?.length ?? 0, auto_every: null, revealed_at: now, status: 'done' };
-      if (b.action === 'reset') patch = { status: 'draft', result: null, seed: null, commit: null, revealed: 0, auto_every: null, revealed_at: null, content_id: null };
+      if (b.action === 'reset') patch = { status: 'draft', result: null, seed: null, commit: null, config_hash: null, revealed: 0, auto_every: null, revealed_at: null, content_id: null };
     }
     d = must(await ctx.db.from('draws').update(patch).eq('id', did).select('*').single(), 'sorteio') as DrawRow;
     return { draw: await adminView(d) };
@@ -346,9 +415,14 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
       picks,
       me: link ? { name: link.coach_name, pick: mine } : null,
       commit: d.commit,
+      configHash: d.config_hash,
+      published: !!d.published_at,
       rules: drawRules(d),
       seed: done ? d.seed : null,
-      verified: done && d.result && d.seed ? commitOf(d.result, d.seed) === d.commit : null,
+      // confere as duas coisas: a configuração registrada não mudou e o resultado é o que foi lacrado
+      verified: done && d.result && d.seed ? (!d.config_hash || configHashOf(d) === d.config_hash) && commitOf(d.result, d.seed, d.config_hash) === d.commit : null,
+      // dados para qualquer um refazer a conta fora do app
+      verify: done ? { config: drawConfig(d), result: (d.result ?? []).map((p) => [p.n, p.coachId, p.smClubId, p.division]), seed: d.seed, configHash: d.config_hash, commit: d.commit } : null,
     };
   });
 }
