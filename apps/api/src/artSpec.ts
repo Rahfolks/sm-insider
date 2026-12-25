@@ -335,6 +335,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'enquete', round: e.round, division: e.division, items } as ArtSpec;
     }
     case 'sorteio': {
+      const cta = c.data.sorteioCta as { title: string; total: number; when: string | null; test: boolean } | undefined;
+      if (cta) return { kind: 'sorteio_cta', ...cta } as ArtSpec;
       const t = c.data.sorteio as { title: string; picks: Array<{ pot: number; club: string; smClubId: string; coach: string; division: 1 | 2 }> } | undefined;
       if (!t) break;
       const rows = await Promise.all([...t.picks].sort((a, b) => a.pot - b.pot).map(async (p) => ({ ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null })));

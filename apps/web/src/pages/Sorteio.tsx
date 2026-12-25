@@ -28,6 +28,10 @@ export function Sorteio() {
   const [names, setNames] = useState<string | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const [post, setPost] = useState<{ id: string; body: string; art: string | null } | null>(null);
+  const [cta, setCta] = useState<{ id: string; body: string; art: string | null } | null>(null);
+  const [ctaText, setCtaText] = useState('');
+  const [ctaWhen, setCtaWhen] = useState('');
+  const [ctaTest, setCtaTest] = useState(true);
 
   useEffect(() => { if (q.data) setD(q.data.draw); }, [q.data]);
   // durante a cerimônia, acompanha as bolinhas abrindo
@@ -55,8 +59,20 @@ export function Sorteio() {
     setBusy('post');
     try { setPost(await api(`/leagues/${league.id}/draws/${d!.id}/post`, { method: 'POST', body: {} })); } catch (e) { toast((e as Error).message, true); } finally { setBusy(''); }
   };
+  const gerarCta = async () => {
+    setBusy('cta');
+    try {
+      const r = await api<{ id: string; body: string; art: string | null }>(`/leagues/${league.id}/draws/${d!.id}/cta`, { method: 'POST', body: { when: ctaWhen.trim() || undefined, test: ctaTest } });
+      setCta(r);
+      setCtaText(r.body);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy('');
+    }
+  };
   const mensagem = (l: Draw['links'][number]) =>
-    `🎰 *${d!.title}*\n\nFala, ${l.coach}! Esse é o SEU link do sorteio. Abre e acompanha ao vivo a sua bolinha saindo:\n${l.link}\n\n🔐 O resultado já está lacrado. Ninguém mexe, nem o ADM.`;
+    `🎰 *${d!.title.toUpperCase()}*\n\nFala, ${l.coach}! 👇 *Toque no link para ver o sorteio ao vivo e descobrir o SEU clube:*\n${l.link}\n\nEsse link é só seu: quando a sua bolinha sair, o seu clube aparece em destaque na tela.\n🔐 O resultado já está lacrado. Ninguém mexe, nem o ADM.`;
 
   if (publishing)
     return (
@@ -135,6 +151,27 @@ export function Sorteio() {
               <p className="so-link">Link geral (para quem só quer assistir): <a href={d.publicLink} target="_blank" rel="noreferrer">abrir</a> · <button className="lnk" onClick={async () => toast((await copy(d.publicLink!)) ? 'Link copiado.' : d.publicLink!)}>copiar</button></p>
             )}
             {d.commit && <p className="so-commit">🔐 Código lacrado: <code>{d.commit.slice(0, 16)}…</code></p>}
+          </div>
+
+          <div className="so-card">
+            <h3>📣 Chamada para o grupo</h3>
+            <p className="muted">Arte + texto avisando que cada técnico recebeu o próprio link no privado e precisa abrir para ver o sorteio e o seu clube. Marca todos do grupo.</p>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input className="in" style={{ flex: '1 1 200px' }} value={ctaWhen} maxLength={60} placeholder="Quando? ex.: Hoje às 21h" onChange={(e) => setCtaWhen(e.target.value)} />
+              <label className="check"><input type="checkbox" checked={ctaTest} onChange={(e) => setCtaTest(e.target.checked)} /> Marcar como TESTE</label>
+              <button className="btn pri" disabled={!!busy} onClick={gerarCta}>{busy === 'cta' ? <span className="spin" /> : cta ? 'Gerar de novo' : 'Gerar chamada'}</button>
+            </div>
+            {cta && (
+              <div className="stack" style={{ marginTop: 12 }}>
+                {cta.art && <img src={cta.art} alt="Chamada do sorteio" style={{ width: '100%', maxWidth: 640, borderRadius: 14 }} />}
+                <textarea className="in" style={{ minHeight: 220 }} value={ctaText} maxLength={4000} onChange={(e) => setCtaText(e.target.value)} />
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn pri" onClick={async () => { try { await approveWithEdits(cta.id, `Chamada · ${d.title}`, ctaText, ctaText.trim() !== cta.body.trim()); } catch (e) { return toast((e as Error).message, true); } setPublishing({ id: cta.id, status: 'approved', title: `Chamada · ${d.title}`, body: ctaText, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'sorteio', name: 'Sorteio da liga' }, publications: [] } as unknown as ContentRow); }}>Enviar para um grupo</button>
+                  <button className="btn" onClick={async () => toast((await copy(ctaText)) ? 'Texto copiado.' : 'Não consegui copiar.')}>Copiar texto</button>
+                  {cta.art && <a className="btn" href={cta.art} target="_blank" rel="noreferrer">Abrir imagem</a>}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="so-card">

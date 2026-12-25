@@ -276,6 +276,7 @@ export type ArtSpec =
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'sorteio'; title: string; d1: SorteioRow[]; d2: SorteioRow[] }
+  | { kind: 'sorteio_cta'; title: string; total: number; when: string | null; test: boolean }
   | { kind: 'clubes_confirmados'; title: string; season?: string; groups: Array<{ country: string; clubs: string[] }>; voted: string[] }
   | { kind: 'clubes_parcial'; title: string; pick: number; final: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number }>; none: string[] }
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
@@ -2365,6 +2366,40 @@ function clubesBanner(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
 </svg>`;
 }
 
+/** Chamada do sorteio (16:9): "seu link chegou no privado, abra para ver o seu clube". */
+function sorteioCtaArt(s: Extract<ArtSpec, { kind: 'sorteio_cta' }>): string {
+  const BW = 1600, BH = 900;
+  const accent = BRAND.theme === 'uel' ? '#FF8A1F' : '#FFD23F';
+  const kick = s.test ? 'TESTE · SORTEIO OFICIAL' : 'SORTEIO OFICIAL';
+  const kw = width(kick, F.bold, 30, 0.14) + 52;
+  // bolinhas do sorteio
+  let balls = '';
+  for (let i = 0; i < 7; i++) {
+    const cx = BW / 2 - 300 + i * 100, cy = 560, r = i === 3 ? 46 : 32;
+    balls += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${i === 3 ? accent : '#FFFFFF'}" fill-opacity="${i === 3 ? 1 : 0.16}" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="2"/>`;
+    if (i === 3) balls += text('?', cx, cy + 20, { font: F.black, size: 56, fill: '#0B0820', anchor: 'middle' });
+  }
+  const cta = 'ABRA SEU LINK NO PRIVADO';
+  const cw = width(cta, F.black, 38, 0.08) + 120;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BW}" height="${BH}" viewBox="0 0 ${BW} ${BH}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient>
+  <radialGradient id="cvig" cx="0.5" cy="0.45" r="0.75"><stop offset="0.35" stop-color="#0B0820" stop-opacity="0.25"/><stop offset="1" stop-color="#0B0820" stop-opacity="0.85"/></radialGradient></defs>
+  <svg x="0" y="0" width="${BW}" height="${BH}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${stadiumBg()}</svg>
+  <rect width="${BW}" height="${BH}" fill="#0B0820" fill-opacity="0.5"/>
+  <rect width="${BW}" height="${BH}" fill="url(#cvig)"/>
+  <g transform="translate(${(BW - W) / 2} 4)">${brandLockup(W / 2, 96)}</g>
+  <rect x="${(BW - kw) / 2}" y="198" width="${kw}" height="52" rx="26" fill="url(#brand)"/>
+  ${text(kick, BW / 2, 235, { font: F.bold, size: 30, fill: '#fff', tracking: 0.14, anchor: 'middle' })}
+  ${text('QUAL CLUBE VAI SER O SEU?', BW / 2, 352, { font: F.black, size: 100, fill: '#FFFFFF', anchor: 'middle', tracking: 0.01, maxWidth: BW - 160 })}
+  ${text(`${s.total} técnicos · ${s.total} clubes · 1 link para cada um${s.when ? ` · ${s.when}` : ''}`, BW / 2, 430, { font: F.bodyBold, size: 32, fill: '#E6E1F5', anchor: 'middle', maxWidth: BW - 200 })}
+  ${balls}
+  <rect x="${(BW - cw) / 2}" y="660" width="${cw}" height="84" rx="42" fill="${accent}"/>
+  ${text(cta, BW / 2, 716, { font: F.black, size: 38, fill: '#0B0820', anchor: 'middle', tracking: 0.08 })}
+  ${text('Lá você vê o sorteio ao vivo e o seu clube em destaque quando a sua bolinha sair', BW / 2, 800, { font: F.bodyBold, size: 28, fill: '#FFFFFF', anchor: 'middle', maxWidth: BW - 200 })}
+  ${text(BRAND.handle, BW / 2, 866, { font: F.black, size: 24, fill: '#FFFFFF', anchor: 'middle', tracking: 0.1 })}
+</svg>`;
+}
+
 /** Clubes confirmados da liga, por país; os que vieram da votação dos técnicos levam o selo VOTADO. */
 function confirmadosArt(s: Extract<ArtSpec, { kind: 'clubes_confirmados' }>): string {
   const accent = BRAND.theme === 'uel' ? '#FF8A1F' : '#FFD23F';
@@ -3285,6 +3320,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return partidaArt(spec);
     case 'sorteio':
       return sorteioArt(spec);
+    case 'sorteio_cta':
+      return sorteioCtaArt(spec);
     case 'clubes_confirmados':
       return confirmadosArt(spec);
     case 'clubes_parcial':

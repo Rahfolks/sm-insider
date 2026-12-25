@@ -19,6 +19,8 @@ const KNOWN_IDS: Record<string, string> = {
   'Real Madrid': '92072178', 'Manchester City': '92072062', Bayern: '92072406', 'Paris Saint-Germain': '92072353', Liverpool: '92072059', Barcelona: '92072155',
   Arsenal: '92072016', Internazionale: '92072124', Chelsea: '92072036', 'Atlético Madrid': '92072154', Dortmund: '92072407', 'AC Milan': '92072130', Juventus: '92072125',
   'SSC Napoli': '92072749', 'Newcastle United': '92072067', 'Aston Villa': '92072017', 'Tottenham Hotspur': '92072095', 'Manchester United': '92072064', 'AS Roma': '92072138', 'FC Porto': '92072239',
+  // sem clube no SM ainda: selo neutro do app
+  Como: '900001', Brighton: '900002',
 };
 
 export const DEFAULT_POTS: string[][] = [
@@ -107,6 +109,23 @@ export function effectiveRevealed(d: Pick<DrawRow, 'status' | 'result' | 'reveal
   let n = d.revealed;
   if (d.auto_every && d.revealed_at) n += Math.floor((now - Date.parse(d.revealed_at)) / (d.auto_every * 1000));
   return Math.max(0, Math.min(total, n));
+}
+
+/** Texto da chamada do sorteio para o grupo (o link de cada um vai no privado). */
+export function ctaBody(title: string, total: number, when: string | undefined, publicLink: string | null, test: boolean) {
+  return [
+    ...(test ? ['🧪 *TESTE* (não vale)', ''] : []),
+    `🎰 *${title.toUpperCase()}*`,
+    '',
+    `${total} técnicos, ${total} clubes e um link para cada um. ${when ? `*${when}*` : 'Está chegando a hora'}.`,
+    '',
+    '📩 *Seu link chegou no privado.* Abre ele: é lá que você acompanha o sorteio ao vivo e descobre *o seu clube* quando a sua bolinha sair.',
+    '',
+    '🔐 O resultado é lacrado antes de começar. Ninguém mexe, nem o ADM.',
+    ...(publicLink ? ['', `👀 Só quer assistir? ${publicLink}`] : []),
+    '',
+    'Não recebeu o link? Chama o ADM aqui.',
+  ].join('\n');
 }
 
 const token = () => randomBytes(12).toString('base64url');
@@ -262,6 +281,25 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     });
     await ctx.db.from('draws').update({ content_id: saved.id }).eq('id', did);
     const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league)).catch(() => null))?.signedUrl ?? null;
+    return { id: saved.id, body, art };
+  });
+
+  /** Chamada para o grupo: avisa que cada técnico recebeu o próprio link e precisa abrir para ver o sorteio e o seu clube. */
+  app.post('/leagues/:id/draws/:did/cta', async (req) => {
+    const { id, did } = req.params as { id: string; did: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ when: z.string().trim().max(60).optional(), test: z.boolean().default(false) }).parse(req.body ?? {});
+    const d = await load(id, did);
+    const league = await leagueOf(id);
+    const total = d.coaches.length || d.pots.reduce((n, p) => n + p.length, 0);
+    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token) : null, b.test);
+    const saved = await saveContent(ctx, league, {
+      program: 'sorteio', scope: {}, tone: 'provocativo', title: `${b.test ? 'TESTE · ' : ''}Chamada · ${d.title}`, body,
+      data: { plain: true, mentionAll: true, division: '1', sorteioCta: { title: d.title, total, when: b.when ?? null, test: b.test } },
+      missing: [], actorId: u.id,
+    });
+    const art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league), { ai: false }).catch(() => null))?.signedUrl ?? null;
     return { id: saved.id, body, art };
   });
 
