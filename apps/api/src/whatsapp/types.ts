@@ -65,7 +65,7 @@ export interface WhatsAppDriver {
   sendText(jid: string, text: string, mentions?: string[]): Promise<{ messageId: string }>;
   sendImage(jid: string, image: Buffer, caption: string, mentions?: string[]): Promise<{ messageId: string }>;
   /** Envia enquete. `secret` (base64) é a chave que permite ler os votos depois. */
-  sendPoll(jid: string, question: string, options: string[]): Promise<{ messageId: string; secret?: string }>;
+  sendPoll(jid: string, question: string, options: string[], selectable?: number): Promise<{ messageId: string; secret?: string }>;
   onMessage(handler: (m: IncomingMessage) => void | Promise<void>): void;
   /** Voto (criptografado) numa enquete; quem recebe decifra com a chave guardada no envio. */
   onPollVote?(handler: (v: RawPollVote) => void | Promise<void>): void;

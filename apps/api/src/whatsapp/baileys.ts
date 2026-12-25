@@ -229,9 +229,9 @@ export class BaileysDriver implements WhatsAppDriver {
     return { messageId: r?.key.id ?? '' };
   }
 
-  async sendPoll(jid: string, question: string, options: string[]) {
+  async sendPoll(jid: string, question: string, options: string[], selectable = 1) {
     const secret = randomBytes(32);
-    const r = await this.ready().sendMessage(jid, { poll: { name: question, values: options.slice(0, 12), selectableCount: 1, messageSecret: secret } });
+    const r = await this.ready().sendMessage(jid, { poll: { name: question, values: options.slice(0, 12), selectableCount: Math.max(1, Math.min(selectable, options.length, 12)), messageSecret: secret } });
     return { messageId: r?.key.id ?? '', secret: secret.toString('base64') };
   }
 

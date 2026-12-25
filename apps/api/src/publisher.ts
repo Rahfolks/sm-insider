@@ -106,10 +106,10 @@ export async function processPublication(ctx: AppContext, pubId: string): Promis
       messageId = img ? (await ctx.wa.sendImage(pub.wa_groups.jid!, img, text, tagged.mentions)).messageId : (await ctx.wa.sendText(pub.wa_groups.jid!, text, tagged.mentions)).messageId;
       // uma ou várias enquetes (o Bolão manda uma por jogo); a chave de cada uma fica guardada para ler os votos
       const snap = pub.content_items.data_snapshot ?? {};
-      const polls = ((snap.polls as unknown[] | undefined) ?? (snap.poll ? [snap.poll] : [])) as Array<{ question?: string; options?: string[]; meta?: Record<string, unknown> }>;
+      const polls = ((snap.polls as unknown[] | undefined) ?? (snap.poll ? [snap.poll] : [])) as Array<{ question?: string; options?: string[]; selectable?: number; meta?: Record<string, unknown> }>;
       for (const poll of polls.slice(0, 6)) {
         if (!poll?.question || !poll.options || poll.options.length < 2) continue;
-        const sent = await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options);
+        const sent = await ctx.wa.sendPoll(pub.wa_groups.jid!, poll.question, poll.options, poll.selectable ?? 1);
         if (sent.secret && sent.messageId) {
           await ctx.db.from('wa_polls').insert({ league_id: pub.league_id, content_id: pub.content_id, publication_id: pubId, group_jid: pub.wa_groups.jid!, msg_id: sent.messageId, secret: sent.secret, question: poll.question, options: poll.options.slice(0, 12), meta: poll.meta ?? null });
         }
