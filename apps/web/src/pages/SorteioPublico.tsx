@@ -160,7 +160,7 @@ export function SorteioPublico({ token }: { token: string }) {
             <div>🔐 Código lacrado antes da primeira bolinha</div>
             <code>{d.commit}</code>
             {d.status === 'done' && d.seed && (
-              <p>{d.verified ? `✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio${d.rules?.length ? ', seguindo a regra anunciada' : ''}.` : '⚠️ O código não bateu.'} Semente revelada: <code>{d.seed}</code></p>
+              <p>{d.verified ? '✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.' : '⚠️ O código não bateu.'} Semente revelada: <code>{d.seed}</code></p>
             )}
             {d.status !== 'done' && <p>O resultado já está guardado e não pode mais mudar. No fim, a semente aparece aqui e o app confere que bate com esse código.</p>}
           </footer>
