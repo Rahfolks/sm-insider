@@ -276,6 +276,7 @@ export type ArtSpec =
   | { kind: 'atualizacoes'; date: string; mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }>; down: Array<{ name: string; club: string; crest: string | null; coach: string | null; old: number; new: number }> }
   | { kind: 'bolao'; kicker: string; title: string; footer: string; games: Array<{ home: ClubRef & { pos?: number | null; coach?: string | null }; away: ClubRef & { pos?: number | null; coach?: string | null }; when?: string | null }>; cta: string }
   | { kind: 'sorteio'; title: string; d1: SorteioRow[]; d2: SorteioRow[] }
+  | { kind: 'clubes_confirmados'; title: string; season?: string; groups: Array<{ country: string; clubs: string[] }>; voted: string[] }
   | { kind: 'clubes_parcial'; title: string; pick: number; final: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number }>; none: string[] }
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
@@ -2364,6 +2365,69 @@ function clubesBanner(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
 </svg>`;
 }
 
+/** Clubes confirmados da liga, por país; os que vieram da votação dos técnicos levam o selo VOTADO. */
+function confirmadosArt(s: Extract<ArtSpec, { kind: 'clubes_confirmados' }>): string {
+  const accent = BRAND.theme === 'uel' ? '#FF8A1F' : '#FFD23F';
+  const gap = 24, colW = (W - PAD * 2 - gap) / 2, top = 402, bottom = H - 150;
+  const head = 62, padB = 14, cardGap = 16;
+  const total = s.groups.reduce((n, g) => n + g.clubs.length, 0);
+  const voted = new Set(s.voted.map((v) => v.toLowerCase()));
+  const sizes = s.groups.map((g) => g.clubs.length + 1.5);
+  const all = sizes.reduce((a, b) => a + b, 0);
+  let cut = 1, best = Infinity, acc = 0;
+  sizes.forEach((v, i) => {
+    acc += v;
+    const d = Math.abs(all - 2 * acc);
+    if (i < sizes.length - 1 && d < best) { best = d; cut = i + 1; }
+  });
+  const cols = s.groups.length > 1 ? [s.groups.slice(0, cut), s.groups.slice(cut)] : [s.groups, []];
+  const rh = Math.max(36, Math.min(60, Math.min(...cols.filter((c) => c.length).map((c) => (bottom - top - c.length * (head + padB + cardGap)) / Math.max(1, c.reduce((n, g) => n + g.clubs.length, 0))))));
+  const fs = Math.round(Math.min(29, rh * 0.56));
+  let b = '', fid = 0;
+  cols.forEach((col, ci) => {
+    const x = PAD + ci * (colW + gap);
+    let y = top;
+    for (const g of col) {
+      const hgt = head + g.clubs.length * rh + padB;
+      b += `<rect x="${x}" y="${y}" width="${colW}" height="${hgt}" rx="24" fill="#0B0820" fill-opacity="0.84" stroke="${accent}" stroke-opacity="0.5" stroke-width="2.5"/>`;
+      b += flagArt(g.country, x + 22, y + 16, 48, 32, `cf${fid++}`);
+      b += text(up(g.country), x + 84, y + 42, { font: F.black, size: 28, fill: '#FFFFFF', tracking: 0.06, maxWidth: colW - 160 });
+      b += text(String(g.clubs.length), x + colW - 28, y + 42, { font: F.black, size: 28, fill: accent, anchor: 'end' });
+      b += `<rect x="${x + 22}" y="${y + head - 6}" width="${colW - 44}" height="1.5" fill="#FFFFFF" fill-opacity="0.14"/>`;
+      g.clubs.forEach((c, i) => {
+        const cy = y + head + i * rh + rh / 2;
+        const isV = voted.has(c.toLowerCase());
+        b += `<rect x="${x + 24}" y="${cy - 9}" width="6" height="18" rx="3" fill="${isV ? accent : '#FFFFFF'}" fill-opacity="${isV ? 1 : 0.45}"/>`;
+        const tw = Math.min(width(c, F.black, fs, 0), colW - (isV ? 190 : 80));
+        b += text(c, x + 44, cy + fs * 0.36, { font: F.black, size: fs, fill: '#FFFFFF', maxWidth: colW - (isV ? 190 : 80) });
+        if (isV) {
+          const bx = x + 44 + tw + 12;
+          b += `<rect x="${bx}" y="${cy - 13}" width="96" height="26" rx="13" fill="${accent}"/>`;
+          b += text('VOTADO', bx + 48, cy + 6, { font: F.black, size: 16, fill: '#0B0820', anchor: 'middle', tracking: 0.1 });
+        }
+      });
+      y += hgt + cardGap;
+    }
+  });
+  const kick = s.season ? `${s.season} · CLUBES CONFIRMADOS` : 'CLUBES CONFIRMADOS';
+  const kw = width(kick, F.bold, 26, 0.12) + 44;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient></defs>
+  ${stadiumBg()}
+  <rect width="${W}" height="${H}" fill="#0B0820" fill-opacity="0.58"/>
+  ${brandLockup(W / 2, 104)}
+  <rect x="${(W - kw) / 2}" y="210" width="${kw}" height="46" rx="23" fill="url(#brand)"/>
+  ${text(kick, W / 2, 242, { font: F.bold, size: 26, fill: '#fff', tracking: 0.12, anchor: 'middle' })}
+  ${text(up(s.title), W / 2, 330, { font: F.black, size: 62, fill: '#FFFFFF', anchor: 'middle', maxWidth: W - PAD * 2 })}
+  ${text(`${total} clubes · ${s.groups.length} países · ${s.voted.length} escolhidos pelos técnicos`, W / 2, 374, { font: F.bodyBold, size: 24, fill: '#E6E1F5', anchor: 'middle', maxWidth: W - PAD * 2 })}
+  ${b}
+  <rect x="${PAD}" y="${H - 132}" width="${W - PAD * 2}" height="56" rx="28" fill="${accent}"/>
+  ${text('A DISPUTA COMEÇA AGORA', W / 2, H - 94, { font: F.black, size: 28, fill: '#0B0820', anchor: 'middle', tracking: 0.1 })}
+  ${brandAvatar(W / 2 - 132, H - 32, 22)}
+  ${text(BRAND.handle, W / 2 - 98, H - 23, { font: F.black, size: 26, fill: '#FFFFFF', tracking: 0.08 })}
+</svg>`;
+}
+
 /** Parcial da enquete dos clubes: ranking em barras, ✅ para quem está dentro e aviso de empate na última vaga. */
 function parcialArt(s: Extract<ArtSpec, { kind: 'clubes_parcial' }>): string {
   const accent = BRAND.theme === 'uel' ? '#FF8A1F' : '#FFD23F';
@@ -3221,6 +3285,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return partidaArt(spec);
     case 'sorteio':
       return sorteioArt(spec);
+    case 'clubes_confirmados':
+      return confirmadosArt(spec);
     case 'clubes_parcial':
       return parcialArt(spec);
     case 'clubes':

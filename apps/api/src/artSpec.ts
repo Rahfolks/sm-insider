@@ -341,6 +341,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
     }
     case 'enquete_clubes_parcial': {
+      const conf = c.data.confirmados as Extract<ArtSpec, { kind: 'clubes_confirmados' }> | undefined;
+      if (conf?.groups?.length) return { ...conf, kind: 'clubes_confirmados' } as ArtSpec;
       const e = c.data.parcial as Extract<ArtSpec, { kind: 'clubes_parcial' }> | undefined;
       if (!e?.results) break;
       return { ...e, kind: 'clubes_parcial' } as ArtSpec;
