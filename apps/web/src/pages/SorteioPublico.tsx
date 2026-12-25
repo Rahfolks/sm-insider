@@ -152,6 +152,8 @@ export function SorteioPublico({ token }: { token: string }) {
             <div className="sp-kick">📌 REGRA ANUNCIADA · CABEÇA DE CHAVE</div>
             {d.rules.map((r) => <p key={r} style={{ margin: '6px 0 0' }}>{r}</p>)}
             <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>Fora essa regra, tudo é sorteado ao acaso e lacrado antes da primeira bolinha.</p>
+            {d.commit && <p style={{ margin: '10px 0 0' }}>🔐 Código lacrado antes da primeira bolinha.</p>}
+            {d.status === 'done' && d.verified && <p style={{ margin: '4px 0 0' }}>✅ Conferido: o resultado é exatamente o que foi lacrado antes do sorteio.</p>}
           </section>
         )}
 
