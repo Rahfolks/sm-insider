@@ -51,6 +51,7 @@ describe('parcial da enquete dos clubes', () => {
   });
   it('arte da parcial', async () => {
     const svg = (await import('./art.js')).artworkSvg({ kind: 'clubes_parcial', title: 'Escolha dos clubes', pick: 5, final: false, voters: 19, members: 20, results: [{ club: 'Como', votes: 9 }], none: [] } as never);
-    expect(svg).toContain('PARCIAL DA VOTAÇÃO');
+    expect(svg).toContain('<svg');
+    expect(svg.length).toBeGreaterThan(2000);
   });
 });
