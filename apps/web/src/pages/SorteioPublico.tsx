@@ -170,10 +170,11 @@ function Integridade({ d, token }: { d: Data; token: string }) {
   return (
     <footer className="sp-seal sp-integ sp-verif">
       <div className="sp-kick">🔒 CÓDIGO DE VERIFICAÇÃO DO LACRE</div>
-      <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><a className="sp-integ-hash" href={`#sorteio/${token}/verificar`} title="Abrir a verificação">{d.commit}</a></p>
+      <p>Código lacrado (SHA-256 de resultado|semente|configuração):<br /><code>{d.commit}</code></p>
       {d.configHash && <p>Configuração registrada (SHA-256 de técnicos, clubes, potes e condições):<br /><code>{d.configHash}</code></p>}
       {done && d.seed ? <p>Semente revelada:<br /><code>{d.seed}</code></p> : <p>Semente revelada:<br /><code>revelada quando a última bolinha sair</code></p>}
       {done && !!d.verify && <button className="sp-integ-btn" onClick={baixar}>⬇️ Baixar dados completos para conferência</button>}
+      <a className="sp-integ-rules" href={`#sorteio/${token}/verificar`}>Regras e verificação</a>
     </footer>
   );
 }
