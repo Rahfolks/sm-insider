@@ -70,7 +70,7 @@ export function clubesBody(title: string, intro: string, groups: ClubGroup[], pi
     for (const c of g.clubs) lines.push(`${++i}. ${c}`);
     lines.push('');
   }
-  lines.push(polls > 1 ? `👇 Vote nas ${polls} enquetes abaixo: escolha até *${pick} clubes no total*. Os ${pick} mais votados entram.` : `👇 Vote na enquete abaixo: escolha até *${pick} clubes*. Os ${pick} mais votados entram.`);
+  lines.push(polls > 1 ? `👇 Cada técnico vota em *1 clube só*, em uma das ${polls} enquetes abaixo (se votar nas duas, vale o último voto). Os ${pick} mais votados entram.` : `👇 Cada técnico vota em *1 clube* na enquete abaixo. Os ${pick} mais votados entram.`);
   return lines.join('\n');
 }
 
@@ -85,8 +85,23 @@ export function chamadaBody(title: string, intro: string, groups: ClubGroup[], p
     `${groups.map((g) => `${g.flag} ${g.country}`).join(' · ')}`,
     `${total} clubes na disputa, só ${pick} entram.`,
     '',
-    polls > 1 ? `👇 Os clubes estão nas ${polls} enquetes abaixo. Marque até *${pick} no total*.` : `👇 Os clubes estão na enquete abaixo. Marque até *${pick}*.`,
+    polls > 1
+      ? `👇 Os clubes estão nas ${polls} enquetes abaixo. Cada técnico vota em *1 clube só*: se votar nas duas, vale o último voto. Os ${pick} mais votados entram.`
+      : `👇 Os clubes estão na enquete abaixo. Cada técnico vota em *1 clube*. Os ${pick} mais votados entram.`,
   ].join('\n');
+}
+
+type VoteRow = { voter: string; options: string[]; voted_at: string | null };
+
+/** 1 voto por técnico: fica o voto mais recente (de qualquer enquete) e, dentro dele, a primeira opção marcada. */
+export function oneVotePerCoach(votes: VoteRow[]): Map<string, string> {
+  const last = new Map<string, VoteRow>();
+  for (const v of votes) {
+    if (!v.options?.length) continue;
+    const cur = last.get(v.voter);
+    if (!cur || String(v.voted_at ?? '') >= String(cur.voted_at ?? '')) last.set(v.voter, v);
+  }
+  return new Map([...last].map(([voter, v]) => [voter, v.options[0]!]));
 }
 
 export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
@@ -114,9 +129,9 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
     const parts = splitPolls(groups);
     const intro = b.intro || `Treinadores, vocês decidem: quais ${b.pick} clubes entram na ${league.name}?`;
     const polls = parts.map((p, i) => ({
-      question: `${p.map((g) => g.flag).join(' ')} ${p.map((g) => g.country).join(', ')}${parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''} · até ${b.pick} clubes no total`.slice(0, 250),
+      question: `${p.map((g) => g.flag).join(' ')} ${p.map((g) => g.country).join(', ')}${parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''} · vote em 1 clube só`.slice(0, 250),
       options: p.flatMap((g) => g.clubs),
-      selectable: Math.min(b.pick, p.reduce((n, g) => n + g.clubs.length, 0)),
+      selectable: 1,
       meta: { kind: 'clubes', part: i + 1, of: parts.length },
     }));
     const body = b.style === 'banner' ? chamadaBody(b.title, intro, groups, b.pick, polls.length) : clubesBody(b.title, intro, groups, b.pick, polls.length);
@@ -137,7 +152,7 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
     return { id: saved.id, body, art, polls: polls.length, pollList: polls.map((p) => ({ question: p.question, options: p.options, selectable: p.selectable })) };
   });
 
-  /** Enquetes de clubes já criadas, com os votos somados de todas as partes (cada técnico conta uma vez por clube). */
+  /** Enquetes de clubes já criadas. Cada técnico tem 1 voto: se votou em mais de uma enquete, vale o último. */
   app.get('/leagues/:id/enquete-clubes', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
@@ -150,11 +165,10 @@ export function registerClubesEnquete(app: FastifyInstance, ctx: AppContext) {
         for (const g of r.data_snapshot?.clubes?.groups ?? []) for (const c of g.clubs) counts.set(c, 0);
         const ids = (polls ?? []).map((p) => p.id as string);
         if (ids.length) {
-          const { data: votes } = await ctx.db.from('wa_poll_votes').select('voter,options').in('poll_id', ids);
-          for (const v of (votes ?? []) as Array<{ options: string[]; voter: string }>) {
-            if (!v.options?.length) continue;
-            voters.add(v.voter);
-            for (const o of v.options) counts.set(o, (counts.get(o) ?? 0) + 1);
+          const { data: votes } = await ctx.db.from('wa_poll_votes').select('voter,options,voted_at').in('poll_id', ids);
+          for (const [voter, club] of oneVotePerCoach((votes ?? []) as VoteRow[])) {
+            voters.add(voter);
+            counts.set(club, (counts.get(club) ?? 0) + 1);
           }
         }
         return {

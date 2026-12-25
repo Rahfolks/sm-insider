@@ -2339,7 +2339,7 @@ function clubesBanner(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
     flags += text(up(g.country), cx, 626, { font: F.black, size: 30, fill: '#FFFFFF', anchor: 'middle', tracking: 0.06, maxWidth: slot - 16 });
     flags += text(`${g.clubs.length} ${g.clubs.length === 1 ? 'clube' : 'clubes'}`, cx, 660, { font: F.bodyBold, size: 22, fill: '#CFC8E8', anchor: 'middle' });
   });
-  const cta = s.polls > 1 ? `ESCOLHA NAS ${s.polls} ENQUETES ABAIXO` : 'ESCOLHA NA ENQUETE ABAIXO';
+  const cta = s.polls > 1 ? 'VOTE EM 1 CLUBE NAS ENQUETES ABAIXO' : 'VOTE EM 1 CLUBE NA ENQUETE ABAIXO';
   const cw = width(cta, F.black, 34, 0.08) + 200;
   const cy = 720;
   const arrow = (x: number) => `<path d="M${x - 11} ${cy + 22} L${x + 11} ${cy + 22} L${x + 11} ${cy + 34} L${x + 22} ${cy + 34} L${x} ${cy + 54} L${x - 22} ${cy + 34} L${x - 11} ${cy + 34} Z" fill="#0B0820"/>`;
@@ -2358,7 +2358,7 @@ function clubesBanner(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
   <rect x="${(BW - cw) / 2}" y="${cy}" width="${cw}" height="76" rx="38" fill="${accent}"/>
   ${arrow((BW - cw) / 2 + 56)}${arrow((BW + cw) / 2 - 56)}
   ${text(cta, BW / 2, cy + 50, { font: F.black, size: 34, fill: '#0B0820', anchor: 'middle', tracking: 0.08 })}
-  ${text(`${total} clubes na disputa · os ${s.pick} mais votados entram`, BW / 2, 840, { font: F.bodyBold, size: 26, fill: '#E6E1F5', anchor: 'middle' })}
+  ${text(`${total} clubes na disputa · 1 voto por técnico · os ${s.pick} mais votados entram`, BW / 2, 840, { font: F.bodyBold, size: 26, fill: '#E6E1F5', anchor: 'middle' })}
   ${text(BRAND.handle, BW / 2, 880, { font: F.black, size: 24, fill: '#FFFFFF', anchor: 'middle', tracking: 0.1 })}
 </svg>`;
 }
@@ -2408,8 +2408,8 @@ function clubesArt(s: Extract<ArtSpec, { kind: 'clubes' }>): string {
   const kick = 'ENQUETE DOS TREINADORES';
   const kw = width(kick, F.bold, 28, 0.12) + 44;
   const title = `QUAIS ${s.pick} CLUBES ENTRAM?`;
-  const foot = `${total} clubes na disputa · os ${s.pick} mais votados entram`;
-  const cta = s.polls > 1 ? `VOTE NAS ${s.polls} ENQUETES DO GRUPO 👇`.replace(' 👇', '') : 'VOTE NA ENQUETE DO GRUPO';
+  const foot = `${total} clubes · 1 voto por técnico · os ${s.pick} mais votados entram`;
+  const cta = s.polls > 1 ? 'VOTE EM 1 CLUBE NAS ENQUETES DO GRUPO' : 'VOTE EM 1 CLUBE NA ENQUETE DO GRUPO';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs><linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8E2DE2"/><stop offset="1" stop-color="#C2185B"/></linearGradient></defs>
   ${stadiumBg()}

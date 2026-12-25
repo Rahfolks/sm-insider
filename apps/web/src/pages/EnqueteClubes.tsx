@@ -102,7 +102,7 @@ export function EnqueteClubes() {
     <div className="wrap stack eq">
       <section className="card">
         <h2 className="h2">Enquete dos clubes</h2>
-        <p className="sm muted" style={{ marginTop: 0 }}>Cole a lista no formato do grupo (país e clubes numerados). O app manda o banner da chamada e, logo depois, as enquetes nativas do WhatsApp com os clubes como opções para os técnicos marcarem. Cada enquete aceita até 12 opções, então a lista é dividida por país.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>Cole a lista no formato do grupo (país e clubes numerados). O app manda o banner da chamada e, logo depois, as enquetes nativas do WhatsApp com os clubes como opções. Cada técnico tem 1 voto e os mais votados entram. Cada enquete aceita até 12 opções, então a lista é dividida por país.</p>
         <label className="f">Título<input className="in" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="f">Clubes por país<textarea className="in" style={{ minHeight: 300, fontFamily: 'inherit' }} value={text} onChange={(e) => setText(e.target.value)} /></label>
         <p className="sm faint" style={{ marginTop: -4 }}>
@@ -143,7 +143,7 @@ export function EnqueteClubes() {
             <div key={i} className="cq-vote" style={{ marginTop: 10 }}>
               <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <b>📊 {p.question}</b>
-                <span className="tag">marca até {p.selectable}</span>
+                <span className="tag">1 voto</span>
               </div>
               <div className="stack" style={{ gap: 4, marginTop: 6 }}>
                 {p.options.map((o) => <div key={o} className="row" style={{ gap: 8, alignItems: 'center' }}><span style={{ width: 16, height: 16, borderRadius: 4, border: '2px solid currentColor', opacity: 0.6, display: 'inline-block' }} />{o}</div>)}
@@ -151,7 +151,7 @@ export function EnqueteClubes() {
             </div>
           ))}
           <p className="sm faint" style={{ marginTop: 8 }}>
-            Depois da arte vão {res.polls} {res.polls === 1 ? 'enquete nativa' : 'enquetes nativas'} do WhatsApp, com os clubes como opções (cada técnico marca até {pick}).{mentionAll ? ' Todos do grupo são marcados.' : ''}
+            Depois da arte vão {res.polls} {res.polls === 1 ? 'enquete nativa' : 'enquetes nativas'} do WhatsApp, com os clubes como opções. Cada técnico vota em 1 clube; se votar nas duas enquetes, vale o último voto. Os {pick} mais votados entram.{mentionAll ? ' Todos do grupo são marcados.' : ''}
           </p>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className="btn pri" disabled={busy} onClick={enviar}>{busy ? <span className="spin" /> : 'Aprovar e enviar'}</button>
