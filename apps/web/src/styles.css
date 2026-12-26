@@ -246,6 +246,12 @@ tr:last-child td { border-bottom: 0; }
 @keyframes sp { to { transform: rotate(360deg); } }
 label.f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .in { border: 1px solid var(--line); background: var(--bg); border-radius: 2px; padding: 9px 10px; font-size: 16px; min-height: 42px; color: var(--text); width: 100%; }
+.pw { position: relative; display: block; }
+.pw .in { padding-right: 48px; }
+.pw-eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 40px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted, #667); cursor: pointer; border-radius: 2px; }
+.pw-eye:hover, .pw-eye[aria-pressed='true'] { color: var(--text); }
+.pw-eye:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.pw .in::-ms-reveal { display: none; }
 textarea.in { min-height: 220px; resize: vertical; line-height: 1.5; font-size: 15px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--brand); }
