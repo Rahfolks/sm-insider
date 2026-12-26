@@ -1390,3 +1390,5 @@ a.sp-integ-code code { text-decoration: underline; text-underline-offset: 3px; t
 .so-seed { color: #e0a800; margin-left: 6px; }
 @media (max-width: 560px) { .sp-pot-seed { font-size: 9px; } .sp-seed { width: 13px; height: 13px; line-height: 13px; font-size: 8px; } }
 .sp-integ-rules { font-size: 12px; color: #c9bff0; text-decoration: underline; text-underline-offset: 3px; justify-self: start; }
+.sp-steps { display: grid; gap: 10px; padding: 4px 2px 8px; }
+.sp-steps .sp-integ-row { font-size: 15px; }

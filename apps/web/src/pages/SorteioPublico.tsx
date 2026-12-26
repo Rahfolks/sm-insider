@@ -150,6 +150,14 @@ export function SorteioPublico({ token }: { token: string }) {
           </div>
         </section>
 
+        {/* etapas do sorteio: cada linha só aparece quando a etapa de fato terminou */}
+        {d.status !== 'draft' && (
+          <div className="sp-steps">
+            {d.commit && <div className="sp-integ-row">🔒 Configuração do sorteio registrada.</div>}
+            {d.status === 'done' && <div className="sp-integ-row">🛡️ Distribuição dos clubes concluída.</div>}
+            {d.status === 'done' && <div className="sp-integ-row">✅ Sorteio finalizado. Resultados disponíveis para consulta.</div>}
+          </div>
+        )}
       </div>
     </div>
   );
