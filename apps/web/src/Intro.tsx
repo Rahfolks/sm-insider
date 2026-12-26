@@ -10,6 +10,8 @@ const TOTAL = 2900;
 
 export function Intro() {
   const [show, setShow] = useState(() => {
+    // links públicos do sorteio abrem direto, com a marca da liga do sorteio (sem a abertura do Donos da Bola)
+    if (typeof location !== 'undefined' && /^#sorteio\//.test(location.hash)) return false;
     try {
       return !sessionStorage.getItem(KEY);
     } catch {

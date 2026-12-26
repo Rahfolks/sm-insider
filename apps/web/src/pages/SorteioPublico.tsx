@@ -14,12 +14,30 @@ const crest = (id: string) => `/crests/${id}.png`;
 const DIV = { 1: 'Divisão 1 · Champions League', 2: 'Divisão 2 · Europa League' } as const;
 
 /** Página pública do sorteio: o técnico abre o link dele e acompanha as bolinhas abrindo ao vivo. */
+/** Aba do navegador com a marca da liga do sorteio (Champions League), não a do app. */
+function useBrandTab(d: Data | null) {
+  useEffect(() => {
+    if (!d) return;
+    const ucl = d.theme === 'ucl';
+    document.title = ucl ? `${d.title.replace(/^TESTE · /, '')} · Champions League` : d.title;
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const touch = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (ucl) {
+      if (icon) icon.href = '/brand/ucl-icon.png';
+      if (touch) touch.href = '/brand/ucl-icon.png';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#020c2a');
+      document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', 'Champions League');
+    }
+  }, [d?.theme, d?.title]);
+}
+
 export function SorteioPublico({ token }: { token: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState('');
   const [stage, setStage] = useState<'coach' | 'club' | null>(null);
   const seen = useRef<number | null>(null);
   const [show, setShow] = useState<Pick | null>(null);
+  useBrandTab(d);
 
   useEffect(() => {
     let alive = true;
@@ -169,6 +187,7 @@ export function SorteioPublico({ token }: { token: string }) {
 export function SorteioVerificacao({ token }: { token: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState('');
+  useBrandTab(d);
   useEffect(() => {
     let alive = true;
     void (async () => {

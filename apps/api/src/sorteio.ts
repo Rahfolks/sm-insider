@@ -186,7 +186,9 @@ export function ctaBody(title: string, total: number, when: string | undefined, 
 }
 
 const token = () => randomBytes(12).toString('base64url');
-const webLink = (t: string) => `${(process.env.WEB_ORIGIN ?? '').split(',')[0]!.trim().replace(/\/$/, '')}/#sorteio/${t}`;
+// liga com tema Champions abre pela página com a prévia "Champions League" no WhatsApp
+// liga com tema Champions abre pela página com a prévia "Champions League" no WhatsApp
+const webLink = (t: string, theme?: string | null) => `${(process.env.WEB_ORIGIN ?? '').split(',')[0]!.trim().replace(/\/$/, '')}/${theme === 'ucl' ? 'champions.html' : ''}#sorteio/${t}`;
 
 export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
   const leagueOf = async (id: string) => must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
@@ -203,19 +205,21 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     }
     return d;
   };
+  const themeOf = async (leagueId: string) => (((await ctx.db.from('leagues').select('branding').eq('id', leagueId).maybeSingle()).data?.branding ?? null) as { theme?: string } | null)?.theme ?? null;
   const adminView = async (d: DrawRow) => {
     d = await settle(d);
+    const theme = await themeOf(d.league_id);
     const { data: links } = await ctx.db.from('draw_links').select('token,coach_id,coach_name,opened_at').eq('draw_id', d.id).order('coach_name');
     const n = effectiveRevealed(d);
     return {
       id: d.id, title: d.title, status: d.status, pots: d.pots, coaches: d.coaches, commit: d.commit, total: d.result?.length ?? d.coaches.length,
       revealed: n, autoEvery: d.auto_every, picks: d.result ?? [], createdAt: d.created_at, contentId: d.content_id,
-      publicLink: d.public_token ? webLink(d.public_token) : null,
+      publicLink: d.public_token ? webLink(d.public_token, theme) : null,
       rules: drawRules(d),
       exclusive: d.exclusive ?? [],
       configHash: d.config_hash,
       published: !!d.published_at,
-      links: (links ?? []).map((l) => ({ coachId: l.coach_id, coach: l.coach_name, link: webLink(l.token as string), opened: !!l.opened_at })),
+      links: (links ?? []).map((l) => ({ coachId: l.coach_id, coach: l.coach_name, link: webLink(l.token as string, theme), opened: !!l.opened_at })),
     };
   };
 
@@ -369,7 +373,7 @@ export function registerSorteio(app: FastifyInstance, ctx: AppContext) {
     const d = await load(id, did);
     const league = await leagueOf(id);
     const total = d.coaches.length || d.pots.reduce((n, p) => n + p.length, 0);
-    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token) : null, b.test, drawRules(d));
+    const body = ctaBody(d.title, total, b.when, d.public_token ? webLink(d.public_token, await themeOf(id)) : null, b.test, drawRules(d));
     const saved = await saveContent(ctx, league, {
       program: 'sorteio', scope: {}, tone: 'provocativo', title: `${b.test ? 'TESTE · ' : ''}Chamada · ${d.title}`, body,
       data: { plain: true, mentionAll: true, division: '1', sorteioCta: { title: d.title, total, when: b.when ?? null, test: b.test } },
