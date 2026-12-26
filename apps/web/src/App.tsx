@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, configured, supabase, useAsync, useHash, useSession } from './lib';
 import { AppCtx, atLeast, ErrorBox, Icon, Loading, Notice, setCrests, useToast, type Me, type Role, type ViewData } from './ui';
 import { Ajustes, Criar, Fila, Grupo, Inicio, LEGACY, Liga } from './pages/Sections';
@@ -34,21 +34,44 @@ function Login() {
   const [mode, setMode] = useState<'password' | 'link'>('password');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'err' | 'ok'; text: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const autoTried = useRef(false);
+  // Dados salvos (autopreenchimento do navegador/celular): entra sozinho, uma vez, sem precisar tocar em "Entrar".
+  const typed = (e: ChangeEvent<HTMLInputElement>) => {
+    const t = (e.nativeEvent as InputEvent).inputType ?? '';
+    return t.startsWith('insertText') || t.startsWith('delete') || t === 'insertCompositionText' || t === 'insertFromPaste';
+  };
+  const onAutofill = (e: ChangeEvent<HTMLInputElement>) => {
+    if (mode !== 'password' || autoTried.current || typed(e)) return;
+    setTimeout(() => {
+      const f = formRef.current;
+      const em = (f?.querySelector('#login-email') as HTMLInputElement | null)?.value ?? '';
+      const pw = (f?.querySelector('#login-password') as HTMLInputElement | null)?.value ?? '';
+      if (!f || autoTried.current || !/.+@.+\..+/.test(em) || pw.length < 4) return;
+      autoTried.current = true;
+      setEmail(em);
+      setPassword(pw);
+      f.requestSubmit();
+    }, 250);
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
+    const f = formRef.current;
+    const em = ((f?.querySelector('#login-email') as HTMLInputElement | null)?.value ?? email).trim();
+    const pw = (f?.querySelector('#login-password') as HTMLInputElement | null)?.value ?? password;
     const r =
       mode === 'password'
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, shouldCreateUser: false } });
+        ? await supabase.auth.signInWithPassword({ email: em, password: pw })
+        : await supabase.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin, shouldCreateUser: false } });
     setBusy(false);
     if (r.error) setMsg({ kind: 'err', text: r.error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : r.error.message });
     else if (mode === 'link') setMsg({ kind: 'ok', text: 'Link enviado. Abra o e-mail neste aparelho para entrar.' });
   };
   return (
     <div className="login">
-      <form className="card stack" onSubmit={submit}>
+      <form className="card stack" onSubmit={submit} ref={formRef}>
         <Logo />
         <p className="muted" style={{ margin: 0 }}>
           A experiência profissional da sua liga do Soccer Manager.
@@ -63,13 +86,13 @@ function Login() {
         </div>
         <label className="f">
           E-mail
-          <input className="in" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} id="login-email" />
+          <input className="in" type="email" autoComplete="email" required value={email} onChange={(e) => { setEmail(e.target.value); onAutofill(e); }} id="login-email" />
         </label>
         {mode === 'password' && (
           <label className="f">
             Senha
             <span className="pw">
-              <input className="in" type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={password} onChange={(e) => setPassword(e.target.value)} id="login-password" />
+              <input className="in" type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={password} onChange={(e) => { setPassword(e.target.value); onAutofill(e); }} id="login-password" />
               <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Esconder senha' : 'Mostrar senha'} aria-pressed={show} title={show ? 'Esconder senha' : 'Mostrar senha'}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
