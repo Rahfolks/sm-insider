@@ -30,3 +30,23 @@ describe('Mercado do Dia', () => {
     expect(body).not.toContain('TROCA NA MESA');
   });
 });
+
+import { suggestMarketPoll } from './mercadoDia.js';
+describe('Enquete do Mercado do Dia', () => {
+  it('sugere os clubes do dia, fechados primeiro, sem repetir', () => {
+    const people = [
+      { key: 'P1', name: 'A', club: 'Roma', tag: null },
+      { key: 'P2', name: 'B', club: 'Chelsea', tag: null },
+    ];
+    const poll = suggestMarketPoll(
+      [
+        { p: 'P1', kind: 'procura', text: 'x' },
+        { p: 'P2', kind: 'fechado', text: 'y' },
+        { p: 'P1', kind: 'vende', text: 'z' },
+      ],
+      people,
+    );
+    expect(poll?.options).toEqual(['Chelsea', 'Roma']);
+    expect(suggestMarketPoll([{ p: 'P1', kind: 'vende', text: 'x' }], people)).toBeNull();
+  });
+});

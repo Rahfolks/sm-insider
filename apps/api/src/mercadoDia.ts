@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { zonedParts } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -106,20 +106,39 @@ const dayLabel = (day: string) => {
 };
 
 /** Monta a mensagem a partir dos itens (o texto final é sempre do app, nunca solto do GPT). */
-export function composeMarketDay(day: string, items: Item[], people: Person[], closer: string | null): string {
+export function composeMarketDay(day: string, items: Item[], people: Person[], closer: string | null, leagueName = 'Donos da Bola'): string {
   const byKey = new Map(people.map((p) => [p.key, p]));
   const who = (k: string) => {
     const p = byKey.get(k);
     if (!p) return 'Alguém do grupo';
     return `${p.tag ?? `*${p.name}*`}${p.club ? ` (${p.club})` : ''}`;
   };
-  const parts = [`💰 *MERCADO DO DIA | DONOS DA BOLA*\n_${dayLabel(day)} · o que rolou de negociação no grupo_`];
+  const parts = [`💰 *MERCADO DO DIA | ${leagueName.toUpperCase()}*\n_${dayLabel(day)} · o que rolou de negociação no grupo_`];
   for (const k of KINDS) {
     const list = items.filter((i) => i.kind === k);
     if (list.length) parts.push(`${KIND_HEAD[k]}\n${list.map((i) => `• ${who(i.p)}: ${i.text}`).join('\n')}`);
   }
-  parts.push(`💬 ${closer || 'E aí, quem vai fechar primeiro? O mercado não dorme no Donos da Bola.'}`);
+  parts.push(`💬 ${closer || `E aí, quem vai fechar primeiro? O mercado não dorme no ${leagueName}.`}`);
   return parts.join('\n\n');
+}
+
+export type MarketPoll = { question: string; options: string[] };
+
+/** Enquete sugerida: os clubes que mais mexeram no mercado do dia (fechados primeiro), até 12. */
+export function suggestMarketPoll(items: Item[], people: Person[]): MarketPoll | null {
+  const byKey = new Map(people.map((p) => [p.key, p]));
+  const label = (k: string) => {
+    const p = byKey.get(k);
+    return p ? (p.club ?? p.name) : null;
+  };
+  const order = [...items].sort((a, b) => Number(b.kind === 'fechado') - Number(a.kind === 'fechado'));
+  const options: string[] = [];
+  for (const i of order) {
+    const l = label(i.p)?.slice(0, 100);
+    if (l && !options.some((o) => o.toLowerCase() === l.toLowerCase())) options.push(l);
+  }
+  if (options.length < 2) return null;
+  return { question: 'Quem fez o melhor mercado do dia?', options: options.slice(0, 12) };
 }
 
 /** Sem GPT: um item por pessoa, com o primeiro anúncio dela (encurtado). */
@@ -215,7 +234,8 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
     }
     if (!items.length) items = fallbackItems(rows, people);
 
-    const body = composeMarketDay(day, items, list, closer);
+    const body = composeMarketDay(day, items, list, closer, league.name);
+    const poll = suggestMarketPoll(items, list);
     // clubes por número de anúncios: o mais ativo vira o destaque da capa
     const count = new Map<string, number>();
     for (const r of rows) {
@@ -229,7 +249,7 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
       tone: 'provocativo',
       title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`,
       body,
-      data: { plain: true, headline: headline ?? undefined, marketDay: { day, messages: rows.length, people: list.length, via, clubs } },
+      data: { plain: true, headline: headline ?? undefined, marketDay: { day, messages: rows.length, people: list.length, via, clubs, pollSuggestion: poll } },
       missing: [],
       actorId: u.id,
     });
@@ -240,6 +260,47 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
     } catch (e) {
       ctx.log.warn({ err: (e as Error).message }, 'capa do Mercado do Dia falhou');
     }
-    return { id: saved.id, title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`, body, messages: rows.length, people: list.length, via, art };
+    return { id: saved.id, title: `Mercado do Dia · ${day.split('-').reverse().join('/')}`, body, messages: rows.length, people: list.length, via, art, poll };
+  });
+
+  /** Anúncio que não chegou como texto (arte, print, figurinha): o editor registra à mão e ele entra no resumo do dia. */
+  app.post('/leagues/:id/mercado-do-dia/anuncios', async (req) => {
+    const { id } = req.params as { id: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const b = z.object({ coachId: z.string().uuid().nullable().default(null), name: z.string().trim().max(60).optional(), text: z.string().trim().min(3).max(1500) }).parse(req.body);
+    const groups = must(await ctx.db.from('wa_groups').select('id,listen,kind').eq('league_id', id), 'grupos') as Array<{ id: string; listen: boolean | null; kind: string }>;
+    const group = groups.find((g) => g.listen) ?? groups.find((g) => g.kind === 'official') ?? groups[0];
+    if (!group) throw new HttpError(400, 'A liga ainda não tem grupo de WhatsApp cadastrado.');
+    let name = b.name ?? null;
+    if (b.coachId) {
+      const c = (await ctx.db.from('coaches').select('name').eq('id', b.coachId).maybeSingle()).data as { name: string } | null;
+      if (!c) throw new HttpError(400, 'Técnico não encontrado.');
+      name = c.name;
+    }
+    if (!b.coachId && !name) throw new HttpError(400, 'Escolha o técnico ou escreva o nome de quem anunciou.');
+    must(
+      await ctx.db
+        .from('wa_market_talk')
+        .insert({ league_id: id, group_id: group.id, coach_id: b.coachId, sender_hash: createHash('sha256').update(`manual:${b.coachId ?? name}`).digest('hex').slice(0, 24), sender_name: name, wa_message_id: `manual-${randomUUID()}`, text: b.text })
+        .select('id'),
+      'anúncio',
+    );
+    return { ok: true };
+  });
+
+  /** Enquete que vai junto com o resumo (ou null para mandar sem enquete). */
+  app.put('/leagues/:id/mercado-do-dia/:contentId/enquete', async (req) => {
+    const { id, contentId } = req.params as { id: string; contentId: string };
+    requireRole(await authenticate(ctx, req), id, 'editor');
+    const b = z.object({ poll: z.object({ question: z.string().trim().min(2).max(255), options: z.array(z.string().trim().min(1).max(100)).min(2).max(12) }).nullable() }).parse(req.body);
+    if (b.poll && new Set(b.poll.options.map((o) => o.toLowerCase())).size !== b.poll.options.length) throw new HttpError(400, 'Tem opção repetida na enquete.');
+    const row = must(await ctx.db.from('content_items').select('data_snapshot,programs(key)').eq('id', contentId).eq('league_id', id).single(), 'conteúdo') as unknown as { data_snapshot: Record<string, unknown> | null; programs: { key: string } | null };
+    if (row.programs?.key !== 'mercado_do_dia') throw new HttpError(400, 'Esse conteúdo não é um Mercado do Dia.');
+    const snap = { ...(row.data_snapshot ?? {}) };
+    const day = (snap.marketDay as { day?: string } | undefined)?.day ?? null;
+    if (b.poll) snap.poll = { question: b.poll.question, options: b.poll.options, meta: { kind: 'mercado_do_dia', day } };
+    else delete snap.poll;
+    must(await ctx.db.from('content_items').update({ data_snapshot: snap }).eq('id', contentId).eq('league_id', id).select('id'), 'enquete');
+    return { ok: true, poll: snap.poll ?? null };
   });
 }

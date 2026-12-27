@@ -6,7 +6,9 @@ import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type Status = { enabled: boolean; listening: string[]; day: string; count: number; people: number; items: Array<{ at: string; name: string; club: string | null; text: string }> };
-type Made = { id: string; title: string; body: string; messages: number; people: number; via: string; art: string | null; edited?: boolean };
+type Poll = { question: string; options: string[] };
+type Made = { id: string; title: string; body: string; messages: number; people: number; via: string; art: string | null; poll?: Poll | null; edited?: boolean };
+type Coaches = { clubs: Array<{ name: string; coach: { id: string; name: string } | null }> };
 
 const AVISO =
   '📢 *Aviso do Donos da Bola*\n\nA partir de hoje, os anúncios de mercado aqui do grupo (vendo, procuro, troco, proposta…) entram no *Mercado do Dia*, o resumo das negociações que sai no fim do dia.\n\nSó as mensagens de negociação entram, e elas são apagadas depois de 7 dias. Quem não quiser aparecer é só avisar a administração.';
@@ -20,6 +22,13 @@ export function MercadoDia() {
   const [made, setMade] = useState<Made | null>(null);
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
   const admin = atLeast(role, 'league_admin');
+  const coaches = useAsync(() => api<Coaches>(`/leagues/${league.id}/coaches`), [league.id]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addCoach, setAddCoach] = useState('');
+  const [addText, setAddText] = useState('');
+  const [pollOn, setPollOn] = useState(true);
+  const [pollQ, setPollQ] = useState('');
+  const [pollOpts, setPollOpts] = useState('');
   const s = st.data;
 
   const toggle = async (on: boolean) => {
@@ -38,7 +47,11 @@ export function MercadoDia() {
   const montar = async () => {
     setBusy('make');
     try {
-      setMade(await api<Made>(`/leagues/${league.id}/mercado-do-dia`, { method: 'POST', body: {} }));
+      const m = await api<Made>(`/leagues/${league.id}/mercado-do-dia`, { method: 'POST', body: {} });
+      setMade(m);
+      setPollOn(!!m.poll);
+      setPollQ(m.poll?.question ?? 'Quem fez o melhor mercado do dia?');
+      setPollOpts((m.poll?.options ?? []).join('\n'));
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -47,12 +60,28 @@ export function MercadoDia() {
   };
   const enviar = async () => {
     if (!made) return;
+    const options = [...new Set(pollOpts.split('\n').map((o) => o.trim()).filter(Boolean))];
+    if (pollOn && (options.length < 2 || options.length > 12)) return toast('A enquete precisa de 2 a 12 opções (uma por linha).', true);
     try {
+      await api(`/leagues/${league.id}/mercado-do-dia/${made.id}/enquete`, { method: 'PUT', body: { poll: pollOn ? { question: pollQ.trim(), options } : null } });
       await approveWithEdits(made.id, made.title, made.body, !!made.edited);
       setPublishing({ id: made.id, status: 'approved', title: made.title, body: made.body, tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'mercado_do_dia', name: 'Mercado do Dia' }, publications: [] });
       setMade(null);
     } catch (e) {
       toast((e as Error).message, true);
+    }
+  };
+  const adicionar = async () => {
+    setBusy('add');
+    try {
+      await api(`/leagues/${league.id}/mercado-do-dia/anuncios`, { method: 'POST', body: { coachId: addCoach || null, text: addText } });
+      toast('Anúncio adicionado ao mercado de hoje.');
+      setAddText('');
+      st.reload();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy('');
     }
   };
   const copiarAviso = async () => {
@@ -108,6 +137,28 @@ export function MercadoDia() {
           ) : (
             <p className="sm faint">Nenhum anúncio de mercado hoje ainda. Eles aparecem aqui conforme os técnicos negociam no grupo.</p>
           )}
+          {addOpen ? (
+            <div className="stack" style={{ gap: 8, marginTop: 14 }}>
+              <p className="sm muted" style={{ margin: 0 }}>Anúncio feito com arte ou print não chega como texto. Escreva aqui o que foi anunciado e ele entra no resumo de hoje.</p>
+              <label className="f">
+                <span>Técnico</span>
+                <select className="in" value={addCoach} onChange={(e) => setAddCoach(e.target.value)}>
+                  <option value="">Escolha o técnico</option>
+                  {(coaches.data?.clubs ?? []).filter((c) => c.coach).map((c) => <option key={c.coach!.id} value={c.coach!.id}>{c.coach!.name} · {c.name}</option>)}
+                </select>
+              </label>
+              <label className="f">
+                <span>O que foi anunciado</span>
+                <textarea className="in" rows={3} maxLength={1500} value={addText} onChange={(e) => setAddText(e.target.value)} placeholder="Ex.: Anunciou Calafiori e Merino como reforços." />
+              </label>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn pri" disabled={!addCoach || addText.trim().length < 3 || !!busy} onClick={adicionar}>{busy === 'add' ? <span className="spin" /> : 'Adicionar'}</button>
+                <button className="btn" onClick={() => setAddOpen(false)}>Fechar</button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn auto" style={{ marginTop: 12 }} onClick={() => setAddOpen(true)}>+ Adicionar anúncio feito com arte</button>
+          )}
           <div className="row" style={{ gap: 8, marginTop: 14 }}>
             <button className="btn pri" disabled={!s.count || !!busy} onClick={montar}>{busy === 'make' ? <><span className="spin" /> Montando…</> : 'Montar resumo de hoje'}</button>
             <button className="btn" disabled={!!busy} onClick={() => st.reload()}>Atualizar</button>
@@ -122,6 +173,24 @@ export function MercadoDia() {
             <p className="sm muted" style={{ margin: 0 }}>Feito com {made.messages} anúncio{made.messages === 1 ? '' : 's'} de {made.people} técnico{made.people === 1 ? '' : 's'}. Já está na Fila como rascunho; para ajustar o texto, edite por lá.</p>
             <div className="wp-prev"><div className="wp-bubble">{made.art && <img className="wp-photo" src={made.art} alt="Capa do Mercado do Dia" />}{made.body}</div></div>
             <EditBody value={made.body} onChange={(v) => setMade({ ...made, body: v, edited: true })} />
+            <section className="cq-vote stack" style={{ gap: 8 }}>
+              <label className="check">
+                <input type="checkbox" checked={pollOn} onChange={(e) => setPollOn(e.target.checked)} />
+                Mandar enquete sobre os negócios junto
+              </label>
+              {pollOn && (
+                <>
+                  <label className="f">
+                    <span>Pergunta</span>
+                    <input className="in" maxLength={255} value={pollQ} onChange={(e) => setPollQ(e.target.value)} />
+                  </label>
+                  <label className="f">
+                    <span>Opções <small className="faint">uma por linha · de 2 a 12</small></span>
+                    <textarea className="in" rows={Math.min(12, Math.max(4, pollOpts.split('\n').length))} value={pollOpts} onChange={(e) => setPollOpts(e.target.value)} />
+                  </label>
+                </>
+              )}
+            </section>
             {!made.art && <p className="sm faint" style={{ margin: 0 }}>A capa não foi gerada desta vez; o resumo vai só com texto (dá para gerar a arte pela Fila).</p>}
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <a className="btn" href="#fila">Editar na Fila</a>
