@@ -118,7 +118,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     const ready = await ensureUefaSources(ctx, league);
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
     const rows = must(
-      await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('kind', 'noticia').eq('comp', comp).gte('created_at', since).order('published_at', { ascending: false, nullsFirst: false }).limit(120),
+      await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('kind', 'noticia').or(comp === 'ucl' ? 'comp.eq.ucl,and(comp.is.null,title.ilike.*Champions*)' : 'comp.eq.uel,and(comp.is.null,title.ilike.*Europa League*),and(comp.is.null,title.ilike.*Liga Europa*)').gte('created_at', since).order('published_at', { ascending: false, nullsFirst: false }).limit(120),
       'notícias',
     ) as ItemRow[];
     const { coaches, clubs, divOf } = await context(ctx, id);
