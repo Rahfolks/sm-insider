@@ -148,7 +148,7 @@ export function Amistosos() {
               </div>
             </div>
           </div>
-          <p className="sm faint" style={{ margin: '8px 0 0' }}>{(() => { const n = day.games.filter((g) => g.home.div === division || g.away.div === division).length; return `${n} ${n === 1 ? 'jogo envolve' : 'jogos envolvem'} clubes da ${division === '1' ? '1ª divisão (arte Champions League · Pré-temporada)' : '2ª divisão (arte Europa League · Pré-temporada)'}. Jogo entre clubes das duas divisões aparece nos dois posts.`; })()}</p>
+          <p className="sm faint" style={{ margin: '8px 0 0' }}>{(() => { const n = day.games.filter((g) => (g.home.div ?? g.away.div) === division).length; return `${n} ${n === 1 ? 'jogo' : 'jogos'} com mandante da ${division === '1' ? '1ª divisão (arte Champions League · Pré-temporada)' : '2ª divisão (arte Europa League · Pré-temporada)'}. Cada jogo sai uma vez, no post da divisão do mandante, com os dois técnicos marcados.`; })()}</p>
           <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={questions} onChange={(e) => { setQuestions(e.target.checked); setRes(null); }} /> 🎙️ Uma pergunta provocativa para cada técnico do confronto (pré-temporada, times se ajustando)</label>
           <div className="row" style={{ gap: 8, marginTop: 14 }}>
             <button className="btn pri" disabled={busy || (mode === 'resultados' && !hasResults)} onClick={gerar}>{busy && !res ? <><span className="spin" /> Gerando…</> : res ? '🎨 Gerar de novo' : 'Gerar post e arte'}</button>

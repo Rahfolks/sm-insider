@@ -213,7 +213,8 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
     if (!day) throw new HttpError(404, 'Não há amistosos nesse dia. Sincronize o SM e tente de novo.');
     const style: 'ucl' | 'uel' = b.division === '2' ? 'uel' : 'ucl';
     const hasDiv = day.games.some((g) => g.home.div || g.away.div);
-    const ofDiv = day.games.filter((g) => !hasDiv || g.home.div === b.division || g.away.div === b.division);
+    // cada jogo entra uma vez: no post da divisão do mandante (os dois técnicos são marcados)
+    const ofDiv = day.games.filter((g) => !hasDiv || (g.home.div ?? g.away.div) === b.division);
     const games = b.mode === 'resultados' ? ofDiv.filter((g) => g.played) : ofDiv;
     if (!games.length) throw new HttpError(400, b.mode === 'resultados' ? 'Os amistosos desse dia ainda não têm resultado.' : 'Não há jogos nesse dia.');
     const br = (league as LeagueRow & { branding?: { title?: string; divisions?: Record<string, { title?: string }> } }).branding;
