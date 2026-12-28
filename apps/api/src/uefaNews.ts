@@ -5,6 +5,7 @@ import { authenticate, HttpError, requireRole } from './auth.js';
 import { coachIndex } from './central.js';
 import { createArtwork, saveContent } from './content.js';
 import { must, type AppContext } from './context.js';
+import { gptJson, gptTextReady, strayNumbers } from './gptText.js';
 import { loadLeagueView } from './leagueView.js';
 import type { LeagueRow } from './sync.js';
 import { collectTrends } from './trends.js';
@@ -49,19 +50,20 @@ export function linksOf(it: Pick<ItemRow, 'matches' | 'clubs'>, coaches: Map<str
 }
 
 const Q_CLUB = [
-  'o {club} da vida real está na manchete da UEFA. O seu no SM vai dar o que falar ou só assistir?',
-  'a vida real já fez a parte dela no {club}. Qual vai ser a desculpa se não render no nosso grupo?',
-  'com essa notícia, a torcida do {club} vai cobrar o mesmo nível aqui. Aguenta a pressão?',
-  'se essa manchete do {club} fosse no SM, ela seria sua?',
-  'o {club} da UEFA está no holofote. O seu acompanha ou destoa?',
-  '{club} na notícia, técnico na berlinda. Vai responder em campo?',
-  'a UEFA falou do {club}. E no grupo, quem fala é o resultado ou a resenha?',
+  'o {club} de verdade virou manchete e o seu no SM nem notícia de rodapé dá. Até quando vai viver da fama do escudo?',
+  'a vida real fez barulho com o {club}. E você, vai fazer barulho em campo ou só no grupo?',
+  'se o {club} da vida real te visse comandando o do SM, pedia a sua demissão ou o seu autógrafo?',
+  'o {club} está no noticiário por mérito. O seu está no grupo por quê, exatamente?',
+  'com essa manchete, a torcida do {club} vai cobrar título. Você entrega ou já começa a preparar a desculpa?',
+  'o {club} lá fora resolve dentro de campo. Aqui, a sua solução é o mercado ou a oração?',
+  'manchete do {club} na Europa. No nosso grupo, o seu {club} é protagonista ou figurante de luxo?',
 ];
 const Q_PLAYER = [
-  '{player} apareceu na manchete da UEFA. No seu {club} ele vai jogar ou esquentar banco?',
-  'o mundo está falando de {player}. Ele é titular absoluto no seu {club} ou você ainda não descobriu?',
-  '{player} em alta na vida real. Vai vender no pico ou segurar no elenco?',
-  'se {player} render no SM o que rende na UEFA, o seu {club} vira favorito?',
+  '{player} está nas manchetes do mundo inteiro. No seu {club} ele é titular ou você ainda não percebeu o que tem em mãos?',
+  'o planeta falando de {player} e você com ele no elenco. Vai saber usar ou vai vender barato pra um rival?',
+  '{player} brilha na vida real. No SM, ele carrega o seu {club} ou você carrega a culpa?',
+  'se {player} render aqui metade do que rende lá fora, o seu {club} vira favorito. Qual vai ser a desculpa se não virar?',
+  '{player} virou notícia de novo. Quanto você cobra dele: título ou só não cair?',
 ];
 /** "K.MBAPPÉ" / "Harry KANE" → "Mbappé" / "Kane" */
 export const prettyPlayer = (n: string) => {
@@ -70,6 +72,38 @@ export const prettyPlayer = (n: string) => {
   return caps.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 };
 const hash = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+
+/** Perguntas escritas pelo GPT a partir da manchete: uma por técnico, provocativas, sem inventar fato. Falha → banco de perguntas. */
+export async function gptNewsQuestions(ctx: AppContext, leagueId: string, title: string, links: NewsLink[]): Promise<Array<{ link: NewsLink; text: string }> | null> {
+  const withCoach = links.filter((l) => l.coach);
+  if (!withCoach.length || !gptTextReady().ok) return null;
+  const facts = `Manchete: ${title}\n` + withCoach.map((l, i) => `T${i + 1}: técnico ${l.coach}, comanda o ${l.club} na nossa liga de Soccer Manager${l.players.length ? `; tem no elenco ${l.players.join(', ')}` : ''}`).join('\n');
+  try {
+    const r = await gptJson<{ perguntas?: Array<{ t?: string; texto?: string }> }>(ctx, leagueId, {
+      purpose: 'noticia_pergunta',
+      maxTokens: 700,
+      instructions:
+        'Você é o setorista mais provocador de um grupo de WhatsApp de uma liga de Soccer Manager (clubes europeus, técnicos brasileiros). ' +
+        'Para cada técnico (T1, T2…), escreva UMA pergunta bem provocativa, dirigida a ele, que use o assunto da manchete real e cobre o clube dele na nossa liga. ' +
+        'Tom de resenha de futebol, zoeira afiada, sem palavrão, sem ofensa pessoal, sem política. Use SOMENTE o que está na manchete e nos dados: não invente placar, número, valor, posição na tabela nem fato. ' +
+        'Não repita a mesma ideia entre técnicos. Cada pergunta com até 170 caracteres, começando em minúscula (vem depois de "@Nome, "), terminando com "?", sem @ e sem emoji. ' +
+        'Responda só JSON: {"perguntas":[{"t":"T1","texto":"..."}]}',
+      input: facts,
+    });
+    const out: Array<{ link: NewsLink; text: string }> = [];
+    for (const p of r.data.perguntas ?? []) {
+      const i = Number((p.t ?? '').replace(/\D/g, '')) - 1;
+      const l = withCoach[i];
+      const t = (p.texto ?? '').replace(/@/g, '').replace(/\s+/g, ' ').trim();
+      if (!l || t.length < 15 || t.length > 200 || !t.endsWith('?') || strayNumbers(facts, t).length || out.some((o) => o.link === l || o.text === t)) continue;
+      out.push({ link: l, text: t.charAt(0).toLowerCase() + t.slice(1) });
+    }
+    return out.length === withCoach.length ? out : null;
+  } catch (e) {
+    ctx.log.warn({ err: (e as Error).message }, 'GPT não escreveu as perguntas da notícia');
+    return null;
+  }
+}
 
 /** Uma pergunta por técnico, sem repetir modelo no mesmo post. */
 export function newsQuestions(itemId: string, links: NewsLink[]) {
@@ -163,7 +197,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     }
     const comp = it.comp ?? 'ucl';
     const title = cleanHeadline(it.title);
-    const qs = b.questions ? newsQuestions(it.id, links) : [];
+    const qs = b.questions ? ((await gptNewsQuestions(ctx, id, title, links)) ?? newsQuestions(it.id, links)) : [];
     const body = newsBody(comp, title, it.url, links, qs, b.tags, (it.source_name ?? 'Fonte externa').replace(/\s·.*$/, ''));
     const first = links[0];
     const saved = await saveContent(ctx, league, {
