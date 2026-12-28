@@ -276,20 +276,17 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
     const at = (c: string | null) => (c ? (b.tags === 'tecnicos' ? `@${c}` : c) : null);
     const q = b.questions ? friendlyQuestions([g], g.played ? 'resultados' : 'agenda').get(g.fix) : null;
     const hg = sideGoals(g, g.home.id), ag = sideGoals(g, g.away.id);
-    const lines = [
-      `🤝 *${compName.toLocaleUpperCase('pt-BR')} · PRÉ-TEMPORADA*`,
-      `_Amistoso · ${weekday(g.date)} ${ddmm(g.date)}${venue ? ` · ${venue}` : ''}_`,
-      '',
+    const head = [`🤝 *${compName.toLocaleUpperCase('pt-BR')} · PRÉ-TEMPORADA*`, `_Amistoso · ${weekday(g.date)} ${ddmm(g.date)}${venue ? ` · ${venue}` : ''}_`];
+    const match = [
       g.played ? `*${g.home.name}* ${g.hs} × ${g.as} *${g.away.name}*` : `*${g.home.name}* × *${g.away.name}*`,
       !q && (g.home.coach || g.away.coach) ? `${at(g.home.coach) ?? '—'} × ${at(g.away.coach) ?? '—'}` : '',
       g.played && (hg.length || ag.length) ? `⚽ ${[hg.join(', '), ag.join(', ')].filter(Boolean).join(' · ')}` : '',
       g.mom ? `⭐ Melhor em campo: ${shortScorer(g.mom.name)}${g.mom.rating ? ` (${String(g.mom.rating).replace('.', ',')})` : ''}` : '',
-      q ? '' : null,
-      q && g.home.coach ? `🎙️ ${at(g.home.coach)}, ${q.home.charAt(0).toLowerCase()}${q.home.slice(1)}` : '',
-      q && g.away.coach ? `🎙️ ${at(g.away.coach)}, ${q.away.charAt(0).toLowerCase()}${q.away.slice(1)}` : '',
-      g.played ? '' : '\n👇 Os times ainda estão se ajustando. Quem chega mais pronto? Palpite aqui.',
-    ].filter((x) => x !== '' && x !== null);
-    const body = lines.join('\n').replace(/\n{3,}/g, '\n\n');
+    ];
+    const asks = q ? [g.home.coach ? `🎙️ ${at(g.home.coach)}, ${q.home.charAt(0).toLowerCase()}${q.home.slice(1)}` : '', g.away.coach ? `🎙️ ${at(g.away.coach)}, ${q.away.charAt(0).toLowerCase()}${q.away.slice(1)}` : ''] : [];
+    const tail = g.played ? [] : ['👇 Os times ainda estão se ajustando. Quem chega mais pronto? Palpite aqui.'];
+    const lines = [head, match, asks, tail].map((blk) => blk.filter(Boolean).join('\n')).filter(Boolean);
+    const body = lines.join('\n\n');
     const title = `Amistoso · ${g.home.name} × ${g.away.name} · ${ddmm(g.date)}`;
     const coaches = await coachIndex(ctx, id);
     const saved = await saveContent(ctx, league, {
