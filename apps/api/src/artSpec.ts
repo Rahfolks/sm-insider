@@ -343,7 +343,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
     }
     case 'amistosos': {
-      const a = c.data.amistosos as { mode: 'agenda' | 'resultados'; date: string; style?: 'ucl' | 'uel'; footer?: string; games: Array<{ home: string; homeId: string; away: string; awayId: string; hs: number | null; as: number | null; played: boolean }> } | undefined;
+      const a = c.data.amistosos as { mode: 'agenda' | 'resultados'; date: string; style?: 'ucl' | 'uel'; comp?: string; games: Array<{ home: string; homeId: string; away: string; awayId: string; hs: number | null; as: number | null; played: boolean }> } | undefined;
       if (!a?.games?.length) break;
       const dm = `${a.date.slice(8, 10)}/${a.date.slice(5, 7)}`;
       const wd = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][new Date(`${a.date}T12:00:00Z`).getUTCDay()] ?? '';
@@ -352,10 +352,10 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return {
         kind: 'painel',
         style: a.style ?? 'ucl',
-        kicker: `Amistosos · ${wd} ${dm}`,
-        title: res ? 'Resultados' : 'Jogos do dia',
-        subtitle: res ? `${gols} gols em ${a.games.length} jogos da pré-temporada` : `${a.games.length} jogos · os times ainda estão se ajustando`,
-        footer: a.footer ?? `${leagueName} · Pré-temporada`,
+        kicker: 'Pré-temporada',
+        title: a.comp ?? leagueName,
+        subtitle: res ? `Resultados dos amistosos · ${wd} ${dm} · ${gols} gols` : `Amistosos do dia · ${wd} ${dm} · os times ainda se ajustando`,
+        footer: `Amistosos · Temporada ${season}`,
         games: await Promise.all(
           a.games.map(async (g) => ({ home: await ref(g.home, g.homeId), away: await ref(g.away, g.awayId), hg: res && g.played ? g.hs : null, ag: res && g.played ? g.as : null, status: res ? 'Fim' : '' })),
         ),

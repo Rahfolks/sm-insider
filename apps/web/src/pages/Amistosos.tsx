@@ -4,7 +4,7 @@ import { Icon, Sheet, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Side = { id: string; name: string; coach: string | null };
+type Side = { id: string; name: string; coach: string | null; div?: string | null };
 type Game = { fix: number; date: string | null; played: boolean; home: Side; away: Side; hs: number | null; as: number | null; goals: Array<{ name: string; minute: number | null; club: string }>; mom: { name: string; rating: number | null; club: string } | null };
 type Day = { date: string; played: boolean; games: Game[] };
 type Res = { id: string; title: string; body: string; art: string | null };
@@ -31,7 +31,7 @@ export function Amistosos() {
   const [date, setDate] = useState('');
   const [mode, setMode] = useState<'agenda' | 'resultados'>('resultados');
   const [tags, setTags] = useState<'tecnicos' | 'nenhum'>('tecnicos');
-  const [style, setStyle] = useState<'ucl' | 'uel'>('ucl');
+  const [division, setDivision] = useState<'1' | '2'>('1');
   const [questions, setQuestions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Res | null>(null);
@@ -62,7 +62,7 @@ export function Amistosos() {
     if (!day) return;
     setBusy(true);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/friendlies/post`, { method: 'POST', body: { date: day.date, mode, tags, style, questions } });
+      const r = await api<Res>(`/leagues/${league.id}/friendlies/post`, { method: 'POST', body: { date: day.date, mode, tags, division, questions } });
       setRes(r);
       setBody(r.body);
     } catch (e) {
@@ -134,10 +134,10 @@ export function Amistosos() {
               </div>
             </div>
             <div>
-              <div className="eyebrow">Arte</div>
+              <div className="eyebrow">Divisão</div>
               <div className="chips">
-                <button className={style === 'ucl' ? 'on' : ''} onClick={() => { setStyle('ucl'); setRes(null); }}>🔵 Champions</button>
-                <button className={style === 'uel' ? 'on' : ''} onClick={() => { setStyle('uel'); setRes(null); }}>🟠 Europa</button>
+                <button className={division === '1' ? 'on' : ''} onClick={() => { setDivision('1'); setRes(null); }}>🔵 1ª · Champions League</button>
+                <button className={division === '2' ? 'on' : ''} onClick={() => { setDivision('2'); setRes(null); }}>🟠 2ª · Europa League</button>
               </div>
             </div>
             <div>
@@ -148,6 +148,7 @@ export function Amistosos() {
               </div>
             </div>
           </div>
+          <p className="sm faint" style={{ margin: '8px 0 0' }}>{(() => { const n = day.games.filter((g) => g.home.div === division || g.away.div === division).length; return `${n} ${n === 1 ? 'jogo envolve' : 'jogos envolvem'} clubes da ${division === '1' ? '1ª divisão (arte Champions League · Pré-temporada)' : '2ª divisão (arte Europa League · Pré-temporada)'}. Jogo entre clubes das duas divisões aparece nos dois posts.`; })()}</p>
           <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={questions} onChange={(e) => { setQuestions(e.target.checked); setRes(null); }} /> 🎙️ Uma pergunta provocativa para cada técnico do confronto (pré-temporada, times se ajustando)</label>
           <div className="row" style={{ gap: 8, marginTop: 14 }}>
             <button className="btn pri" disabled={busy || (mode === 'resultados' && !hasResults)} onClick={gerar}>{busy && !res ? <><span className="spin" /> Gerando…</> : res ? '🎨 Gerar de novo' : 'Gerar post e arte'}</button>

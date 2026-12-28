@@ -617,11 +617,14 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   }
   let body = bg;
   // cabeçalho
-  if (icon) body += `<image href="${icon}" x="${uel ? x0 : cx - 44}" y="46" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
-  else if (!uel) body += uclMark(cx, 90, 44);
-  body += text(up(s.kicker), cx, 176, { font: F.bold, size: 30, anchor: 'middle', fill: uel ? '#FF8A3D' : '#9FB6FF', tracking: 0.16 });
-  body += text(up(s.title), cx, 258, { font: uel ? F.black : F.semi, size: uel ? 92 : 78, anchor: 'middle', fill: '#FFFFFF', tracking: uel ? 0.02 : 0.08, maxWidth: W - 160 });
-  if (s.subtitle) body += text(s.subtitle, cx, 300, { font: F.body, size: 24, anchor: 'middle', fill: uel ? '#B9B9B9' : '#C9D6FF', maxWidth: W - 160 });
+  if (icon) body += `<image href="${icon}" x="${cx - 40}" y="30" width="80" height="80" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (!uel) body += uclMark(cx, 70, 40);
+  body += text(up(s.title), cx, 190, { font: uel ? F.black : F.semi, size: uel ? 84 : 74, anchor: 'middle', fill: '#FFFFFF', tracking: uel ? 0.02 : 0.08, maxWidth: W - 140 });
+  // selo da fase (ex.: PRÉ-TEMPORADA)
+  const kw = width(up(s.kicker), F.black, 30, 0.16) + 56;
+  body += `<rect x="${cx - kw / 2}" y="210" width="${kw}" height="46" rx="${uel ? 0 : 23}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
+  body += text(up(s.kicker), cx, 244, { font: F.black, size: 30, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
+  if (s.subtitle) body += text(s.subtitle, cx, 294, { font: F.body, size: 24, anchor: 'middle', fill: uel ? '#B9B9B9' : '#C9D6FF', maxWidth: W - 160 });
   const nameW = cx - x0 - 190;
   games.forEach((g, i) => {
     const y = top + i * (rowH + gap), mid = y + rowH / 2;

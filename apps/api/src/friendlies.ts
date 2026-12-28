@@ -18,8 +18,8 @@ export interface FriendlyGame {
   fix: number;
   date: string | null;
   played: boolean;
-  home: { id: string; name: string; coach: string | null };
-  away: { id: string; name: string; coach: string | null };
+  home: { id: string; name: string; coach: string | null; div?: string | null };
+  away: { id: string; name: string; coach: string | null; div?: string | null };
   hs: number | null;
   as: number | null;
   goals: Array<{ name: string; minute: number | null; club: string }>;
@@ -46,6 +46,8 @@ export async function loadFriendlies(ctx: AppContext, leagueId: string) {
   const { data } = await ctx.db.from('cup_matches').select('*').eq('league_id', leagueId).eq('comp_type', 'friendly').order('match_date', { ascending: true });
   const rows = (data ?? []) as Array<CupMatch & { updated_at?: string }>;
   const coaches = await coachIndex(ctx, leagueId);
+  const { data: cl } = await ctx.db.from('clubs').select('sm_club_id,division').eq('league_id', leagueId);
+  const divOf = new Map(((cl ?? []) as Array<{ sm_club_id: number; division: string | null }>).map((c) => [String(c.sm_club_id), (c.division ?? '').match(/\d+/)?.[0] ?? null]));
   const fixes = rows.filter((r) => r.played).map((r) => r.sm_fix_id);
   const moms = new Map<number, { name: string; rating: number | null; club: string }>();
   if (fixes.length) {
@@ -56,8 +58,8 @@ export async function loadFriendlies(ctx: AppContext, leagueId: string) {
     fix: r.sm_fix_id,
     date: r.match_date,
     played: r.played,
-    home: { id: r.home_id, name: r.home_name, coach: coaches.get(r.home_id)?.name ?? null },
-    away: { id: r.away_id, name: r.away_name, coach: coaches.get(r.away_id)?.name ?? null },
+    home: { id: r.home_id, name: r.home_name, coach: coaches.get(r.home_id)?.name ?? null, div: divOf.get(r.home_id) ?? null },
+    away: { id: r.away_id, name: r.away_name, coach: coaches.get(r.away_id)?.name ?? null, div: divOf.get(r.away_id) ?? null },
     hs: r.home_score,
     as: r.away_score,
     goals: r.goals ?? [],
@@ -152,7 +154,7 @@ export function friendlyQuestions(games: FriendlyGame[], mode: 'agenda' | 'resul
   return out;
 }
 
-export function friendliesBody(date: string, games: FriendlyGame[], mode: 'agenda' | 'resultados', tags: 'tecnicos' | 'nenhum', leagueName: string, questions = true) {
+export function friendliesBody(date: string, games: FriendlyGame[], mode: 'agenda' | 'resultados', tags: 'tecnicos' | 'nenhum', compName: string, questions = true) {
   const at = (c: string | null) => (c ? (tags === 'tecnicos' ? `@${c}` : c) : null);
   const qs = questions ? friendlyQuestions(games, mode) : null;
   const ask = (g: FriendlyGame) => {
@@ -160,7 +162,7 @@ export function friendliesBody(date: string, games: FriendlyGame[], mode: 'agend
     if (!q) return '';
     return [g.home.coach ? `\n   🎙️ ${at(g.home.coach)}, ${q.home.charAt(0).toLowerCase()}${q.home.slice(1)}` : '', g.away.coach ? `\n   🎙️ ${at(g.away.coach)}, ${q.away.charAt(0).toLowerCase()}${q.away.slice(1)}` : ''].join('');
   };
-  const head = `🤝 *AMISTOSOS · ${weekday(date)} ${ddmm(date)}*\n_${mode === 'agenda' ? 'Os jogos de hoje na pré-temporada' : 'Resultados da pré-temporada'} da ${leagueName}_\n`;
+  const head = `🤝 *${compName.toLocaleUpperCase('pt-BR')} · PRÉ-TEMPORADA*\n_Amistosos · ${weekday(date)} ${ddmm(date)} · ${mode === 'agenda' ? 'Jogos do dia' : 'Resultados'}_\n`;
   if (mode === 'agenda') {
     const lines = games.map((g) => {
       const coaches = qs ? '' : (g.home.coach || g.away.coach ? `\n   ${[at(g.home.coach) ?? '—', at(g.away.coach) ?? '—'].join(' × ')}` : '');
@@ -199,7 +201,7 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         mode: z.enum(['agenda', 'resultados']),
         tags: z.enum(['tecnicos', 'nenhum']).default('tecnicos'),
-        style: z.enum(['ucl', 'uel']).default('ucl'),
+        division: z.enum(['1', '2']).default('1'),
         questions: z.boolean().default(true),
         mentionAll: z.boolean().default(false),
         art: z.boolean().default(true),
@@ -209,12 +211,15 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
     const { days } = await loadFriendlies(ctx, id);
     const day = days.find((d) => d.date === b.date);
     if (!day) throw new HttpError(404, 'Não há amistosos nesse dia. Sincronize o SM e tente de novo.');
-    const games = b.mode === 'resultados' ? day.games.filter((g) => g.played) : day.games;
+    const style: 'ucl' | 'uel' = b.division === '2' ? 'uel' : 'ucl';
+    const hasDiv = day.games.some((g) => g.home.div || g.away.div);
+    const ofDiv = day.games.filter((g) => !hasDiv || g.home.div === b.division || g.away.div === b.division);
+    const games = b.mode === 'resultados' ? ofDiv.filter((g) => g.played) : ofDiv;
     if (!games.length) throw new HttpError(400, b.mode === 'resultados' ? 'Os amistosos desse dia ainda não têm resultado.' : 'Não há jogos nesse dia.');
-    const body = friendliesBody(b.date, games, b.mode, b.tags, league.name, b.questions);
     const br = (league as LeagueRow & { branding?: { title?: string; divisions?: Record<string, { title?: string }> } }).branding;
-    const compName = (b.style === 'uel' ? br?.divisions?.['2']?.title : br?.divisions?.['1']?.title) ?? br?.title ?? league.name;
-    const title = `Amistosos · ${b.mode === 'agenda' ? 'Agenda' : 'Resultados'} · ${ddmm(b.date)}`;
+    const compName = br?.divisions?.[b.division]?.title ?? br?.title ?? league.name;
+    const body = friendliesBody(b.date, games, b.mode, b.tags, compName, b.questions);
+    const title = `Amistosos · ${compName} · ${b.mode === 'agenda' ? 'Jogos do dia' : 'Resultados'} · ${ddmm(b.date)}`;
     const coaches = await coachIndex(ctx, id);
     const saved = await saveContent(ctx, league, {
       program: 'amistosos',
@@ -225,15 +230,15 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
       data: {
         plain: true,
         mentionAll: b.mentionAll,
-        division: b.style === 'uel' ? '2' : '1',
+        division: b.division,
         amistosos: {
           mode: b.mode,
           date: b.date,
-          style: b.style,
-          footer: `${compName} · Pré-temporada`,
+          style,
+          comp: compName,
           games: games.map((g) => ({ home: g.home.name, homeId: g.home.id, away: g.away.name, awayId: g.away.id, hs: g.hs, as: g.as, played: g.played, homeGoals: sideGoals(g, g.home.id), awayGoals: sideGoals(g, g.away.id) })),
         },
-        topic: { key: `amistosos:${b.date}:${b.mode}`, title, kind: 'amistosos', coachIds: [...new Set(games.flatMap((g) => [coaches.get(g.home.id)?.id, coaches.get(g.away.id)?.id]).filter(Boolean))] },
+        topic: { key: `amistosos:${b.date}:${b.mode}:${b.division}`, title, kind: 'amistosos', coachIds: [...new Set(games.flatMap((g) => [coaches.get(g.home.id)?.id, coaches.get(g.away.id)?.id]).filter(Boolean))] },
       },
       missing: [],
       actorId: u.id,

@@ -43,7 +43,7 @@ describe('amistosos', () => {
     expect(plain).toContain('@Fernando × @Wallace');
     expect(res).toContain('⭐ Conceição (8,4)');
     const ag = friendliesBody('2026-12-28', [{ ...g, played: false, hs: null, as: null, date: '2026-12-28' }], 'agenda', 'nenhum', 'Champions League');
-    expect(ag).toContain('SEG 28/12');
+    expect(ag).toContain('Seg'.toUpperCase()); expect(ag).toContain('CHAMPIONS LEAGUE · PRÉ-TEMPORADA');
     expect(ag).not.toContain('@');
   });
 
