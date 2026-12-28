@@ -139,7 +139,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const c = await contentLeague(cid);
     requireRole(u, c.league_id, 'editor');
     if (c.status === 'published') throw new HttpError(409, 'Conteúdo já publicado não pode ser editado. Gere uma nova versão.');
-    const b = parse(z.object({ title: z.string().min(3).max(200), body: z.string().min(10).max(4000) }), req.body);
+    const b = parse(z.object({ title: z.string().min(3).max(200), body: z.string().min(10).max(12000) }), req.body);
     const last = must(await ctx.db.from('content_versions').select('version').eq('content_id', cid).order('version', { ascending: false }).limit(1), 'versões') as Array<{ version: number }>;
     const version = (last[0]?.version ?? 0) + 1;
     must(await ctx.db.from('content_versions').insert({ league_id: c.league_id, content_id: cid, version, title: b.title, body: b.body, edited_by: u.id }), 'versão');

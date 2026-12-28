@@ -1,3 +1,4 @@
+import { ingestAllTransfers } from './reforcos.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { authenticate, HttpError, requireRole } from './auth.js';
@@ -329,6 +330,11 @@ export async function ingestCapture(ctx: AppContext, league: LeagueRow, response
     const c = await ingestCups(ctx, league.id, raw);
     if (c.matches) squadNote += ` Copas: ${c.matches} jogos (${c.comps.join(', ')}).`;
     const hi = await ingestHistory(ctx, league.id, String(league.game_world_id), raw).catch(() => null);
+    const tf = await ingestAllTransfers(ctx, league.id, raw).catch((e) => {
+      ctx.log.warn({ err: (e as Error).message }, 'transferências falharam');
+      return null;
+    });
+    if (tf?.saved) squadNote += ` Transferências: ${tf.saved}.`;
     if (hi) squadNote += ` Técnicos: ${hi.managers} no ranking, ${hi.seasons} temporadas de títulos.`;
   }
   if (!responses.length) {
