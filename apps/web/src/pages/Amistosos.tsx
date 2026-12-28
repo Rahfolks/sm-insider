@@ -31,6 +31,8 @@ export function Amistosos() {
   const [date, setDate] = useState('');
   const [mode, setMode] = useState<'agenda' | 'resultados'>('resultados');
   const [tags, setTags] = useState<'tecnicos' | 'nenhum'>('tecnicos');
+  const [style, setStyle] = useState<'ucl' | 'uel'>('ucl');
+  const [questions, setQuestions] = useState(true);
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Res | null>(null);
   const [body, setBody] = useState('');
@@ -60,7 +62,7 @@ export function Amistosos() {
     if (!day) return;
     setBusy(true);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/friendlies/post`, { method: 'POST', body: { date: day.date, mode, tags } });
+      const r = await api<Res>(`/leagues/${league.id}/friendlies/post`, { method: 'POST', body: { date: day.date, mode, tags, style, questions } });
       setRes(r);
       setBody(r.body);
     } catch (e) {
@@ -132,6 +134,13 @@ export function Amistosos() {
               </div>
             </div>
             <div>
+              <div className="eyebrow">Arte</div>
+              <div className="chips">
+                <button className={style === 'ucl' ? 'on' : ''} onClick={() => { setStyle('ucl'); setRes(null); }}>🔵 Champions</button>
+                <button className={style === 'uel' ? 'on' : ''} onClick={() => { setStyle('uel'); setRes(null); }}>🟠 Europa</button>
+              </div>
+            </div>
+            <div>
               <div className="eyebrow">Técnicos</div>
               <div className="chips">
                 <button className={tags === 'tecnicos' ? 'on' : ''} onClick={() => { setTags('tecnicos'); setRes(null); }}>Marcar no grupo</button>
@@ -139,6 +148,7 @@ export function Amistosos() {
               </div>
             </div>
           </div>
+          <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={questions} onChange={(e) => { setQuestions(e.target.checked); setRes(null); }} /> 🎙️ Uma pergunta provocativa para cada técnico do confronto (pré-temporada, times se ajustando)</label>
           <div className="row" style={{ gap: 8, marginTop: 14 }}>
             <button className="btn pri" disabled={busy || (mode === 'resultados' && !hasResults)} onClick={gerar}>{busy && !res ? <><span className="spin" /> Gerando…</> : res ? '🎨 Gerar de novo' : 'Gerar post e arte'}</button>
           </div>

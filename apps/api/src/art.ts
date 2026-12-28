@@ -281,7 +281,8 @@ export type ArtSpec =
   | { kind: 'clubes_parcial'; title: string; pick: number; final: boolean; voters: number; members: number | null; results: Array<{ club: string; votes: number }>; none: string[] }
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
-  | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string };
+  | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
+  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] };
 
 export interface SorteioRow { pot: number; club: string; coach: string; crest: string | null }
 
@@ -586,6 +587,69 @@ function scoreboard(s: Extract<ArtSpec, { kind: 'scoreboard' }>): string {
     body += `<rect x="${x0}" y="${y}" width="${cw}" height="72" rx="36" fill="${C.red}"/>${text(up(s.cta), W / 2, y + 48, { font: F.black, size: 36, anchor: 'middle', fill: '#fff', tracking: 0.06 })}`;
   }
   return frame(s, body).svg;
+}
+
+
+/* ---------- Painel de resultados/jogos (amistosos): azul estilo noite de Champions ou preto e laranja estilo Europa ---------- */
+function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
+  const uel = s.style === 'uel';
+  const games = s.games.slice(0, 10);
+  const n = Math.max(games.length, 1);
+  const top = 318, bottom = H - 150;
+  const gap = n > 8 ? 10 : 14;
+  const rowH = Math.min(104, Math.floor((bottom - top - gap * (n - 1)) / n));
+  const x0 = 58, x1 = W - 58, cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  let bg = '';
+  if (uel) {
+    bg += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
+    // faixas diagonais laranja nos cantos
+    for (let i = 0; i < 7; i++) {
+      const o = i * 46;
+      bg += `<path d="M${-200 + o} ${H} L${120 + o} ${H - 420} L${140 + o} ${H - 420} L${-180 + o} ${H}Z" fill="#FF6A13" opacity="${0.55 - i * 0.06}"/>`;
+      bg += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
+    }
+  } else {
+    bg += `<defs><radialGradient id="pg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#pg)"/>`;
+    // arcos de luz ao fundo
+    for (let i = 0; i < 4; i++) bg += `<circle cx="${cx}" cy="${H * 0.62}" r="${360 + i * 150}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
+  }
+  let body = bg;
+  // cabeçalho
+  if (icon) body += `<image href="${icon}" x="${uel ? x0 : cx - 44}" y="46" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (!uel) body += uclMark(cx, 90, 44);
+  body += text(up(s.kicker), cx, 176, { font: F.bold, size: 30, anchor: 'middle', fill: uel ? '#FF8A3D' : '#9FB6FF', tracking: 0.16 });
+  body += text(up(s.title), cx, 258, { font: uel ? F.black : F.semi, size: uel ? 92 : 78, anchor: 'middle', fill: '#FFFFFF', tracking: uel ? 0.02 : 0.08, maxWidth: W - 160 });
+  if (s.subtitle) body += text(s.subtitle, cx, 300, { font: F.body, size: 24, anchor: 'middle', fill: uel ? '#B9B9B9' : '#C9D6FF', maxWidth: W - 160 });
+  const nameW = cx - x0 - 190;
+  games.forEach((g, i) => {
+    const y = top + i * (rowH + gap), mid = y + rowH / 2;
+    const played = g.hg !== null && g.ag !== null;
+    const ns = Math.min(34, rowH * 0.36);
+    const cs = Math.min(66, rowH * 0.66);
+    if (uel) {
+      body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" fill="#232325"/>`;
+      body += `<rect x="${cx - 74}" y="${y + 6}" width="148" height="${rowH - 12}" fill="#FF6A13"/>`;
+      body += text(up(g.home.name), cx - 150, mid + ns * 0.36, { font: F.black, size: ns, anchor: 'end', fill: '#FFFFFF', maxWidth: nameW });
+      body += crest(g.home.crest, g.home.name, cx - 112, mid, cs * 0.82);
+      body += crest(g.away.crest, g.away.name, cx + 112, mid, cs * 0.82);
+      body += text(up(g.away.name), cx + 150, mid + ns * 0.36, { font: F.black, size: ns, fill: '#FFFFFF', maxWidth: nameW });
+      body += text(played ? `${g.hg}-${g.ag}` : 'VS', cx, mid + Math.min(50, rowH * 0.5) * 0.36, { font: F.black, size: Math.min(50, rowH * 0.5), anchor: 'middle', fill: '#111111' });
+    } else {
+      body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" rx="6" fill="#123392" stroke="#3E68E6" stroke-opacity="0.55" stroke-width="2"/>`;
+      body += `<circle cx="${x0 + 18 + cs / 2}" cy="${mid}" r="${cs / 2}" fill="#FFFFFF"/>` + crest(g.home.crest, g.home.name, x0 + 18 + cs / 2, mid, cs * 0.72);
+      body += `<circle cx="${x1 - 18 - cs / 2}" cy="${mid}" r="${cs / 2}" fill="#FFFFFF"/>` + crest(g.away.crest, g.away.name, x1 - 18 - cs / 2, mid, cs * 0.72);
+      body += text(up(g.home.name), x0 + 36 + cs, mid + ns * 0.36, { font: F.semi, size: ns, fill: '#FFFFFF', maxWidth: cx - x0 - cs - 120 });
+      body += text(up(g.away.name), x1 - 36 - cs, mid + ns * 0.36, { font: F.semi, size: ns, anchor: 'end', fill: '#FFFFFF', maxWidth: cx - x0 - cs - 120 });
+      body += text(played ? `${g.hg}-${g.ag}` : 'VS', cx, mid + Math.min(58, rowH * 0.56) * 0.36, { font: F.black, size: Math.min(58, rowH * 0.56), anchor: 'middle', fill: '#FFFFFF' });
+    }
+  });
+  // rodapé
+  const fy = H - 72;
+  body += text(up(s.footer), cx, fy, { font: F.bold, size: 26, anchor: 'middle', fill: uel ? '#FFFFFF' : '#C9D6FF', tracking: 0.14, maxWidth: W - 160 });
+  if (!uel && icon) body += `<image href="${icon}" x="${cx - 24}" y="${fy + 14}" width="48" height="48" preserveAspectRatio="xMidYMid meet"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`;
 }
 
 /* ---------- Jornal da Rodada: capa de jornal em papel ---------- */
@@ -3295,6 +3359,7 @@ export function capaPrompt(scene: CapaScene, a: string[], b: string[], mood?: Ca
 }
 
 export function artworkSvg(spec: ArtSpec): string {
+  if (spec.kind === 'painel') return painelArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
   return b?.theme ? recolor(svg, b.theme) : svg;
@@ -3352,6 +3417,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return headline(spec);
     case 'quotes':
       return quotes(spec);
+    case 'painel':
+      return painelArt(spec);
     case 'scoreboard':
       return scoreboard(spec);
     case 'newspaper':

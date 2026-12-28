@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { artworkSvg } from './art.js';
 import { parseCup } from './cups.js';
-import { friendliesBody, shortScorer, sideGoals, type FriendlyGame } from './friendlies.js';
+import { friendliesBody, friendlyQuestions, shortScorer, sideGoals, type FriendlyGame } from './friendlies.js';
 
 const RESP = {
   compInfo: { type: 'friendly' },
@@ -37,16 +37,32 @@ describe('amistosos', () => {
     expect(sideGoals(g, '2')).toEqual(["Locatelli 7'", "Conceição 18' 61'"]);
     const res = friendliesBody('2026-12-27', [g], 'resultados', 'tecnicos', 'Champions League');
     expect(res).toContain('*Brighton* 1 × 3 *Juventus*');
-    expect(res).toContain('@Fernando × @Wallace');
+    expect(res).toContain('🎙️ @Fernando, ');
+    expect(res).toContain('🎙️ @Wallace, ');
+    const plain = friendliesBody('2026-12-27', [g], 'resultados', 'tecnicos', 'Champions League', false);
+    expect(plain).toContain('@Fernando × @Wallace');
     expect(res).toContain('⭐ Conceição (8,4)');
     const ag = friendliesBody('2026-12-28', [{ ...g, played: false, hs: null, as: null, date: '2026-12-28' }], 'agenda', 'nenhum', 'Champions League');
     expect(ag).toContain('SEG 28/12');
     expect(ag).not.toContain('@');
   });
 
+  it('não repete pergunta no mesmo post', () => {
+    const mk = (fix: number, hs: number, as: number): FriendlyGame => ({ fix, date: '2026-12-27', played: true, home: { id: 'a' + fix, name: 'A' + fix, coach: 'X' }, away: { id: 'b' + fix, name: 'B' + fix, coach: 'Y' }, hs, as, goals: [], mom: null });
+    const games = Array.from({ length: 5 }, (_, i) => mk(100 + i, 2, 2));
+    const tpl = (x: string) => x.replace(/[AB]10\d/g, '#');
+    const three = [...friendlyQuestions(games.slice(0, 3), 'resultados').values()].flatMap((x) => [tpl(x.home), tpl(x.away)]);
+    expect(new Set(three).size).toBe(6); // 6 modelos de empate para 6 lados: nenhum repetido
+    const pre = [...friendlyQuestions(games, 'agenda').values()].flatMap((x) => [x.home, x.away]);
+    expect(new Set(pre).size).toBe(10);
+    expect(pre.every((x) => !x.includes('{'))).toBe(true);
+  });
+
   it('a arte de placares aceita 10 jogos', () => {
     const t = { name: 'Real Madrid', smId: '1' };
     const svg = artworkSvg({ kind: 'scoreboard', kicker: 'Amistosos', title: 'Resultados · 27/12', footer: 'T1', comp: 'Pré-temporada', games: Array.from({ length: 10 }, () => ({ home: t, away: t, hg: 2, ag: 1, status: 'Fim' })) });
     expect(svg.startsWith('<svg')).toBe(true);
+    const p = artworkSvg({ kind: 'painel', style: 'uel', kicker: 'Amistosos', title: 'Resultados', footer: 'Europa League · Pré-temporada', games: Array.from({ length: 10 }, () => ({ home: t, away: t, hg: 1, ag: 0, status: 'Fim' })) });
+    expect(p).toContain('#FF6A13');
   });
 });

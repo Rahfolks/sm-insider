@@ -343,31 +343,21 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
     }
     case 'amistosos': {
-      const a = c.data.amistosos as { mode: 'agenda' | 'resultados'; date: string; games: Array<{ home: string; homeId: string; away: string; awayId: string; hs: number | null; as: number | null; played: boolean; homeGoals: string[]; awayGoals: string[] }> } | undefined;
+      const a = c.data.amistosos as { mode: 'agenda' | 'resultados'; date: string; style?: 'ucl' | 'uel'; footer?: string; games: Array<{ home: string; homeId: string; away: string; awayId: string; hs: number | null; as: number | null; played: boolean }> } | undefined;
       if (!a?.games?.length) break;
       const dm = `${a.date.slice(8, 10)}/${a.date.slice(5, 7)}`;
-      const wd = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(`${a.date}T12:00:00Z`).getUTCDay()] ?? '';
+      const wd = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][new Date(`${a.date}T12:00:00Z`).getUTCDay()] ?? '';
       const res = a.mode === 'resultados';
       const gols = a.games.reduce((t, g) => t + (g.hs ?? 0) + (g.as ?? 0), 0);
-      const many = a.games.length > 8;
       return {
-        kind: 'scoreboard',
-        kicker: 'Amistosos',
-        title: res ? `Resultados · ${dm}` : `Jogos de ${dm}`,
-        subtitle: res ? `${gols} gols em ${a.games.length} jogos da pré-temporada` : `${a.games.length} jogos na pré-temporada`,
-        comp: 'Pré-temporada',
-        compRight: wd,
-        footer: `Pré-temporada · Temporada ${season}`,
+        kind: 'painel',
+        style: a.style ?? 'ucl',
+        kicker: `Amistosos · ${wd} ${dm}`,
+        title: res ? 'Resultados' : 'Jogos do dia',
+        subtitle: res ? `${gols} gols em ${a.games.length} jogos da pré-temporada` : `${a.games.length} jogos · os times ainda estão se ajustando`,
+        footer: a.footer ?? `${leagueName} · Pré-temporada`,
         games: await Promise.all(
-          a.games.map(async (g) => ({
-            home: await ref(g.home, g.homeId),
-            away: await ref(g.away, g.awayId),
-            hg: res && g.played ? g.hs : null,
-            ag: res && g.played ? g.as : null,
-            status: res ? 'Fim' : '',
-            homeGoals: res && !many ? g.homeGoals : [],
-            awayGoals: res && !many ? g.awayGoals : [],
-          })),
+          a.games.map(async (g) => ({ home: await ref(g.home, g.homeId), away: await ref(g.away, g.awayId), hg: res && g.played ? g.hs : null, ag: res && g.played ? g.as : null, status: res ? 'Fim' : '' })),
         ),
       } as ArtSpec;
     }
