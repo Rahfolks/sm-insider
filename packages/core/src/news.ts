@@ -10,6 +10,8 @@ export interface Headline {
   published: string | null;
   /** Miniatura da matéria (link da própria fonte; só exibida, nunca copiada). */
   image?: string | null;
+  /** Palavras-chave da fonte (sitemap de notícias), usadas só no cruzamento com a liga. */
+  keywords?: string | null;
 }
 
 /** Primeira imagem de um trecho de HTML (src, data-src ou srcset). */
@@ -184,4 +186,81 @@ export function cleanHeadline(t: string): string {
     .replace(/\s+[-|·–]\s*(ESPN|TNT|OneFootball|365Scores|ge|UOL|Lance)\b.*$/i, '')
     .replace(/\s+(ESPN\.com\.br|ESPN Brasil)$/i, '')
     .trim();
+}
+
+
+/** Sitemap de notícias (Google News): <url><loc>…<news:title>…<news:publication_date>…<news:keywords>. `path` filtra o endereço (ex.: "/uefachampionsleague/"). */
+export function parseNewsSitemap(xml: string, path?: string | null): Headline[] {
+  const seen = new Set<string>();
+  const out: Headline[] = [];
+  for (const b of xml.match(/<url>[\s\S]*?<\/url>/g) ?? []) {
+    const url = decode(b.match(/<loc>([\s\S]*?)<\/loc>/)?.[1] ?? '');
+    if (!url || seen.has(url) || (path && !url.includes(path))) continue;
+    const title = decode(b.match(/<news:title>([\s\S]*?)<\/news:title>/)?.[1] ?? '');
+    if (!title) continue;
+    seen.add(url);
+    out.push({
+      url,
+      title,
+      published: decode(b.match(/<news:publication_date>([\s\S]*?)<\/news:publication_date>/)?.[1] ?? '') || null,
+      image: decode(b.match(/<image:loc>([\s\S]*?)<\/image:loc>/)?.[1] ?? '') || null,
+      keywords: decode(b.match(/<news:keywords>([\s\S]*?)<\/news:keywords>/)?.[1] ?? '') || null,
+    });
+  }
+  return out;
+}
+export const isNewsSitemap = (body: string) => /<urlset[\s\S]{0,400}sitemap-news|<news:news>/.test(body.slice(0, 4000));
+
+export interface ClubMatch {
+  smClubId: string;
+  club: string;
+}
+/** Nomes pelos quais a imprensa chama o clube (em português e no original). */
+export function clubAliases(name: string): string[] {
+  const n = norm(name).replace(/[^a-z0-9]+/g, ' ').trim();
+  const out = new Set<string>([n]);
+  const A: Array<[RegExp, string[]]> = [
+    [/manchester united|man united/, ['manchester united', 'man united', 'man utd', 'man. united']],
+    [/manchester city|man city/, ['manchester city', 'man city', 'man. city']],
+    [/inter(nazionale| de milao| milan)?\b/, ['inter', 'internazionale', 'inter de milao']],
+    [/atletico( de)? madrid/, ['atletico de madrid', 'atletico madrid', 'atletico', 'atleti']],
+    [/paris saint germain|psg/, ['paris saint germain', 'psg', 'paris']],
+    [/bayern/, ['bayern', 'bayern de munique', 'bayern munique']],
+    [/dortmund/, ['dortmund', 'borussia dortmund', 'bvb']],
+    [/napoli|napoles/, ['napoli', 'napoles']],
+    [/tottenham/, ['tottenham', 'spurs']],
+    [/brighton/, ['brighton']],
+    [/aston villa/, ['aston villa', 'villa']],
+    [/\bmilan\b/, ['milan']],
+    [/juventus/, ['juventus', 'juve']],
+    [/\broma\b/, ['roma']],
+    [/\bcomo\b/, ['como']],
+    [/real madrid/, ['real madrid']],
+    [/barcelona/, ['barcelona', 'barca', 'barça']],
+    [/liverpool/, ['liverpool']],
+    [/arsenal/, ['arsenal']],
+    [/chelsea/, ['chelsea']],
+  ];
+  for (const [re, al] of A) if (re.test(n)) al.forEach((a) => out.add(norm(a).replace(/[^a-z0-9]+/g, ' ').trim()));
+  // "AC Milan" não pode casar com "Inter de Milão"
+  if (/inter/.test(n)) out.delete('milan');
+  return [...out].filter((a) => a.length >= 3);
+}
+/** Clubes da liga citados no título (e nas palavras-chave). "Como" só conta com inicial maiúscula (é palavra comum). */
+export function matchClubs(title: string, keywords: string | null | undefined, clubs: Array<{ smClubId: string; name: string }>): ClubMatch[] {
+  const raw = `${title} ${keywords ?? ''}`;
+  const t = ` ${norm(raw).replace(/[^a-z0-9]+/g, ' ')} `;
+  const out = new Map<string, ClubMatch>();
+  for (const c of clubs) {
+    for (const a of clubAliases(c.name)) {
+      if (!t.includes(` ${a} `)) continue;
+      if (a === 'como' && !/(^|[^\p{L}])Como([^\p{L}]|$)/u.test(raw.replace(/^Como\b/, ''))) continue;
+      if (a === 'paris' && /saint germain/.test(t) === false && !/\bPSG\b|Paris(?! Saint)/.test(raw)) continue;
+      if (a === 'inter' && /inter de|internacional/.test(t) && !/inter de milao/.test(t)) continue;
+      if (a === 'villa' && !/aston villa/.test(t)) continue;
+      out.set(c.smClubId, { smClubId: c.smClubId, club: c.name });
+      break;
+    }
+  }
+  return [...out.values()];
 }

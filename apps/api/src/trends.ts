@@ -1,4 +1,4 @@
-import { cleanHeadline, extractHeadlines, isFeed, matchPlayers, parseFeed, robotsAllows, type Headline, type RosterPlayer } from '@sm/core';
+import { cleanHeadline, extractHeadlines, isFeed, isNewsSitemap, matchClubs, matchPlayers, parseFeed, parseNewsSitemap, robotsAllows, type Headline, type RosterPlayer } from '@sm/core';
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -74,7 +74,9 @@ async function readSource(url: string): Promise<{ status: Status; error: string 
     if (r.status === 401 || r.status === 403 || r.status === 429 || r.status === 451) return { status: 'bloqueado', error: `O site recusou a leitura automática (HTTP ${r.status}). Use a importação por link ou print.`, items: [] };
     if (!r.ok) return { status: 'erro', error: `O site respondeu HTTP ${r.status}.`, items: [] };
     const body = await r.text();
-    const items = isFeed(body, r.headers.get('content-type') ?? '') ? parseFeed(body) : extractHeadlines(body, r.url || url);
+    // sitemap de notícias: o trecho depois de # filtra o caminho (ex.: …/latest.xml#/uefachampionsleague/)
+    const path = url.includes('#') ? decodeURIComponent(url.split('#')[1]!) : null;
+    const items = isNewsSitemap(body) ? parseNewsSitemap(body, path).slice(0, 80) : isFeed(body, r.headers.get('content-type') ?? '') ? parseFeed(body) : extractHeadlines(body, r.url || url);
     if (!items.length) return { status: 'sem_itens', error: 'A página abriu, mas as manchetes são montadas por script e não aparecem para leitura automática. Use a importação por link ou print.', items: [] };
     return { status: 'ok', error: null, items };
   } catch (e) {
@@ -88,25 +90,32 @@ export async function roster(ctx: AppContext, league: LeagueRow): Promise<Roster
   return view.divisions.flatMap((d) => d.players).map((p) => ({ name: p.name, smClubId: p.smClubId, clubName: (p.smClubId && clubName.get(p.smClubId)) || '' }));
 }
 
+export async function clubList(ctx: AppContext, leagueId: string) {
+  const { data } = await ctx.db.from('clubs').select('sm_club_id,name').eq('league_id', leagueId);
+  return ((data ?? []) as Array<{ sm_club_id: number | string; name: string }>).map((c) => ({ smClubId: String(c.sm_club_id), name: c.name }));
+}
+
 /** Lê as fontes ativas da liga e guarda as manchetes novas com o cruzamento. */
 export async function collectTrends(ctx: AppContext, league: LeagueRow): Promise<{ sources: number; added: number }> {
   const sources = must(await ctx.db.from('trend_sources').select('id,name,url,comp').eq('league_id', league.id).eq('active', true), 'fontes') as Array<{ id: string; name: string; url: string; comp: string | null }>;
   if (!sources.length) return { sources: 0, added: 0 };
   const players = await roster(ctx, league);
+  const leagueClubs = await clubList(ctx, league.id);
   let added = 0;
   for (const s of sources) {
     const r = await readSource(s.url);
     await ctx.db.from('trend_sources').update({ last_status: r.status, last_error: r.error, last_checked_at: new Date().toISOString(), last_count: r.items.length }).eq('id', s.id);
     if (!r.items.length) continue;
-    const rows = r.items.map((h) => ({ league_id: league.id, source_id: s.id, kind: 'noticia', url: h.url, title: cleanHeadline(h.title).slice(0, 300), source_name: s.name, published_at: h.published, matches: matchPlayers(h.title, players), image_url: h.image ?? null, comp: s.comp ?? null }));
+    const rows = r.items.map((h) => ({ league_id: league.id, source_id: s.id, kind: 'noticia', url: h.url, title: cleanHeadline(h.title).slice(0, 300), source_name: s.name, published_at: h.published, matches: matchPlayers(h.title, players), clubs: matchClubs(h.title, h.keywords, leagueClubs), keywords: h.keywords?.slice(0, 500) ?? null, image_url: h.image ?? null, comp: s.comp ?? null }));
     const ins = await ctx.db.from('trend_items').upsert(rows, { onConflict: 'league_id,url', ignoreDuplicates: true }).select('id');
     if (!ins.error) added += ins.data?.length ?? 0;
   }
   // recalcula o cruzamento das notícias recentes (elenco muda; regras de nome melhoram)
-  const recent = must(await ctx.db.from('trend_items').select('id,title,matches').eq('league_id', league.id).eq('kind', 'noticia').gte('created_at', new Date(Date.now() - 7 * 86400_000).toISOString()).limit(500), 'recentes') as Array<{ id: string; title: string; matches: unknown }>;
+  const recent = must(await ctx.db.from('trend_items').select('id,title,matches,clubs,keywords').eq('league_id', league.id).eq('kind', 'noticia').gte('created_at', new Date(Date.now() - 7 * 86400_000).toISOString()).limit(500), 'recentes') as Array<{ id: string; title: string; matches: unknown; clubs: unknown; keywords: string | null }>;
   for (const it of recent) {
     const m = matchPlayers(it.title, players);
-    if (JSON.stringify(m) !== JSON.stringify(it.matches ?? [])) await ctx.db.from('trend_items').update({ matches: m }).eq('id', it.id);
+    const c = matchClubs(it.title, it.keywords, leagueClubs);
+    if (JSON.stringify(m) !== JSON.stringify(it.matches ?? []) || JSON.stringify(c) !== JSON.stringify(it.clubs ?? [])) await ctx.db.from('trend_items').update({ matches: m, clubs: c }).eq('id', it.id);
   }
   // limpeza: notícias com mais de 30 dias (referências ficam)
   await ctx.db.from('trend_items').delete().eq('league_id', league.id).eq('kind', 'noticia').eq('favorite', false).lt('created_at', new Date(Date.now() - 30 * 86400_000).toISOString());

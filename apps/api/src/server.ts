@@ -1,6 +1,7 @@
 import { registerArteJogo } from './arteJogo.js';
 import { registerClubesEnquete } from './clubesEnquete.js';
 import { registerFriendlies } from './friendlies.js';
+import { registerUefaNews } from './uefaNews.js';
 import { registerPosJogo } from './posJogo.js';
 import { registerCraque } from './craque.js';
 import { registerEnquete } from './enquete.js';
@@ -72,6 +73,7 @@ export async function buildApp(ctx: AppContext) {
   registerArteJogo(app, ctx);
   registerClubesEnquete(app, ctx);
   registerFriendlies(app, ctx);
+  registerUefaNews(app, ctx);
   registerPosJogo(app, ctx);
   registerCraque(app, ctx);
   registerEnquete(app, ctx);

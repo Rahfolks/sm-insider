@@ -11,6 +11,7 @@ import { Memes } from './Memes';
 import { ArteJogo } from './ArteJogo';
 import { EnqueteClubes } from './EnqueteClubes';
 import { Amistosos } from './Amistosos';
+import { NoticiasUefa } from './NoticiasUefa';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
 import { MercadoDia } from './MercadoDia';
@@ -93,7 +94,16 @@ export function Inicio() {
 
 /* ---------- Criar ---------- */
 type TileT = { key: string; title: string; text: string; hot?: boolean };
-const GROUPS: Array<{ name: string; hint: string; tiles: TileT[] }> = [
+const GROUPS: Array<{ name: string; hint: string; tiles: TileT[]; themed?: boolean }> = [
+  {
+    name: 'UEFA de verdade',
+    hint: 'Notícias reais ligadas aos clubes e técnicos da liga',
+    themed: true,
+    tiles: [
+      { key: 'noticias-ucl', title: 'Notícias · Champions League', text: 'As notícias reais da UEFA Champions League ligadas aos clubes da liga e aos técnicos.', hot: true },
+      { key: 'noticias-uel', title: 'Notícias · Europa League', text: 'As notícias reais da UEFA Europa League ligadas aos clubes da liga e aos técnicos.', hot: true },
+    ],
+  },
   {
     name: 'Conversa',
     hint: 'Feito para o grupo responder e votar',
@@ -155,7 +165,7 @@ export function Criar() {
     return (
       <div className="wrap">
         <p className="lede">O que você quer publicar?</p>
-        {GROUPS.map((g) => (
+        {GROUPS.filter((g) => !g.themed || themeArt('assunto')).map((g) => (
           <section key={g.name} className="cgroup">
             <div className="cgroup-h"><h2>{g.name}</h2><span>{g.hint}</span></div>
             <div className={`tiles${themeArt('assunto') ? ' art-grid' : ''}`}>
@@ -200,6 +210,8 @@ export function Criar() {
   if (k === 'sorteio') return <>{back}<Sorteio /></>;
   if (k === 'clubes') return <>{back}<EnqueteClubes /></>;
   if (k === 'amistosos') return <>{back}<Amistosos /></>;
+  if (k === 'noticias-ucl') return <>{back}<NoticiasUefa comp="ucl" /></>;
+  if (k === 'noticias-uel') return <>{back}<NoticiasUefa comp="uel" /></>;
   if (k === 'enquetes') return <>{back}<EnquetesRodada /></>;
   if (k === 'setorista_fake') return <>{back}<Setorista /></>;
   if (k === 'stats') return <>{back}<Stats /></>;
