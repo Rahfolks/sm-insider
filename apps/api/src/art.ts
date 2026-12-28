@@ -737,6 +737,83 @@ function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${BW}" height="${BH}" viewBox="0 0 ${BW} ${BH}">${b}</svg>`;
 }
 
+
+/* ---------- Mercado do Dia nas ligas Champions: metade Champions (azul) à esquerda, metade Europa (preto e laranja) à direita ---------- */
+function mercadoSplitArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
+  const cx = W / 2;
+  const market = (s.market ?? []).slice(0, 10);
+  let b = `<defs>
+    <radialGradient id="msL" cx="28%" cy="35%" r="75%"><stop offset="0" stop-color="#1E46D8"/><stop offset="0.55" stop-color="#0B228A"/><stop offset="1" stop-color="#040C3D"/></radialGradient>
+    <radialGradient id="msR" cx="72%" cy="35%" r="75%"><stop offset="0" stop-color="#2A1408"/><stop offset="0.6" stop-color="#100804"/><stop offset="1" stop-color="#050302"/></radialGradient>
+    <linearGradient id="msO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A2A"/><stop offset="1" stop-color="#C2370A"/></linearGradient>
+    <linearGradient id="msT" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3E8BFF"/><stop offset="0.5" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FF7A1A"/></linearGradient>
+    <linearGradient id="msG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1FAE3B"/><stop offset="1" stop-color="#7BEA4E"/></linearGradient>
+    <linearGradient id="msRd" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#C21F1F"/><stop offset="1" stop-color="#FF5A3C"/></linearGradient>
+    <linearGradient id="msGrass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E3A1E" stop-opacity="0"/><stop offset="1" stop-color="#0B2A16" stop-opacity="0.9"/></linearGradient>
+    <filter id="msBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <clipPath id="msClipL"><path d="M0 0 H${cx + 70} L${cx - 70} ${H} H0Z"/></clipPath>
+    <clipPath id="msClipR"><path d="M${cx + 70} 0 H${W} V${H} H${cx - 70}Z"/></clipPath>
+  </defs>`;
+  // lado Champions: azul com arcos de luz
+  b += `<g clip-path="url(#msClipL)"><rect width="${W}" height="${H}" fill="url(#msL)"/>`;
+  for (let i = 0; i < 5; i++) b += `<circle cx="${cx * 0.55}" cy="${H * 0.58}" r="${260 + i * 130}" fill="none" stroke="#5C8BFF" stroke-width="${3 + i}" opacity="${0.2 - i * 0.035}"/>`;
+  b += `<path d="M-40 980 C 160 760, 380 640, 640 600" fill="none" stroke="#7BA4FF" stroke-width="10" opacity="0.35"/>`;
+  b += `</g>`;
+  // lado Europa: preto com faixas laranja em ângulo
+  b += `<g clip-path="url(#msClipR)"><rect width="${W}" height="${H}" fill="url(#msR)"/>`;
+  for (let i = 0; i < 11; i++) {
+    const o = i * 30;
+    b += `<path d="M${W + 220 - o} -40 L${W - 260 - o * 0.55} ${H * 0.42} L${W + 220 - o} ${H + 40}" fill="none" stroke="url(#msO)" stroke-width="${i % 3 === 0 ? 8 : 3}" opacity="${(0.85 - i * 0.065).toFixed(2)}"/>`;
+  }
+  b += `</g>`;
+  // costura de luz entre os dois lados
+  b += `<line x1="${cx + 70}" y1="0" x2="${cx - 70}" y2="${H}" stroke="#FFFFFF" stroke-width="10" opacity="0.18" filter="url(#msBlur)"/><line x1="${cx + 70}" y1="0" x2="${cx - 70}" y2="${H}" stroke="#FFFFFF" stroke-width="2" opacity="0.5"/>`;
+  // refletores do estádio
+  for (const [x, y, r] of [[120, 120, 46], [230, 90, 34], [330, 150, 26], [W - 120, 120, 46], [W - 230, 90, 34], [W - 330, 150, 26]] as const) b += `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFFFFF" opacity="0.5" filter="url(#msBlur)"/><circle cx="${x}" cy="${y}" r="${r * 0.28}" fill="#FFFFFF" opacity="0.9"/>`;
+  b += `<rect y="${H * 0.62}" width="${W}" height="${H * 0.38}" fill="url(#msGrass)"/>`;
+  // ícones de cada lado
+  const ucl = brandAsset('ucl-icon.png', 'image/png'), uel = brandAsset('uel-icon.png', 'image/png');
+  if (ucl) b += `<image href="${ucl}" x="${PAD}" y="210" width="110" height="110" preserveAspectRatio="xMidYMid meet"/>`;
+  if (uel) b += `<image href="${uel}" x="${W - PAD - 110}" y="210" width="110" height="110" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text('CHAMPIONS', PAD + 55, 352, { font: F.bold, size: 22, anchor: 'middle', fill: '#BFD3FF', tracking: 0.14 });
+  b += text('EUROPA', W - PAD - 55, 352, { font: F.bold, size: 22, anchor: 'middle', fill: '#FFC79A', tracking: 0.14 });
+  // setas de transferência
+  const ay = 300;
+  b += `<path d="M${cx - 150} ${ay + 40} C ${cx - 100} ${ay - 40}, ${cx + 40} ${ay - 56}, ${cx + 96} ${ay - 28} L ${cx + 84} ${ay - 70} L ${cx + 170} ${ay - 18} L ${cx + 88} ${ay + 30} L ${cx + 92} ${ay - 4} C ${cx + 30} ${ay - 22}, ${cx - 80} ${ay - 6}, ${cx - 150} ${ay + 40}Z" fill="url(#msG)"/>`;
+  b += `<path d="M${cx + 150} ${ay + 40} C ${cx + 100} ${ay + 120}, ${cx - 40} ${ay + 136}, ${cx - 96} ${ay + 108} L ${cx - 84} ${ay + 150} L ${cx - 170} ${ay + 98} L ${cx - 88} ${ay + 50} L ${cx - 92} ${ay + 84} C ${cx - 30} ${ay + 102}, ${cx + 80} ${ay + 86}, ${cx + 150} ${ay + 40}Z" fill="url(#msRd)"/>`;
+  // data e título
+  b += text(up(s.kicker.replace(/^mercado do dia\s*·?\s*/i, '') || s.kicker), cx, 168, { font: F.bold, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.18, opacity: 0.9 });
+  b += text('MERCADO', cx, 610, { font: F.popBold, size: 168, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 90 });
+  b += text('DO DIA', cx, 760, { font: F.popBold, size: 150, anchor: 'middle', fill: 'url(#msT)', maxWidth: W - 120 });
+  b += `<rect x="${cx - 120}" y="796" width="240" height="7" rx="3" fill="url(#msT)"/>`;
+  // manchete do dia
+  const hl = wrap(s.headline, F.semi, 46, W - PAD * 2 - 40, 2);
+  hl.forEach((l, i) => (b += text(up(l), cx, 862 + i * 50, { font: F.semi, size: 46, anchor: 'middle', fill: '#FFFFFF' })));
+  if (s.sub) b += text(s.sub, cx, 862 + hl.length * 50 + 6, { font: F.body, size: 26, anchor: 'middle', fill: '#C9D2DE', maxWidth: W - PAD * 2 });
+  // faixa com os clubes que movimentaram o mercado
+  if (market.length) {
+    const rows = market.length > 5 ? 2 : 1;
+    const mh = rows === 2 ? 236 : 150;
+    const my = H - 70 - mh;
+    b += `<rect x="${PAD - 16}" y="${my}" width="${W - PAD * 2 + 32}" height="${mh}" rx="22" fill="#05070C" fill-opacity="0.82" stroke="url(#msT)" stroke-width="3"/>`;
+    b += text('MOVIMENTANDO O MERCADO', PAD + 6, my + 36, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.14, opacity: 0.85 });
+    b += text(`${market.length} CLUBE${market.length === 1 ? '' : 'S'}`, W - PAD - 6, my + 36, { font: F.bold, size: 22, anchor: 'end', fill: '#FFD23F', tracking: 0.1 });
+    const perRow = Math.ceil(market.length / rows);
+    const cellW = (W - PAD * 2) / perRow;
+    market.forEach((m, i) => {
+      const row = Math.floor(i / perRow), col = i % perRow;
+      const inRow = Math.min(perRow, market.length - row * perRow);
+      const x0 = PAD + (W - PAD * 2 - inRow * cellW) / 2;
+      const mx = x0 + col * cellW + cellW / 2, mcy = my + 78 + row * 86;
+      b += `<circle cx="${mx}" cy="${mcy}" r="28" fill="#FFFFFF"/>` + crest(m.crest, m.name, mx, mcy, 42);
+      b += text(up(m.name), mx, mcy + 48, { font: F.bold, size: 18, anchor: 'middle', fill: '#E6EAF0', maxWidth: cellW - 12 });
+    });
+  }
+  b += text(up(s.footer), PAD, H - 28, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.12, opacity: 0.7 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - PAD, H - 28, { font: F.bold, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
 /* ---------- Jornal da Rodada: capa de jornal em papel ---------- */
 const PAPER = { bg: '#F2EDE3', ink: '#15130F', soft: '#5C564B', rule: '#15130F', box: '#E7E0D2' };
 
@@ -3462,6 +3539,9 @@ export function capaPrompt(scene: CapaScene, a: string[], b: string[], mood?: Ca
 }
 
 export function artworkSvg(spec: ArtSpec): string {
+  if (spec.kind === 'capa' && spec.mood === 'mercado' && (spec as { split?: boolean }).split) {
+    return mercadoSplitArt(spec);
+  }
   if (spec.kind === 'painel') return painelArt(spec);
   if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;

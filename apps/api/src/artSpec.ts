@@ -229,6 +229,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
           (md.clubs ?? []).slice(0, 10).map(async (cid) => ref(view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === cid)?.name ?? '', cid)),
         ).then((l) => l.filter((x) => x.name)),
         marketLabel: 'Movimentando o mercado',
+        // liga com divisões Champions/Europa: capa dividida (azul × preto e laranja) no lugar do escudo
+        split: view.divisions.length >= 2 && /champions/i.test(leagueName),
         mood: 'mercado',
         colors: [cc[0] ?? '#2FD07F', cc[1] ?? cc[0] ?? '#0B3D2E'],
         scene: 'news',
