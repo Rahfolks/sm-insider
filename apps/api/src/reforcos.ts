@@ -218,9 +218,8 @@ export function reforcoLine(r: Reforco): string {
 }
 
 export function reforcosBody(clubs: ClubReforcos[], o: { division: string; compName: string; mode: 'completo' | 'resumo'; tags: boolean; from: string | null; to: string | null; vote: boolean }) {
-  const icon = o.division === '2' ? '🟠' : '🔵';
-  const lines = [`🔄 *${o.compName.toUpperCase()} · REFORÇOS DE CADA CLUBE*`, `_${o.from && o.to && o.from !== o.to ? `Mercado de ${ddmm(o.from)} a ${ddmm(o.to)}` : o.to ? `Mercado até ${ddmm(o.to)}` : 'Mercado'} · tudo que foi fechado no jogo_`, ''];
-  lines[0] = `${icon} ${lines[0]}`;
+  const icon = o.division === '2' ? '🟠' : o.division === '1' ? '🔵' : '🔄';
+  const lines = [`${icon} *${o.compName.toUpperCase()} · REFORÇOS DE CADA CLUBE*`, `_${o.from && o.to && o.from !== o.to ? `Mercado de ${ddmm(o.from)} a ${ddmm(o.to)}` : o.to ? `Mercado até ${ddmm(o.to)}` : 'Mercado'} · tudo que foi fechado no jogo_`, ''];
   const empty: string[] = [];
   let anyPending = false;
   let anyDisputed = false;
