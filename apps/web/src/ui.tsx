@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { FormResult, LeagueView, Match, StandingRow } from '@sm/core';
 
 /* ---------- ícones ---------- */
@@ -131,6 +131,40 @@ export const ErrorBox = ({ error, retry }: { error: string; retry?: () => void }
 
 /* ---------- toasts ---------- */
 type Toast = { id: number; msg: string; err?: boolean };
+
+/** Confirmação dentro do app. O navegador embutido do Claude (e alguns apps) bloqueia o confirm() do navegador, e o clique não fazia nada. */
+type ConfirmReq = { msg: string; ok: string; res: (v: boolean) => void };
+let openConfirm: ((r: ConfirmReq) => void) | null = null;
+export function askConfirm(msg: string, ok = 'Confirmar'): Promise<boolean> {
+  if (!openConfirm) return Promise.resolve(false);
+  return new Promise((res) => openConfirm!({ msg, ok, res }));
+}
+function ConfirmHost() {
+  const [req, setReq] = useState<ConfirmReq | null>(null);
+  useEffect(() => {
+    openConfirm = (r) => setReq(r);
+    return () => {
+      openConfirm = null;
+    };
+  }, []);
+  if (!req) return null;
+  const done = (v: boolean) => {
+    req.res(v);
+    setReq(null);
+  };
+  return (
+    <div role="dialog" aria-modal="true" onClick={() => done(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', display: 'grid', placeItems: 'center', zIndex: 1000, padding: 16 }}>
+      <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, width: '100%' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 16, lineHeight: 1.45 }}>{req.msg}</p>
+        <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+          <button className="btn" onClick={() => done(false)}>Cancelar</button>
+          <button className="btn pri" autoFocus onClick={() => done(true)}>{req.ok}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const ToastCtx = createContext<(msg: string, err?: boolean) => void>(() => undefined);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
@@ -142,6 +176,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
+      <ConfirmHost />
       <div className="toasts" aria-live="polite">
         {items.map((t) => (
           <div key={t.id} className={`toast ${t.err ? 'err' : ''}`}>

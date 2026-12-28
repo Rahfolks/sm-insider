@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, useAsync } from '../lib';
-import { Empty, ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
+import { askConfirm, Empty, ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
 
 type Item = {
   id: string;
@@ -53,9 +53,9 @@ export function Papo() {
   const items = data.data?.items ?? [];
   const pending = items.filter((i) => ['draft', 'approved'].includes(i.status));
   const g = ok.find((x) => x.id === gid);
-  const approve = () => {
+  const approve = async () => {
     if (!g) return toast('Escolha um grupo liberado.', true);
-    if (!confirm(when === 'now' ? `Aprovar e enviar agora ${pending.length} mensagem(ns) em "${g.name}", uma a cada 3 minutos?` : `Aprovar a pauta e agendar ${pending.length} mensagem(ns) em "${g.name}"?`)) return;
+    if (!(await askConfirm(when === 'now' ? `Aprovar e enviar agora ${pending.length} mensagem(ns) em "${g.name}", uma a cada 3 minutos?` : `Aprovar a pauta e agendar ${pending.length} mensagem(ns) em "${g.name}"?`))) return;
     return run(
       'approve',
       async () => {
@@ -120,7 +120,7 @@ export function Papo() {
                       <button
                         className="mini"
                         disabled={busy === `now:${it.id}` || !g}
-                        onClick={() => g && confirm(`Enviar agora em "${g.name}"?`) && run(`now:${it.id}`, () => api(`/content/${it.id}/papo-send-now`, { method: 'POST', body: { groupId: g.id } }), 'Mensagem enviada.')}
+                        onClick={() => g && void askConfirm(`Enviar agora em "${g.name}"?`, 'Enviar').then((ok) => { if (ok) void run(`now:${it.id}`, () => api(`/content/${it.id}/papo-send-now`, { method: 'POST', body: { groupId: g.id } }), 'Mensagem enviada.'); })}
                       >
                         {busy === `now:${it.id}` ? <span className="spin" /> : 'Enviar agora'}
                       </button>
@@ -166,7 +166,7 @@ export function Papo() {
           </section>
           <p className="sm faint">
             Não gostou de tudo?{' '}
-            <button className="linkbtn" disabled={busy === 'gen'} onClick={() => confirm('Refazer as mensagens ainda não aprovadas?') && run('gen', () => api(`/leagues/${league.id}/papo/generate`, { method: 'POST' }), 'Pauta refeita.')}>
+            <button className="linkbtn" disabled={busy === 'gen'} onClick={() => void askConfirm('Refazer as mensagens ainda não aprovadas?', 'Refazer').then((ok) => { if (ok) void run('gen', () => api(`/leagues/${league.id}/papo/generate`, { method: 'POST' }), 'Pauta refeita.'); })}>
               Refazer a pauta
             </button>
           </p>

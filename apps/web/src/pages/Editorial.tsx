@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { lastPlayedRound, nextRound, PROGRAMS, TONE_LABEL, TONES, type GenResult, type ProgramDef, type Tone } from '@sm/core';
 import { ago, api, ApiError, go, useAsync, useHash } from '../lib';
-import { atLeast, Empty, ErrorBox, Icon, Loading, MatchCard, Notice, Sheet, UTabs, useApp, useToast } from '../ui';
+import { askConfirm, atLeast, Empty, ErrorBox, Icon, Loading, MatchCard, Notice, Sheet, UTabs, useApp, useToast } from '../ui';
 import { STATUS_LABEL, type ContentRow } from './Insider';
 
 type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; listen: boolean; jid: string | null };
@@ -49,7 +49,7 @@ export function PublishPanel({ item, onDone }: { item: ContentRow; onDone: () =>
     if (mode === 'live' && liveBlock) return toast(liveBlock, true);
     const scheduledAt = when ? new Date(when).toISOString() : undefined;
     if (scheduledAt && new Date(scheduledAt) < new Date()) return toast('O horário precisa estar no futuro.', true);
-    if (mode === 'live' && !confirm(`Enviar de verdade para o grupo "${g.name}"?`)) return;
+    if (mode === 'live' && !(await askConfirm(`Enviar de verdade para o grupo "${g.name}"?`, 'Enviar agora'))) return;
     setBusy(true);
     try {
       const r = await api<{ status: string; reason?: string }>(`/content/${item.id}/publish`, { method: 'POST', body: { groupId: g.id, mode, scheduledAt, withArt } });
@@ -287,7 +287,7 @@ function PosJogoBatch({ items, onDone }: { items: Row[]; onDone: () => void }) {
   const g = ok.find((x) => x.id === gid);
   const send = async () => {
     if (!g) return toast('Escolha um grupo liberado.', true);
-    if (!confirm(`Aprovar e enviar ${items.length} pós-jogo(s) para "${g.name}", um a cada 3 minutos?`)) return;
+    if (!(await askConfirm(`Aprovar e enviar ${items.length} pós-jogo(s) para "${g.name}", um a cada 3 minutos?`, 'Aprovar e enviar'))) return;
     setBusy(true);
     try {
       const r = await api<{ scheduled: number; items: Array<{ status: string; error?: string }> }>(`/leagues/${league.id}/content/publish-batch`, { method: 'POST', body: { ids: items.map((c) => c.id), groupId: g.id, mode: 'live', spacingMin: 3 } });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, useAsync } from '../lib';
-import { ErrorBox, Icon, Loading, useApp, useToast } from '../ui';
+import { askConfirm, ErrorBox, Icon, Loading, useApp, useToast } from '../ui';
 import { approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
@@ -182,7 +182,7 @@ export function Sorteio() {
                 </span>
               )}
               <button className="btn" disabled={!!busy || d.status === 'done'} onClick={() => act('all')}>⏭ Revelar tudo</button>
-              {!d.published && <button className="btn" disabled={!!busy} onClick={() => { if (window.confirm('Reiniciar apaga o resultado lacrado e volta para os potes. Os links dos técnicos continuam os mesmos.')) void act('reset'); }}>↺ Reiniciar teste</button>}
+              {!d.published && <button className="btn" disabled={!!busy} onClick={() => void askConfirm('Reiniciar apaga o resultado lacrado e volta para os potes. Os links dos técnicos continuam os mesmos.', 'Reiniciar').then((ok) => { if (ok) void act('reset'); })}>↺ Reiniciar teste</button>}
             </div>
             {d.publicLink && (
               <p className="so-link">Link geral (para quem só quer assistir): <a href={d.publicLink} target="_blank" rel="noreferrer">abrir</a> · <button className="lnk" onClick={async () => toast((await copy(d.publicLink!)) ? 'Link copiado.' : d.publicLink!)}>copiar</button></p>
@@ -190,7 +190,7 @@ export function Sorteio() {
             {d.commit && <p className="so-commit">🔐 Código lacrado: <code>{d.commit.slice(0, 16)}…</code>{d.configHash && <> · Configuração: <code>{d.configHash.slice(0, 12)}…</code></>}</p>}
             {d.commit && !d.published && (
               <div style={{ marginTop: 8 }}>
-                <button className="btn pri" disabled={!!busy} onClick={() => { if (window.confirm('Publicar o código trava o sorteio: depois disso não dá para reiniciar nem mudar potes, técnicos ou regras. Publique quando for o sorteio de verdade.')) void act('publish'); }}>📢 Publicar código (trava o sorteio)</button>
+                <button className="btn pri" disabled={!!busy} onClick={() => void askConfirm('Publicar o código trava o sorteio: depois disso não dá para reiniciar nem mudar potes, técnicos ou regras. Publique quando for o sorteio de verdade.', 'Publicar código').then((ok) => { if (ok) void act('publish'); })}>📢 Publicar código (trava o sorteio)</button>
                 <button className="lnk" style={{ marginLeft: 8 }} onClick={async () => toast((await copy(`🔐 *SORTEIO LACRADO*\nCódigo do resultado: ${d.commit}\nConfiguração registrada: ${d.configHash ?? '-'}\n\nGuardem esses códigos. No fim a semente é revelada e qualquer um confere no link do sorteio que o resultado é exatamente esse.`)) ? 'Mensagem do código copiada.' : 'Não consegui copiar.')}>copiar mensagem do código</button>
               </div>
             )}

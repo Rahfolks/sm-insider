@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, useAsync } from '../lib';
-import { Empty, ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
+import { askConfirm, Empty, ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
 
 type Status = { driver: 'simulated' | 'baileys'; state: string; qr?: string; me?: string; lastError?: string; since: string };
 type Group = { id: string; name: string; kind: 'official' | 'test'; allowed: boolean; listen: boolean; jid: string | null };
@@ -128,8 +128,8 @@ export function WhatsApp() {
     }
   };
   const patch = async (g: Group, body: Partial<Group>) => {
-    if (body.jid !== undefined && body.jid !== g.jid && !confirm(`Trocar o grupo do WhatsApp de "${g.name}"? O cadastro passa a usar o nome do grupo escolhido e o envio fica bloqueado até você liberar de novo.`)) return;
-    if (body.allowed && g.kind === 'official' && !confirm(`Liberar o grupo oficial "${g.name}"? Envios reais continuam travados enquanto ALLOW_OFFICIAL_SEND=false no servidor.`)) return;
+    if (body.jid !== undefined && body.jid !== g.jid && !(await askConfirm(`Trocar o grupo do WhatsApp de "${g.name}"? O cadastro passa a usar o nome do grupo escolhido e o envio fica bloqueado até você liberar de novo.`))) return;
+    if (body.allowed && g.kind === 'official' && !(await askConfirm(`Liberar o grupo oficial "${g.name}"? Envios reais continuam travados enquanto ALLOW_OFFICIAL_SEND=false no servidor.`))) return;
     try {
       await api(`/groups/${g.id}`, { method: 'PATCH', body });
       groups.reload();
@@ -165,7 +165,7 @@ export function WhatsApp() {
             {st.driver === 'baileys' && (
               <div className="row">
                 {st.state !== 'connected' && <button className="btn pri auto" disabled={busy} onClick={() => call('/whatsapp/start')}>{st.state === 'qr' ? 'Gerar novo QR' : 'Conectar'}</button>}
-                {st.state !== 'disabled' && <button className="btn danger auto" disabled={busy} onClick={() => confirm('Desconectar o WhatsApp do servidor?') && call('/whatsapp/stop')}>Desconectar</button>}
+                {st.state !== 'disabled' && <button className="btn danger auto" disabled={busy} onClick={() => void askConfirm('Desconectar o WhatsApp do servidor?', 'Desconectar').then((ok) => { if (ok) void call('/whatsapp/stop'); })}>Desconectar</button>}
               </div>
             )}
             <Notice title="Integração não oficial">

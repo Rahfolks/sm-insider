@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AUTOPILOT_LABEL, DEFAULT_WEEK, PROGRAMS, type AutopilotMode } from '@sm/core';
 import { api, useAsync } from '../lib';
-import { ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
+import { askConfirm, ErrorBox, Loading, Notice, useApp, useToast } from '../ui';
 
 type Rule = { id?: string; weekday: number; run_at: string; enabled: boolean; group_id: string | null; programs: { key: string; name: string } };
 type Group = { id: string; name: string; kind: string; allowed: boolean };
@@ -33,7 +33,7 @@ export function Autopilot() {
   }, [data.data]);
 
   const setMode = async (mode: AutopilotMode) => {
-    if (mode === 'active' && !confirm('No modo Ativo o Autopilot publica sem revisão nos grupos liberados. Continuar?')) return;
+    if (mode === 'active' && !(await askConfirm('No modo Ativo o Autopilot publica sem revisão nos grupos liberados. Continuar?'))) return;
     try {
       await api(`/leagues/${league.id}/autopilot`, { method: 'PUT', body: { mode } });
       toast(`Autopilot: ${AUTOPILOT_LABEL[mode]}.`);
@@ -43,7 +43,7 @@ export function Autopilot() {
     }
   };
   const kill = async () => {
-    if (!confirm('Interromper agora? Pausa o Autopilot e cancela tudo que estiver na fila de envio.')) return;
+    if (!(await askConfirm('Interromper agora? Pausa o Autopilot e cancela tudo que estiver na fila de envio.', 'Interromper'))) return;
     try {
       const r = await api<{ cancelled: number }>(`/leagues/${league.id}/autopilot/kill`, { method: 'POST' });
       toast(`Interrompido. ${r.cancelled} envio(s) cancelado(s).`);

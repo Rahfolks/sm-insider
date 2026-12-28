@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ago, api, useAsync } from '../lib';
-import { atLeast, Icon, Sheet, useApp, useToast } from '../ui';
+import { askConfirm, atLeast, Icon, Sheet, useApp, useToast } from '../ui';
 import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
@@ -36,7 +36,7 @@ export function MercadoDia() {
   const s = st.data;
 
   const toggle = async (on: boolean) => {
-    if (!on && !confirm('Desligar apaga os anúncios já guardados. Continuar?')) return;
+    if (!on && !(await askConfirm('Desligar apaga os anúncios já guardados. Continuar?', 'Desligar'))) return;
     setBusy('toggle');
     try {
       await api(`/leagues/${league.id}/mercado-do-dia`, { method: 'PATCH', body: { enabled: on } });
