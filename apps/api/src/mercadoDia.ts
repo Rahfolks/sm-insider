@@ -170,6 +170,7 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
       day,
       count: rows.length,
       people: people.size,
+      senders: [...people.entries()].map(([k, p]) => ({ k, name: p.name, club: p.club, clubId: p.clubId ?? null, linked: !rows.find((r) => (r.coach_id ?? r.sender_hash) === k)?.coach_id ? false : true, count: rows.filter((r) => (r.coach_id ?? r.sender_hash) === k).length })),
       items: rows.slice(-40).reverse().map((r) => {
         const p = byKey.get(r.coach_id ?? r.sender_hash)!;
         return { at: r.received_at, name: p.name, club: p.club, text: r.text };
@@ -192,9 +193,38 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.body ?? {});
+    const b = z
+      .object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        /** quem entra no resumo (chave do remetente: id do técnico ou hash do número) */
+        include: z.array(z.string().max(64)).max(60).optional(),
+        /** remetente cujo clube vai em destaque na arte */
+        highlight: z.string().max(64).nullable().optional(),
+        /** remetente → técnico da liga (corrige quem anunciou e o clube vinculado) */
+        links: z.record(z.string().max(64), z.string().uuid()).optional(),
+      })
+      .parse(req.body ?? {});
     const league = await leagueOf(id);
-    const { day, rows, people } = await loadDay(ctx, league, b.date);
+    const loaded = await loadDay(ctx, league, b.date);
+    const { day, people } = loaded;
+    let rows = loaded.rows;
+    for (const [k, coachId] of Object.entries(b.links ?? {})) {
+      const p = people.get(k);
+      if (!p) continue;
+      const c = (await ctx.db.from('coaches').select('id,name,active,league_id').eq('id', coachId).maybeSingle()).data as { id: string; name: string; active: boolean | null; league_id: string } | null;
+      if (!c || c.league_id !== id) throw new HttpError(400, 'Técnico não é desta liga.');
+      const t = (await ctx.db.from('club_tenures').select('clubs(name,sm_club_id)').eq('league_id', id).eq('coach_id', coachId).is('ended_at', null).maybeSingle()).data as unknown as { clubs: { name: string; sm_club_id: string | null } | null } | null;
+      people.set(k, { key: p.key, name: c.name, club: t?.clubs?.name ?? null, clubId: t?.clubs?.sm_club_id ? String(t.clubs.sm_club_id) : null, tag: c.active !== false ? `@${c.name}` : null });
+      // grava o vínculo nos anúncios desse remetente, para os próximos resumos já saírem certos
+      const senderRows = rows.filter((r) => (r.coach_id ?? r.sender_hash) === k);
+      const hashes = [...new Set(senderRows.map((r) => r.sender_hash))];
+      if (hashes.length) await ctx.db.from('wa_market_talk').update({ coach_id: coachId }).eq('league_id', id).in('sender_hash', hashes);
+    }
+    if (b.include) {
+      const keep = new Set(b.include);
+      rows = rows.filter((r) => keep.has(r.coach_id ?? r.sender_hash));
+      for (const k of [...people.keys()]) if (!keep.has(k)) people.delete(k);
+    }
     if (!rows.length) throw new HttpError(400, league.market_talk ? 'Ainda não teve anúncio de mercado no grupo hoje.' : 'Ligue "Ler anúncios de mercado do grupo" para o app começar a juntar as negociações.');
 
     const list = [...people.values()];
@@ -237,12 +267,20 @@ export function registerMercadoDia(app: FastifyInstance, ctx: AppContext) {
     const body = composeMarketDay(day, items, list, closer, league.name);
     const poll = suggestMarketPoll(items, list);
     // clubes por número de anúncios: o mais ativo vira o destaque da capa
+    // conta pelo que entrou no resumo (itens); conversa que ficou de fora não decide o destaque
     const count = new Map<string, number>();
+    const byCode = new Map(list.map((p) => [p.key, p]));
+    for (const it of items) {
+      const id = byCode.get(it.p)?.clubId;
+      if (id) count.set(id, (count.get(id) ?? 0) + 10);
+    }
     for (const r of rows) {
       const id = people.get(r.coach_id ?? r.sender_hash)?.clubId;
       if (id) count.set(id, (count.get(id) ?? 0) + 1);
     }
-    const clubs = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    let clubs = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const hl = b.highlight ? people.get(b.highlight)?.clubId : null;
+    if (hl) clubs = [hl, ...clubs.filter((c) => c !== hl)];
     const saved = await saveContent(ctx, league, {
       program: 'mercado_do_dia',
       scope: {},

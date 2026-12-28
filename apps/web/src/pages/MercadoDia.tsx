@@ -5,7 +5,8 @@ import { EditBody, approveWithEdits } from './EditBody';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Status = { enabled: boolean; listening: string[]; day: string; count: number; people: number; items: Array<{ at: string; name: string; club: string | null; text: string }> };
+type Sender = { k: string; name: string; club: string | null; clubId: string | null; linked: boolean; count: number };
+type Status = { enabled: boolean; listening: string[]; day: string; count: number; people: number; senders?: Sender[]; items: Array<{ at: string; name: string; club: string | null; text: string }> };
 type Poll = { question: string; options: string[] };
 type Made = { id: string; title: string; body: string; messages: number; people: number; via: string; art: string | null; poll?: Poll | null; edited?: boolean };
 type Coaches = { clubs: Array<{ name: string; coach: { id: string; name: string } | null }> };
@@ -27,6 +28,9 @@ export function MercadoDia() {
   const [addCoach, setAddCoach] = useState('');
   const [addText, setAddText] = useState('');
   const [pollOn, setPollOn] = useState(true);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [highlight, setHighlight] = useState<string>('');
   const [pollQ, setPollQ] = useState('');
   const [pollOpts, setPollOpts] = useState('');
   const s = st.data;
@@ -47,7 +51,10 @@ export function MercadoDia() {
   const montar = async () => {
     setBusy('make');
     try {
-      const m = await api<Made>(`/leagues/${league.id}/mercado-do-dia`, { method: 'POST', body: {} });
+      const senders = st.data?.senders ?? [];
+      const include = senders.filter((x) => !off.has(x.k)).map((x) => x.k);
+      const m = await api<Made>(`/leagues/${league.id}/mercado-do-dia`, { method: 'POST', body: { include: senders.length ? include : undefined, links, highlight: highlight && !off.has(highlight) ? highlight : null } });
+      if (Object.keys(links).length) { setLinks({}); st.reload(); }
       setMade(m);
       setPollOn(!!m.poll);
       setPollQ(m.poll?.question ?? 'Quem fez o melhor mercado do dia?');
@@ -158,6 +165,35 @@ export function MercadoDia() {
             </div>
           ) : (
             <button className="btn auto" style={{ marginTop: 12 }} onClick={() => setAddOpen(true)}>+ Adicionar anúncio feito com arte</button>
+          )}
+          {(s.senders ?? []).length > 0 && (
+            <div className="stack" style={{ gap: 8, marginTop: 16 }}>
+              <div className="eyebrow">Técnicos e clubes no resumo</div>
+              <p className="sm muted" style={{ margin: 0 }}>Confira o clube vinculado de cada técnico. Desmarque quem não deve entrar, troque o técnico se o número estiver ligado à pessoa errada e escolha o clube em destaque na arte (⭐).</p>
+              {(s.senders ?? []).map((x) => {
+                const linkedId = links[x.k];
+                const pick = (coaches.data?.clubs ?? []).find((c) => c.coach?.id === linkedId);
+                const club = pick ? pick.name : x.club;
+                const name = pick ? pick.coach!.name : x.name;
+                const on = !off.has(x.k);
+                return (
+                  <div key={x.k} className="cq-vote" style={{ opacity: on ? 1 : 0.55 }}>
+                    <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                      <label className="check" style={{ margin: 0 }}>
+                        <input type="checkbox" checked={on} onChange={(e) => setOff((o) => { const n = new Set(o); if (e.target.checked) n.delete(x.k); else n.add(x.k); return n; })} />
+                        <b>{name}</b>&nbsp;<span className="muted">· {club ?? 'sem clube vinculado'}</span>&nbsp;<span className="faint sm">({x.count} anúncio{x.count === 1 ? '' : 's'})</span>
+                      </label>
+                      <button className={`btn sm${highlight === x.k ? ' pri' : ''}`} disabled={!on || !club} onClick={() => setHighlight(highlight === x.k ? '' : x.k)} title="Clube em destaque na arte">{highlight === x.k ? '⭐ Destaque da arte' : '☆ Destacar na arte'}</button>
+                    </div>
+                    <select className="in" style={{ marginTop: 6 }} value={linkedId ?? ''} onChange={(e) => setLinks((l) => { const n = { ...l }; if (e.target.value) n[x.k] = e.target.value; else delete n[x.k]; return n; })}>
+                      <option value="">{x.linked ? `Manter: ${x.name}${x.club ? ` · ${x.club}` : ''}` : 'Vincular a um técnico da liga…'}</option>
+                      {(coaches.data?.clubs ?? []).filter((c) => c.coach).map((c) => <option key={c.coach!.id} value={c.coach!.id}>{c.coach!.name} · {c.name}</option>)}
+                    </select>
+                  </div>
+                );
+              })}
+              {!highlight && <p className="sm faint" style={{ margin: 0 }}>Sem destaque escolhido, a arte usa o clube que mais anunciou.</p>}
+            </div>
           )}
           <div className="row" style={{ gap: 8, marginTop: 14 }}>
             <button className="btn pri" disabled={!s.count || !!busy} onClick={montar}>{busy === 'make' ? <><span className="spin" /> Montando…</> : 'Montar resumo de hoje'}</button>
