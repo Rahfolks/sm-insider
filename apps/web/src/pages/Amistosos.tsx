@@ -13,8 +13,8 @@ const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const label = (d: string) => `${WEEK[new Date(`${d}T12:00:00`).getDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const surname = (n: string) => {
-  const caps = n.split(/\s+/).filter((p) => p === p.toUpperCase() && /\p{L}/u.test(p)).join(' ');
-  return (caps || n).toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+  const caps = n.replace(/^\p{L}{1,2}\.\s*/u, '').split(/\s+/).filter((p) => p === p.toUpperCase() && /\p{L}/u.test(p)).join(' ');
+  return (caps || n.replace(/^\p{L}{1,2}\.\s*/u, '')).toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 };
 const goalsOf = (g: Game, id: string) => {
   const by = new Map<string, number[]>();

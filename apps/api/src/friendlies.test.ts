@@ -32,6 +32,8 @@ describe('amistosos', () => {
   it('monta o texto de resultados e da agenda', () => {
     const g: FriendlyGame = { fix: 1, date: '2026-12-27', played: true, home: { id: '1', name: 'Brighton', coach: 'Fernando' }, away: { id: '2', name: 'Juventus', coach: 'Wallace' }, hs: 1, as: 3, goals: parseCup(RESP, new Set(['1', '2']))[0]!.goals!, mom: { name: 'Francisco CONCEIÇÃO', rating: 8.4, club: '2' } };
     expect(shortScorer('Francisco CONCEIÇÃO')).toBe('Conceição');
+    expect(shortScorer('M.OLISE')).toBe('Olise');
+    expect(shortScorer('A.SAELEMAEKERS')).toBe('Saelemaekers');
     expect(sideGoals(g, '2')).toEqual(["Locatelli 7'", "Conceição 18' 61'"]);
     const res = friendliesBody('2026-12-27', [g], 'resultados', 'tecnicos', 'Champions League');
     expect(res).toContain('*Brighton* 1 × 3 *Juventus*');

@@ -31,7 +31,7 @@ export const ddmm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7
 export const weekday = (d: string | null) => (d ? WEEK[new Date(`${d}T12:00:00Z`).getUTCDay()] ?? '' : '');
 /** "Francisco CONCEIÇÃO" → "Conceição" (sobrenome em caixa normal). */
 export const shortScorer = (n: string) => {
-  const parts = n.trim().split(/\s+/);
+  const parts = n.trim().replace(/^\p{L}{1,2}\.\s*/u, '').split(/\s+/);
   const last = parts.filter((p) => p === p.toUpperCase() && /\p{L}/u.test(p)).join(' ') || parts.at(-1) || n;
   return last.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 };
