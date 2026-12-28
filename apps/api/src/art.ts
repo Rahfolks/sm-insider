@@ -286,7 +286,7 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
-  | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean }>; more: number; footer: string }
+  | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; footer: string }
   | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] }
   | { kind: 'confronto'; style: 'ucl' | 'uel'; top: string; venue: string | null; home: ClubRef & { goals: string[]; coach: string | null }; away: ClubRef & { goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string };
 
@@ -706,19 +706,27 @@ function reforcosClubeArt(s: Extract<ArtSpec, { kind: 'reforcos_clube' }>): stri
   b += text('QUEM CHEGOU', 58, top - 8, { font: F.bold, size: 22, fill: acc, tracking: 0.18 });
   rows.forEach((r, i) => {
     const y = top + 8 + i * rh, mid = y + rh / 2;
-    if (i % 2 === 0) b += `<rect x="58" y="${y}" width="${W - 116}" height="${rh}" rx="${uel ? 0 : 10}" fill="#FFFFFF" fill-opacity="0.05"/>`;
+    if (r.star) b += `<rect x="58" y="${y}" width="${W - 116}" height="${rh}" rx="${uel ? 0 : 10}" fill="#FFD23F" fill-opacity="0.14" stroke="#FFD23F" stroke-width="3"/>`;
+    else if (i % 2 === 0) b += `<rect x="58" y="${y}" width="${W - 116}" height="${rh}" rx="${uel ? 0 : 10}" fill="#FFFFFF" fill-opacity="0.05"/>`;
     const rr = Math.min(26, rh * 0.36);
     b += `<circle cx="${58 + 16 + rr}" cy="${mid}" r="${rr}" fill="${acc}"/>`;
     b += text(r.rating !== null ? String(r.rating) : '–', 58 + 16 + rr, mid + rr * 0.36, { font: F.black, size: rr * 1.0, anchor: 'middle', fill: uel ? '#111111' : '#FFFFFF' });
     const nx = 58 + 32 + rr * 2;
     const ns = Math.min(32, rh * 0.42);
     b += text(up(r.name), nx, mid - 2, { font: F.bold, size: ns, fill: '#FFFFFF', maxWidth: 420 });
-    b += text(`${r.pos}${r.from ? ` · de ${r.from}` : ''}`, nx, mid + ns * 0.78, { font: F.body, size: Math.min(21, rh * 0.28), fill: ink2, maxWidth: 470 });
+    if (r.star) {
+      const fz = Math.min(19, rh * 0.26), sy = mid + ns * 0.78 - fz * 0.36, sr = fz * 0.5;
+      let pts = '';
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? sr * 0.45 : sr; pts += `${(nx + sr + rr * Math.cos(a)).toFixed(1)},${(sy + rr * Math.sin(a)).toFixed(1)} `; }
+      b += `<polygon points="${pts}" fill="#FFD23F"/>`;
+      b += text(`PRINCIPAL CONTRATAÇÃO · ${r.pos}${r.from ? ` · de ${r.from}` : ''}`, nx + sr * 2 + 8, mid + ns * 0.78, { font: F.bold, size: fz, fill: '#FFD23F', tracking: 0.04, maxWidth: 500 });
+    }
+    else b += text(`${r.pos}${r.from ? ` · de ${r.from}` : ''}`, nx, mid + ns * 0.78, { font: F.body, size: Math.min(21, rh * 0.28), fill: ink2, maxWidth: 470 });
     if (r.announced) {
-      const tw = width('ANUNCIADO NO GRUPO', F.black, Math.min(18, rh * 0.25), 0.08) + 24;
-      b += `<rect x="${W - 74 - tw}" y="${mid - rh * 0.3}" width="${tw}" height="${rh * 0.34}" rx="${uel ? 0 : 6}" fill="#FFD23F"/>`;
-      b += text('ANUNCIADO NO GRUPO', W - 74 - tw / 2, mid - rh * 0.3 + rh * 0.24, { font: F.black, size: Math.min(18, rh * 0.25), anchor: 'middle', fill: '#111111', tracking: 0.08 });
-      b += text('FALTA SAIR NO JOGO', W - 74, mid + ns * 0.78, { font: F.bold, size: Math.min(17, rh * 0.24), anchor: 'end', fill: '#FFD23F', tracking: 0.08 });
+      const fs = Math.min(20, rh * 0.28);
+      const tw = width('FECHADO', F.black, fs, 0.1) + 28;
+      b += `<rect x="${W - 74 - tw}" y="${mid - rh * 0.2}" width="${tw}" height="${rh * 0.4}" rx="${uel ? 0 : 7}" fill="#2FCB45"/>`;
+      b += text('FECHADO', W - 74 - tw / 2, mid + fs * 0.36, { font: F.black, size: fs, anchor: 'middle', fill: '#0B1F10', tracking: 0.1 });
     } else
     b += text(r.price, W - 74, mid + (r.pending ? -2 : ns * 0.3), { font: F.bold, size: Math.min(28, rh * 0.36), anchor: 'end', fill: '#FFFFFF', maxWidth: 380 });
     if (r.pending) b += text('FALTA CONCLUIR', W - 74, mid + ns * 0.78, { font: F.bold, size: Math.min(17, rh * 0.24), anchor: 'end', fill: '#FFD23F', tracking: 0.08 });

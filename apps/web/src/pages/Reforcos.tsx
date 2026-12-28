@@ -4,7 +4,7 @@ import { Icon, Sheet, useApp, useToast } from '../ui';
 import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
-type Reforco = { id: string; label: string; pos: string; rating: number | null; age: number | null; from: string; fromLeague: boolean; fee: number | null; offers: string[]; status: 'concluida' | 'aceita'; disputed: boolean };
+type Reforco = { id: string; player: string; label: string; pos: string; rating: number | null; age: number | null; from: string; fromLeague: boolean; fee: number | null; offers: string[]; status: 'concluida' | 'aceita'; disputed: boolean };
 type Club = { smId: string; name: string; division: string; coach: { id: string; name: string } | null; arrivals: Reforco[]; departures: number; spent: number };
 type Anunciado = { player: string; label: string; pos: string; rating: number | null; from: string; at: string; by: string };
 type Data = { clubs: Club[]; total: number; from: string | null; to: string | null; anunciados?: Record<string, Anunciado[]> };
@@ -28,6 +28,7 @@ export function Reforcos() {
   const [vote, setVote] = useState(true);
   const [divPoll, setDivPoll] = useState(true);
   const [annOn, setAnnOn] = useState(true);
+  const [star, setStar] = useState<Record<string, string>>({});
   const annOf = (c: Club) => (annOn ? data.data?.anunciados?.[c.smId] ?? [] : []);
   const [pollKind, setPollKind] = useState<'nota' | 'melhor'>('nota');
   const [busyClub, setBusyClub] = useState<string | null>(null);
@@ -58,7 +59,7 @@ export function Reforcos() {
   const gerarClube = async (c: Club, poll: 'nenhuma' | 'nota' | 'melhor') => {
     setBusyClub(c.smId + poll);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/reforcos/club/${c.smId}/post`, { method: 'POST', body: { tags, art: true, poll, anunciados: annOn } });
+      const r = await api<Res>(`/leagues/${league.id}/reforcos/club/${c.smId}/post`, { method: 'POST', body: { tags, art: true, poll, anunciados: annOn, destaque: star[c.smId] } });
       setResDiv(null);
       setResClub(c.smId);
       setRes(r);
@@ -147,7 +148,7 @@ export function Reforcos() {
             </div>
           </div>
           <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={vote} onChange={(e) => { setVote(e.target.checked); setRes(null); }} /> Fechar o post da divisão com "quem fez o melhor mercado até agora?"</label>
-          <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={annOn} onChange={(e) => { setAnnOn(e.target.checked); setRes(null); }} /> 📣 Somar os reforços anunciados pelos técnicos no grupo que ainda não saíram no jogo</label>
+          <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={annOn} onChange={(e) => { setAnnOn(e.target.checked); setRes(null); }} /> ✅ Somar os reforços fechados que os técnicos anunciaram no grupo (ainda fora do jogo)</label>
           <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={divPoll} onChange={(e) => { setDivPoll(e.target.checked); setRes(null); }} /> 🗳️ Mandar junto a enquete do WhatsApp com os clubes da divisão</label>
           <div style={{ marginTop: 10 }}>
             <div className="eyebrow">Enquete de cada clube</div>
@@ -182,12 +183,13 @@ export function Reforcos() {
                       <img src={`/crests/${c.smId}.png`} alt="" width={28} height={28} style={{ objectFit: 'contain' }} onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <b>{c.name}</b> <span className="sm faint">· {c.coach?.name ?? 'sem técnico'}</span>
-                        <div className="sm muted">{c.arrivals.length ? `${c.arrivals.length} reforço${c.arrivals.length > 1 ? 's' : ''}${c.spent ? ` · ${money(c.spent)} gastos` : ''}${c.departures ? ` · ${c.departures} saída${c.departures > 1 ? 's' : ''}` : ''}` : ann.length ? '' : 'nenhum reforço ainda'}{ann.length ? <span style={{ color: '#B8860B', fontWeight: 600 }}>{c.arrivals.length ? ' · ' : ''}📣 {ann.length} anunciado{ann.length > 1 ? 's' : ''} no grupo</span> : null}</div>
+                        <div className="sm muted">{c.arrivals.length ? `${c.arrivals.length} reforço${c.arrivals.length > 1 ? 's' : ''}${c.spent ? ` · ${money(c.spent)} gastos` : ''}${c.departures ? ` · ${c.departures} saída${c.departures > 1 ? 's' : ''}` : ''}` : ann.length ? '' : 'nenhum reforço ainda'}{ann.length ? <span style={{ color: '#B8860B', fontWeight: 600 }}>{c.arrivals.length ? ' · ' : ''}✅ {ann.length} fechado{ann.length > 1 ? 's' : ''} no grupo</span> : null}</div>
                       </span>
                       {has ? <span className="sm faint">{isOpen ? '▲' : '▼'}</span> : null}
                     </button>
                     {has && (
                       <div className="row" style={{ gap: 6, marginTop: 8, paddingLeft: 38, flexWrap: 'wrap' }}>
+                        {star[c.smId] ? <span className="tag" style={{ alignSelf: 'center' }}>⭐ {star[c.smId]}</span> : <span className="sm faint" style={{ alignSelf: 'center' }}>Abra o clube e toque na ☆ para escolher a principal contratação</span>}
                         <button className="btn sm" disabled={busyClub !== null} onClick={() => gerarClube(c, 'nenhuma')}>{busyClub === c.smId + 'nenhuma' ? <><span className="spin" /> Gerando…</> : '🎨 Arte do clube'}</button>
                         <button className="btn sm" disabled={busyClub !== null} onClick={() => gerarClube(c, pollKind)}>{busyClub === c.smId + pollKind ? <><span className="spin" /> Gerando…</> : `🗳️ Arte + enquete (${pollKind === 'nota' ? 'nota' : 'melhor reforço'})`}</button>
                       </div>
@@ -197,12 +199,14 @@ export function Reforcos() {
                       <div className="stack" style={{ gap: 4, marginTop: 8, paddingLeft: 38 }}>
                         {ann.map((a) => (
                           <div key={'a' + a.player} className="sm">
+                            <button className="linkbtn" title="Principal contratação" onClick={() => setStar({ ...star, [c.smId]: star[c.smId] === a.player ? '' : a.player })} style={{ marginRight: 6 }}>{star[c.smId] === a.player ? '⭐' : '☆'}</button>
                             <b>{a.label}</b> <span className="faint">{[a.pos, a.rating].filter(Boolean).join(' · ')}</span>
-                            <div style={{ color: '#B8860B' }}>📣 anunciado por {a.by} no grupo · {new Date(a.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{a.from ? ` · hoje no ${a.from}` : ''} · falta sair no jogo</div>
+                            <div style={{ color: '#1E8E3E' }}>✅ fechado · anunciado por {a.by} no grupo em {new Date(a.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{a.from ? ` · vem do ${a.from}` : ''}</div>
                           </div>
                         ))}
                         {c.arrivals.map((r) => (
                           <div key={r.id} className="sm">
+                            <button className="linkbtn" title="Principal contratação" onClick={() => setStar({ ...star, [c.smId]: star[c.smId] === r.player ? '' : r.player })} style={{ marginRight: 6 }}>{star[c.smId] === r.player ? '⭐' : '☆'}</button>
                             <b>{r.label}</b> <span className="faint">{[r.pos, r.rating, r.age ? `${r.age} anos` : null].filter(Boolean).join(' · ')}</span>
                             <div className="muted">{r.from && r.from !== 'Passe livre' ? `${r.from} · ` : ''}{price(r)}{r.status === 'aceita' ? (r.disputed ? ' · ⏳ em disputa' : ' · ⏳ falta concluir') : ''}</div>
                           </div>

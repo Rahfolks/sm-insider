@@ -716,7 +716,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     }
 
     case 'reforcos': {
-      const rc = c.data.reforcoClube as { style: 'ucl' | 'uel'; club: string; name: string; coach: string | null; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean }>; more: number; comp?: string } | undefined;
+      const rc = c.data.reforcoClube as { style: 'ucl' | 'uel'; club: string; name: string; coach: string | null; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; comp?: string } | undefined;
       if (!rc) break;
       return { kind: 'reforcos_clube', style: rc.style, club: await ref(rc.name, rc.club), coach: rc.coach, kicker: 'Reforços', date: rc.date, count: rc.count, spent: rc.spent, departures: rc.departures, rows: rc.rows, more: rc.more, footer: `${rc.comp ?? leagueName} · Temporada ${season}` } as ArtSpec;
     }
