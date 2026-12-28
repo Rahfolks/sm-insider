@@ -741,76 +741,70 @@ function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
 /* ---------- Mercado do Dia nas ligas Champions: metade Champions (azul) à esquerda, metade Europa (preto e laranja) à direita ---------- */
 function mercadoSplitArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   const cx = W / 2;
-  const market = (s.market ?? []).slice(0, 10);
+  const star = (x: number, y: number, r: number, op: number) => {
+    const pts: string[] = [];
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.42 : r; pts.push(`${(x + rr * Math.cos(a)).toFixed(1)},${(y + rr * Math.sin(a)).toFixed(1)}`); }
+    return `<polygon points="${pts.join(' ')}" fill="#FFFFFF" opacity="${op}"/>`;
+  };
   let b = `<defs>
-    <radialGradient id="msL" cx="28%" cy="35%" r="75%"><stop offset="0" stop-color="#1E46D8"/><stop offset="0.55" stop-color="#0B228A"/><stop offset="1" stop-color="#040C3D"/></radialGradient>
-    <radialGradient id="msR" cx="72%" cy="35%" r="75%"><stop offset="0" stop-color="#2A1408"/><stop offset="0.6" stop-color="#100804"/><stop offset="1" stop-color="#050302"/></radialGradient>
-    <linearGradient id="msO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A2A"/><stop offset="1" stop-color="#C2370A"/></linearGradient>
-    <linearGradient id="msT" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3E8BFF"/><stop offset="0.5" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FF7A1A"/></linearGradient>
-    <linearGradient id="msG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1FAE3B"/><stop offset="1" stop-color="#7BEA4E"/></linearGradient>
-    <linearGradient id="msRd" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#C21F1F"/><stop offset="1" stop-color="#FF5A3C"/></linearGradient>
-    <linearGradient id="msGrass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E3A1E" stop-opacity="0"/><stop offset="1" stop-color="#0B2A16" stop-opacity="0.9"/></linearGradient>
-    <filter id="msBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
-    <clipPath id="msClipL"><path d="M0 0 H${cx + 70} L${cx - 70} ${H} H0Z"/></clipPath>
-    <clipPath id="msClipR"><path d="M${cx + 70} 0 H${W} V${H} H${cx - 70}Z"/></clipPath>
+    <radialGradient id="msBg" cx="50%" cy="38%" r="80%"><stop offset="0" stop-color="#121A2A"/><stop offset="0.6" stop-color="#070A12"/><stop offset="1" stop-color="#030408"/></radialGradient>
+    <radialGradient id="msBlue" cx="0%" cy="45%" r="70%"><stop offset="0" stop-color="#1F4FFF" stop-opacity="0.75"/><stop offset="0.5" stop-color="#0E2A9E" stop-opacity="0.35"/><stop offset="1" stop-color="#0E2A9E" stop-opacity="0"/></radialGradient>
+    <radialGradient id="msOrg" cx="100%" cy="45%" r="70%"><stop offset="0" stop-color="#FF6A00" stop-opacity="0.7"/><stop offset="0.5" stop-color="#9E3A00" stop-opacity="0.3"/><stop offset="1" stop-color="#9E3A00" stop-opacity="0"/></radialGradient>
+    <linearGradient id="msO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9A3C"/><stop offset="1" stop-color="#D9480F"/></linearGradient>
+    <linearGradient id="msT" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2F7BFF"/><stop offset="0.5" stop-color="#5FA8FF"/><stop offset="1" stop-color="#FF7A1A"/></linearGradient>
+    <linearGradient id="msG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#138A2C"/><stop offset="0.6" stop-color="#2FCB45"/><stop offset="1" stop-color="#8CF25A"/></linearGradient>
+    <linearGradient id="msRd" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A3161A"/><stop offset="0.6" stop-color="#E8332A"/><stop offset="1" stop-color="#FF6A4A"/></linearGradient>
+    <linearGradient id="msGrass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D3B1F" stop-opacity="0"/><stop offset="0.5" stop-color="#0C3019" stop-opacity="0.8"/><stop offset="1" stop-color="#06170C"/></linearGradient>
+    <linearGradient id="msBox" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0C1A4A" stop-opacity="0.92"/><stop offset="0.5" stop-color="#090C16" stop-opacity="0.92"/><stop offset="1" stop-color="#3A1806" stop-opacity="0.92"/></linearGradient>
+    <filter id="msBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="msSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.6"/></filter>
   </defs>`;
-  // lado Champions: azul com arcos de luz
-  b += `<g clip-path="url(#msClipL)"><rect width="${W}" height="${H}" fill="url(#msL)"/>`;
-  for (let i = 0; i < 5; i++) b += `<circle cx="${cx * 0.55}" cy="${H * 0.58}" r="${260 + i * 130}" fill="none" stroke="#5C8BFF" stroke-width="${3 + i}" opacity="${0.2 - i * 0.035}"/>`;
-  b += `<path d="M-40 980 C 160 760, 380 640, 640 600" fill="none" stroke="#7BA4FF" stroke-width="10" opacity="0.35"/>`;
-  b += `</g>`;
-  // lado Europa: preto com faixas laranja em ângulo
-  b += `<g clip-path="url(#msClipR)"><rect width="${W}" height="${H}" fill="url(#msR)"/>`;
-  for (let i = 0; i < 11; i++) {
-    const o = i * 30;
-    b += `<path d="M${W + 220 - o} -40 L${W - 260 - o * 0.55} ${H * 0.42} L${W + 220 - o} ${H + 40}" fill="none" stroke="url(#msO)" stroke-width="${i % 3 === 0 ? 8 : 3}" opacity="${(0.85 - i * 0.065).toFixed(2)}"/>`;
-  }
-  b += `</g>`;
-  // costura de luz entre os dois lados
-  b += `<line x1="${cx + 70}" y1="0" x2="${cx - 70}" y2="${H}" stroke="#FFFFFF" stroke-width="10" opacity="0.18" filter="url(#msBlur)"/><line x1="${cx + 70}" y1="0" x2="${cx - 70}" y2="${H}" stroke="#FFFFFF" stroke-width="2" opacity="0.5"/>`;
-  // refletores do estádio
-  for (const [x, y, r] of [[120, 120, 46], [230, 90, 34], [330, 150, 26], [W - 120, 120, 46], [W - 230, 90, 34], [W - 330, 150, 26]] as const) b += `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFFFFF" opacity="0.5" filter="url(#msBlur)"/><circle cx="${x}" cy="${y}" r="${r * 0.28}" fill="#FFFFFF" opacity="0.9"/>`;
-  b += `<rect y="${H * 0.62}" width="${W}" height="${H * 0.38}" fill="url(#msGrass)"/>`;
-  // ícones de cada lado
+  // estádio à noite
+  b += `<rect width="${W}" height="${H}" fill="url(#msBg)"/>`;
+  for (let r = 0; r < 6; r++) b += `<path d="M-40 ${420 + r * 46} Q ${cx} ${360 + r * 40} ${W + 40} ${420 + r * 46}" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="${0.05 - r * 0.006}"/>`;
+  for (let i = 0; i < 70; i++) { const x = (i * 157) % W, y = 380 + ((i * 89) % 260); b += `<circle cx="${x}" cy="${y}" r="${1 + (i % 3) * 0.6}" fill="#FFE7B0" opacity="${0.12 + (i % 4) * 0.05}"/>`; }
+  // lado Champions: brilho azul e estrelas
+  b += `<rect width="${W}" height="${H}" fill="url(#msBlue)"/>`;
+  [[90, 470, 26], [190, 560, 16], [70, 640, 18], [250, 450, 12], [150, 720, 10], [300, 620, 9], [40, 540, 10], [220, 790, 13]].forEach(([x, y, r], i) => (b += star(x, y, r, 0.85 - i * 0.07)));
+  b += `<path d="M-60 900 C 120 760, 260 700, 420 690" fill="none" stroke="#6E9BFF" stroke-width="6" opacity="0.35"/><path d="M-60 950 C 140 820, 300 760, 470 750" fill="none" stroke="#6E9BFF" stroke-width="3" opacity="0.25"/>`;
+  // lado Europa: brilho laranja e chevrons
+  b += `<rect width="${W}" height="${H}" fill="url(#msOrg)"/>`;
+  for (let i = 0; i < 9; i++) { const o = i * 26; b += `<path d="M${W + 60 - o} 380 L${W - 180 - o * 0.6} 600 L${W + 60 - o} 820" fill="none" stroke="url(#msO)" stroke-width="${i % 3 === 0 ? 7 : 3}" opacity="${(0.8 - i * 0.08).toFixed(2)}"/>`; }
+  // refletores
+  for (const [x, y, r] of [[150, 110, 50], [270, 80, 34], [380, 140, 24], [W - 150, 110, 50], [W - 270, 80, 34], [W - 380, 140, 24]] as const) b += `<circle cx="${x}" cy="${y}" r="${r}" fill="#FFFFFF" opacity="0.45" filter="url(#msBlur)"/><circle cx="${x}" cy="${y}" r="${r * 0.3}" fill="#FFFFFF" opacity="0.95"/>`;
+  b += `<rect y="${H * 0.55}" width="${W}" height="${H * 0.45}" fill="url(#msGrass)"/>`;
+  // ícones dos dois torneios
   const ucl = brandAsset('ucl-icon.png', 'image/png'), uel = brandAsset('uel-icon.png', 'image/png');
-  if (ucl) b += `<image href="${ucl}" x="${PAD}" y="210" width="110" height="110" preserveAspectRatio="xMidYMid meet"/>`;
-  if (uel) b += `<image href="${uel}" x="${W - PAD - 110}" y="210" width="110" height="110" preserveAspectRatio="xMidYMid meet"/>`;
-  b += text('CHAMPIONS', PAD + 55, 352, { font: F.bold, size: 22, anchor: 'middle', fill: '#BFD3FF', tracking: 0.14 });
-  b += text('EUROPA', W - PAD - 55, 352, { font: F.bold, size: 22, anchor: 'middle', fill: '#FFC79A', tracking: 0.14 });
-  // setas de transferência
-  const ay = 300;
-  b += `<path d="M${cx - 150} ${ay + 40} C ${cx - 100} ${ay - 40}, ${cx + 40} ${ay - 56}, ${cx + 96} ${ay - 28} L ${cx + 84} ${ay - 70} L ${cx + 170} ${ay - 18} L ${cx + 88} ${ay + 30} L ${cx + 92} ${ay - 4} C ${cx + 30} ${ay - 22}, ${cx - 80} ${ay - 6}, ${cx - 150} ${ay + 40}Z" fill="url(#msG)"/>`;
-  b += `<path d="M${cx + 150} ${ay + 40} C ${cx + 100} ${ay + 120}, ${cx - 40} ${ay + 136}, ${cx - 96} ${ay + 108} L ${cx - 84} ${ay + 150} L ${cx - 170} ${ay + 98} L ${cx - 88} ${ay + 50} L ${cx - 92} ${ay + 84} C ${cx - 30} ${ay + 102}, ${cx + 80} ${ay + 86}, ${cx + 150} ${ay + 40}Z" fill="url(#msRd)"/>`;
-  // data e título
-  b += text(up(s.kicker.replace(/^mercado do dia\s*·?\s*/i, '') || s.kicker), cx, 168, { font: F.bold, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.18, opacity: 0.9 });
-  b += text('MERCADO', cx, 610, { font: F.popBold, size: 168, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 90 });
-  b += text('DO DIA', cx, 760, { font: F.popBold, size: 150, anchor: 'middle', fill: 'url(#msT)', maxWidth: W - 120 });
-  b += `<rect x="${cx - 120}" y="796" width="240" height="7" rx="3" fill="url(#msT)"/>`;
-  // manchete do dia
-  const hl = wrap(s.headline, F.semi, 46, W - PAD * 2 - 40, 2);
-  hl.forEach((l, i) => (b += text(up(l), cx, 862 + i * 50, { font: F.semi, size: 46, anchor: 'middle', fill: '#FFFFFF' })));
-  if (s.sub) b += text(s.sub, cx, 862 + hl.length * 50 + 6, { font: F.body, size: 26, anchor: 'middle', fill: '#C9D2DE', maxWidth: W - PAD * 2 });
-  // faixa com os clubes que movimentaram o mercado
-  if (market.length) {
-    const rows = market.length > 5 ? 2 : 1;
-    const mh = rows === 2 ? 236 : 150;
-    const my = H - 70 - mh;
-    b += `<rect x="${PAD - 16}" y="${my}" width="${W - PAD * 2 + 32}" height="${mh}" rx="22" fill="#05070C" fill-opacity="0.82" stroke="url(#msT)" stroke-width="3"/>`;
-    b += text('MOVIMENTANDO O MERCADO', PAD + 6, my + 36, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.14, opacity: 0.85 });
-    b += text(`${market.length} CLUBE${market.length === 1 ? '' : 'S'}`, W - PAD - 6, my + 36, { font: F.bold, size: 22, anchor: 'end', fill: '#FFD23F', tracking: 0.1 });
-    const perRow = Math.ceil(market.length / rows);
-    const cellW = (W - PAD * 2) / perRow;
-    market.forEach((m, i) => {
-      const row = Math.floor(i / perRow), col = i % perRow;
-      const inRow = Math.min(perRow, market.length - row * perRow);
-      const x0 = PAD + (W - PAD * 2 - inRow * cellW) / 2;
-      const mx = x0 + col * cellW + cellW / 2, mcy = my + 78 + row * 86;
-      b += `<circle cx="${mx}" cy="${mcy}" r="28" fill="#FFFFFF"/>` + crest(m.crest, m.name, mx, mcy, 42);
-      b += text(up(m.name), mx, mcy + 48, { font: F.bold, size: 18, anchor: 'middle', fill: '#E6EAF0', maxWidth: cellW - 12 });
-    });
-  }
-  b += text(up(s.footer), PAD, H - 28, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.12, opacity: 0.7 });
-  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - PAD, H - 28, { font: F.bold, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
+  if (ucl) b += `<image href="${ucl}" x="${PAD - 6}" y="196" width="96" height="96" preserveAspectRatio="xMidYMid meet"/>`;
+  if (uel) b += `<image href="${uel}" x="${W - PAD - 90}" y="196" width="96" height="96" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text('CHAMPIONS', PAD + 42, 320, { font: F.bold, size: 20, anchor: 'middle', fill: '#BFD3FF', tracking: 0.14 });
+  b += text('EUROPA', W - PAD - 42, 320, { font: F.bold, size: 20, anchor: 'middle', fill: '#FFC79A', tracking: 0.14 });
+  // data
+  const day = up(s.kicker.replace(/^mercado do dia\s*·?\s*/i, '') || s.kicker);
+  b += `<rect x="${cx - 110}" y="96" width="220" height="50" rx="25" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>`;
+  b += text(day, cx, 131, { font: F.bold, size: 26, anchor: 'middle', fill: '#FFFFFF', tracking: 0.16 });
+  // setas de transferência (grandes, centradas)
+  const ay = 330;
+  b += `<g filter="url(#msSh)">`;
+  b += `<path d="M${cx - 190} ${ay + 50} C ${cx - 130} ${ay - 50}, ${cx + 40} ${ay - 72}, ${cx + 116} ${ay - 36} L ${cx + 100} ${ay - 92} L ${cx + 214} ${ay - 22} L ${cx + 108} ${ay + 40} L ${cx + 112} ${ay - 4} C ${cx + 34} ${ay - 28}, ${cx - 100} ${ay - 8}, ${cx - 190} ${ay + 50}Z" fill="url(#msG)"/>`;
+  b += `<path d="M${cx + 190} ${ay + 60} C ${cx + 130} ${ay + 160}, ${cx - 40} ${ay + 182}, ${cx - 116} ${ay + 146} L ${cx - 100} ${ay + 202} L ${cx - 214} ${ay + 132} L ${cx - 108} ${ay + 70} L ${cx - 112} ${ay + 114} C ${cx - 34} ${ay + 138}, ${cx + 100} ${ay + 118}, ${cx + 190} ${ay + 60}Z" fill="url(#msRd)"/>`;
+  b += `</g>`;
+  // título
+  b += `<g filter="url(#msSh)">`;
+  b += text('MERCADO', cx, 720, { font: F.popBold, size: 196, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 80 });
+  b += text('DO DIA', cx, 880, { font: F.popBold, size: 176, anchor: 'middle', fill: 'url(#msT)', maxWidth: W - 120 });
+  b += `</g>`;
+  b += `<rect x="${cx - 130}" y="914" width="260" height="8" rx="4" fill="url(#msT)"/>`;
+  // copy em destaque: a manchete do dia
+  const hl = wrap(up(s.headline), F.bold, 50, W - PAD * 2 - 80, 3);
+  const boxY = 976, boxH = 64 + hl.length * 56 + (s.sub ? 44 : 0) + 22;
+  b += `<rect x="${PAD - 10}" y="${boxY}" width="${W - PAD * 2 + 20}" height="${boxH}" rx="24" fill="url(#msBox)" stroke="url(#msT)" stroke-width="3" filter="url(#msSh)"/>`;
+  b += `<rect x="${cx - 150}" y="${boxY - 22}" width="300" height="44" rx="22" fill="url(#msT)"/>`;
+  b += text('DESTAQUE DO DIA', cx, boxY + 8, { font: F.bold, size: 22, anchor: 'middle', fill: '#FFFFFF', tracking: 0.16 });
+  hl.forEach((l, i) => (b += text(l, cx, boxY + 82 + i * 56, { font: F.bold, size: 50, anchor: 'middle', fill: '#FFFFFF' })));
+  if (s.sub) b += text(s.sub, cx, boxY + 82 + hl.length * 56 + 6, { font: F.body, size: 26, anchor: 'middle', fill: '#C9D2DE', maxWidth: W - PAD * 2 - 40 });
+  b += text(up(s.footer), PAD, H - 32, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.12, opacity: 0.7 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - PAD, H - 32, { font: F.bold, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
