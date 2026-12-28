@@ -282,6 +282,7 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
+  | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean }>; more: number; footer: string }
   | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] }
   | { kind: 'confronto'; style: 'ucl' | 'uel'; top: string; venue: string | null; home: ClubRef & { goals: string[]; coach: string | null }; away: ClubRef & { goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string };
 
@@ -656,6 +657,68 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`;
 }
 
+
+
+/* ---------- Reforços do clube: escudo, técnico, números do mercado e a lista de quem chegou ---------- */
+function reforcosClubeArt(s: Extract<ArtSpec, { kind: 'reforcos_clube' }>): string {
+  const uel = s.style === 'uel';
+  const cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const acc = uel ? '#FF6A13' : '#3E8BFF';
+  const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
+  let b = '';
+  if (uel) {
+    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
+    for (let i = 0; i < 7; i++) {
+      const o = i * 46;
+      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
+    }
+  } else {
+    b += `<defs><radialGradient id="rfg" cx="30%" cy="18%" r="85%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#rfg)"/>`;
+    for (let i = 0; i < 4; i++) b += `<circle cx="${W - 120}" cy="120" r="${180 + i * 120}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.18 - i * 0.035}"/>`;
+  }
+  // selo e data
+  const kw = width(up(s.kicker), F.black, 26, 0.16) + 48;
+  b += `<rect x="58" y="56" width="${kw}" height="44" rx="${uel ? 0 : 22}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
+  b += text(up(s.kicker), 58 + kw / 2, 87, { font: F.black, size: 26, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
+  b += text(up(s.date), W - 58, 87, { font: F.bold, size: 26, anchor: 'end', fill: ink2, tracking: 0.12 });
+  // escudo + clube
+  b += `<circle cx="150" cy="232" r="92" fill="#FFFFFF"/>` + crest(s.club.crest, s.club.name, 150, 232, 132);
+  b += text(up(s.club.name), 276, 230, { font: uel ? F.black : F.semi, size: 66, fill: '#FFFFFF', maxWidth: W - 276 - 58 });
+  if (s.coach) b += text(`Técnico: ${s.coach}`, 278, 282, { font: F.body, size: 30, fill: ink2, maxWidth: W - 278 - 58 });
+  // números
+  const stats: Array<[string, string]> = [[String(s.count), s.count === 1 ? 'REFORÇO' : 'REFORÇOS'], [s.spent, 'INVESTIDOS'], [String(s.departures), s.departures === 1 ? 'SAÍDA' : 'SAÍDAS']];
+  const sw = (W - 116 - 2 * 18) / 3;
+  stats.forEach(([v, l], i) => {
+    const x = 58 + i * (sw + 18);
+    b += `<rect x="${x}" y="356" width="${sw}" height="132" rx="${uel ? 0 : 16}" fill="${uel ? '#1C1C1E' : '#0A1E5E'}" stroke="${acc}" stroke-opacity="0.7" stroke-width="2"/>`;
+    b += text(v, x + sw / 2, 432, { font: F.black, size: 58, anchor: 'middle', fill: i === 1 ? (uel ? '#FF8A3D' : '#7FB2FF') : '#FFFFFF', maxWidth: sw - 24 });
+    b += text(l, x + sw / 2, 470, { font: F.bold, size: 20, anchor: 'middle', fill: ink2, tracking: 0.16 });
+  });
+  // lista de reforços
+  const rows = s.rows.slice(0, 10);
+  const top = 528, bottom = H - (s.more ? 150 : 118);
+  const rh = Math.min(76, Math.floor((bottom - top) / Math.max(rows.length, 1)));
+  b += text('QUEM CHEGOU', 58, top - 8, { font: F.bold, size: 22, fill: acc, tracking: 0.18 });
+  rows.forEach((r, i) => {
+    const y = top + 8 + i * rh, mid = y + rh / 2;
+    if (i % 2 === 0) b += `<rect x="58" y="${y}" width="${W - 116}" height="${rh}" rx="${uel ? 0 : 10}" fill="#FFFFFF" fill-opacity="0.05"/>`;
+    const rr = Math.min(26, rh * 0.36);
+    b += `<circle cx="${58 + 16 + rr}" cy="${mid}" r="${rr}" fill="${acc}"/>`;
+    b += text(r.rating !== null ? String(r.rating) : '–', 58 + 16 + rr, mid + rr * 0.36, { font: F.black, size: rr * 1.0, anchor: 'middle', fill: uel ? '#111111' : '#FFFFFF' });
+    const nx = 58 + 32 + rr * 2;
+    const ns = Math.min(32, rh * 0.42);
+    b += text(up(r.name), nx, mid - 2, { font: F.bold, size: ns, fill: '#FFFFFF', maxWidth: 420 });
+    b += text(`${r.pos}${r.from ? ` · de ${r.from}` : ''}`, nx, mid + ns * 0.78, { font: F.body, size: Math.min(21, rh * 0.28), fill: ink2, maxWidth: 470 });
+    b += text(r.price, W - 74, mid + (r.pending ? -2 : ns * 0.3), { font: F.bold, size: Math.min(28, rh * 0.36), anchor: 'end', fill: '#FFFFFF', maxWidth: 380 });
+    if (r.pending) b += text('FALTA CONCLUIR', W - 74, mid + ns * 0.78, { font: F.bold, size: Math.min(17, rh * 0.24), anchor: 'end', fill: '#FFD23F', tracking: 0.08 });
+  });
+  if (s.more) b += text(`+ ${s.more} reforço${s.more > 1 ? 's' : ''}`, cx, H - 112, { font: F.bold, size: 26, anchor: 'middle', fill: ink2 });
+  b += `<rect x="58" y="${H - 84}" width="${W - 116}" height="2" fill="${acc}" opacity="0.6"/>`;
+  b += text(up(s.footer), 58, H - 40, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.12, opacity: 0.75, maxWidth: 620 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 40, { font: F.bold, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.75 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
 
 /* ---------- Confronto (amistoso): cabeçalho de partida em banner, estilo noite azul ou preto com faixas laranja ---------- */
 function ballIcon(cx: number, cy: number, r: number, color: string): string {
@@ -3537,6 +3600,7 @@ export function artworkSvg(spec: ArtSpec): string {
     return mercadoSplitArt(spec);
   }
   if (spec.kind === 'painel') return painelArt(spec);
+  if (spec.kind === 'reforcos_clube') return reforcosClubeArt(spec);
   if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
@@ -3597,6 +3661,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return quotes(spec);
     case 'painel':
       return painelArt(spec);
+    case 'reforcos_clube':
+      return reforcosClubeArt(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':

@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, HttpError, requireRole } from './auth.js';
 import { coachIndex } from './central.js';
-import { saveContent } from './content.js';
+import { createArtwork, saveContent } from './content.js';
+import { loadLeagueView } from './leagueView.js';
 import { must, type AppContext } from './context.js';
 import { dealDate, type LeagueRow } from './sync.js';
 
@@ -266,6 +267,7 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
         mode: z.enum(['completo', 'resumo']).default('completo'),
         tags: z.boolean().default(true),
         vote: z.boolean().default(true),
+        poll: z.boolean().default(false),
         clubs: z.array(z.string()).max(40).optional(),
       })
       .parse(req.body ?? {});
@@ -279,6 +281,8 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
     const compName = b.division === 'all' ? br?.title ?? league.name : br?.divisions?.[b.division]?.title ?? br?.title ?? league.name;
     const body = reforcosBody(clubs, { division: b.division, compName, mode: b.mode, tags: b.tags, from: r.from, to: r.to, vote: b.vote });
     const title = `Reforços · ${compName}${r.to ? ` · até ${ddmm(r.to)}` : ''}`;
+    const withArrivals = clubs.filter((c) => c.arrivals.length);
+    const divPoll = b.poll && withArrivals.length >= 2 ? { question: 'Quem fez o melhor mercado até agora?', options: withArrivals.slice(0, 12).map((c) => c.name) } : null;
     const saved = await saveContent(ctx, league, {
       program: 'reforcos',
       scope: {},
@@ -289,11 +293,79 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
         plain: true,
         division: b.division === 'all' ? null : b.division,
         reforcos: { division: b.division, mode: b.mode, clubs: clubs.map((c) => ({ club: c.smId, n: c.arrivals.length, spent: c.spent })) },
+        ...(divPoll ? { poll: divPoll } : {}),
         topic: { key: `reforcos:${b.division}:${r.to ?? ''}`, title, kind: 'reforcos', coachIds: clubs.map((c) => c.coach?.id).filter(Boolean) },
       },
       missing: [],
       actorId: u.id,
     });
-    return { id: saved.id, title, body, art: null };
+    return { id: saved.id, title, body, art: null, poll: divPoll };
+  });
+
+  /** Post de um clube: arte com o resumo do mercado (reforços, gastos, saídas) e, se pedir, uma enquete. */
+  app.post('/leagues/:id/reforcos/club/:club/post', async (req) => {
+    const { id, club } = req.params as { id: string; club: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z
+      .object({
+        tags: z.boolean().default(true),
+        art: z.boolean().default(true),
+        poll: z.enum(['nenhuma', 'nota', 'melhor']).default('nenhuma'),
+      })
+      .parse(req.body ?? {});
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow & { branding?: { theme?: string; title?: string; divisions?: Record<string, { title?: string }> } };
+    const r = await loadReforcos(ctx, id);
+    const c = r.clubs.find((x) => x.smId === club);
+    if (!c) throw new HttpError(404, 'Clube não encontrado nesta liga.');
+    if (!c.arrivals.length) throw new HttpError(400, `${c.name} ainda não tem reforço.`);
+    const br = league.branding;
+    const compName = br?.divisions?.[c.division]?.title ?? br?.title ?? league.name;
+    const style: 'ucl' | 'uel' = c.division === '2' && br?.theme === 'ucl' ? 'uel' : 'ucl';
+    const who = c.coach ? (b.tags ? `@${c.coach.name}` : c.coach.name) : null;
+    const n = c.arrivals.length;
+    const head = [`🔄 *REFORÇOS · ${c.name.toLocaleUpperCase('pt-BR')}*`, who ? `Técnico: ${who}` : null, '', `📥 ${n} reforço${n > 1 ? 's' : ''} · 💰 ${c.spent ? money(c.spent) : '0'} investidos · 📤 ${c.departures} saída${c.departures === 1 ? '' : 's'}`].filter((x) => x !== null) as string[];
+    const lines = [...head, '', ...c.arrivals.map(reforcoLine)];
+    if (c.arrivals.some((a) => a.status === 'aceita')) lines.push('', '⏳ = oferta aceita, ainda não concluída');
+    let poll: { question: string; options: string[] } | null = null;
+    if (b.poll === 'nota') poll = { question: `Como você avalia o mercado do ${c.name}?`, options: ['🔥 Nota 10, montou um timaço', '👍 Bom, reforçou bem', '😐 Mediano, faltou peça', '👎 Fraco, gastou mal'] };
+    if (b.poll === 'melhor') {
+      const opts = [...new Set(c.arrivals.slice(0, 11).map((a) => `${a.label} (${a.pos}, ${a.rating ?? '–'})`))];
+      poll = opts.length >= 2 ? { question: `Qual o melhor reforço do ${c.name}?`, options: opts } : { question: `Como você avalia o mercado do ${c.name}?`, options: ['🔥 Nota 10, montou um timaço', '👍 Bom, reforçou bem', '😐 Mediano, faltou peça', '👎 Fraco, gastou mal'] };
+    }
+    if (poll) lines.push('', `🗳️ ${poll.question} Vota aí 👇`);
+    const body = lines.join('\n').trim();
+    const title = `Reforços · ${c.name}${r.to ? ` · até ${ddmm(r.to)}` : ''}`;
+    const rows = c.arrivals.slice(0, 10).map((a) => ({
+      name: a.label,
+      pos: a.pos,
+      rating: a.rating,
+      from: a.from === 'Passe livre' ? '' : a.from,
+      price: a.from === 'Passe livre' ? 'Passe livre' : !a.fee && a.offers.length ? `Troca: ${a.offers.join(' + ')}` : `${money(a.fee ?? 0)}${a.offers.length ? ` + ${a.offers.join(' + ')}` : ''}`,
+      pending: a.status === 'aceita',
+    }));
+    const saved = await saveContent(ctx, league, {
+      program: 'reforcos',
+      scope: {},
+      tone: 'jornalistico',
+      title,
+      body,
+      data: {
+        plain: true,
+        division: c.division,
+        reforcoClube: { style, club: c.smId, name: c.name, coach: c.coach?.name ?? null, date: r.to ? `Até ${ddmm(r.to)}` : '', count: n, spent: c.spent ? money(c.spent) : '0', departures: c.departures, rows, more: Math.max(0, n - rows.length), comp: compName },
+        ...(poll ? { poll } : {}),
+        topic: { key: `reforcos:club:${c.smId}:${r.to ?? ''}`, title, kind: 'reforcos', coachIds: c.coach ? [c.coach.id] : [] },
+      },
+      missing: [],
+      actorId: u.id,
+    });
+    let art: string | null = null;
+    if (b.art)
+      art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league), { ai: false }).catch((e) => {
+        ctx.log.warn({ err: (e as Error).message }, 'arte dos reforços falhou');
+        return null;
+      }))?.signedUrl ?? null;
+    return { id: saved.id, title, body, art, poll };
   });
 }

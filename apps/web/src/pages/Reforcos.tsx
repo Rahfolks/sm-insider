@@ -7,7 +7,8 @@ import type { ContentRow } from './Insider';
 type Reforco = { id: string; label: string; pos: string; rating: number | null; age: number | null; from: string; fromLeague: boolean; fee: number | null; offers: string[]; status: 'concluida' | 'aceita'; disputed: boolean };
 type Club = { smId: string; name: string; division: string; coach: { id: string; name: string } | null; arrivals: Reforco[]; departures: number; spent: number };
 type Data = { clubs: Club[]; total: number; from: string | null; to: string | null };
-type Res = { id: string; title: string; body: string; art: string | null };
+type Poll = { question: string; options: string[] } | null;
+type Res = { id: string; title: string; body: string; art: string | null; poll?: Poll };
 
 const money = (v: number) => (v >= 1e6 ? `${(v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi` : v >= 1e3 ? `${Math.round(v / 1e3)} mil` : String(v));
 const ddmm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
@@ -24,6 +25,10 @@ export function Reforcos() {
   const [mode, setMode] = useState<'completo' | 'resumo'>('completo');
   const [tags, setTags] = useState(true);
   const [vote, setVote] = useState(true);
+  const [divPoll, setDivPoll] = useState(true);
+  const [pollKind, setPollKind] = useState<'nota' | 'melhor'>('nota');
+  const [busyClub, setBusyClub] = useState<string | null>(null);
+  const [resClub, setResClub] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busyDiv, setBusyDiv] = useState<string | null>(null);
   const [resDiv, setResDiv] = useState<string | null>(null);
@@ -35,7 +40,8 @@ export function Reforcos() {
   const gerar = async (dv: string) => {
     setBusyDiv(dv);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/reforcos/post`, { method: 'POST', body: { division: dv, mode, tags, vote } });
+      const r = await api<Res>(`/leagues/${league.id}/reforcos/post`, { method: 'POST', body: { division: dv, mode, tags, vote, poll: divPoll } });
+      setResClub(null);
       setResDiv(dv);
       setRes(r);
       setBody(r.body);
@@ -44,6 +50,21 @@ export function Reforcos() {
       toast((e as Error).message, true);
     } finally {
       setBusyDiv(null);
+    }
+  };
+  const gerarClube = async (c: Club, poll: 'nenhuma' | 'nota' | 'melhor') => {
+    setBusyClub(c.smId + poll);
+    try {
+      const r = await api<Res>(`/leagues/${league.id}/reforcos/club/${c.smId}/post`, { method: 'POST', body: { tags, art: true, poll } });
+      setResDiv(null);
+      setResClub(c.smId);
+      setRes(r);
+      setBody(r.body);
+      setTimeout(() => document.getElementById('ref-previa')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusyClub(null);
     }
   };
   const enviar = async () => {
@@ -59,6 +80,26 @@ export function Reforcos() {
       setBusy(false);
     }
   };
+
+  const previa = res ? (<div id="ref-previa" style={{ marginTop: 16, paddingTop: 14, borderTop: '2px solid var(--line)' }}>
+                <h3 style={{ margin: '0 0 8px' }}>Prévia · {res.title}</h3>
+                {res.art ? <img src={res.art} alt="Arte dos reforços" style={{ width: '100%', maxWidth: 480, borderRadius: 14, display: 'block', marginBottom: 10 }} /> : null}
+                {res.poll ? (
+                  <div className="card" style={{ padding: 12, margin: '0 0 10px' }}>
+                    <div className="eyebrow">🗳️ Enquete que vai junto</div>
+                    <b>{res.poll.question}</b>
+                    <ul className="sm" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{res.poll.options.map((o) => <li key={o}>{o}</li>)}</ul>
+                  </div>
+                ) : null}
+                <label className="f">Mensagem (dá para editar)<textarea className="in" style={{ minHeight: 320 }} value={body} maxLength={12000} onChange={(e) => setBody(e.target.value)} /></label>
+                <p className="sm faint" style={{ margin: '0 0 8px' }}>{body.length.toLocaleString('pt-BR')} caracteres</p>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn pri" disabled={busy} onClick={enviar}>{busy ? <span className="spin" /> : 'Aprovar e enviar'}</button>
+                  <a className="btn" href="#fila">Deixar na Fila</a>
+                  <button className="btn" onClick={() => { void navigator.clipboard?.writeText(body).then(() => toast('Mensagem copiada.')).catch(() => toast('Não deu para copiar.', true)); }}>Copiar</button>
+                  <button className="btn" onClick={() => { setRes(null); setResClub(null); }}>Fechar prévia</button>
+                </div>
+              </div>) : null;
 
   const top = [...clubs].sort((a, b) => b.arrivals.length - a.arrivals.length)[0];
   const spender = [...clubs].sort((a, b) => b.spent - a.spent)[0];
@@ -102,7 +143,15 @@ export function Reforcos() {
               </div>
             </div>
           </div>
-          <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={vote} onChange={(e) => { setVote(e.target.checked); setRes(null); }} /> 🗳️ Fechar com "quem fez o melhor mercado até agora?"</label>
+          <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={vote} onChange={(e) => { setVote(e.target.checked); setRes(null); }} /> Fechar o post da divisão com "quem fez o melhor mercado até agora?"</label>
+          <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={divPoll} onChange={(e) => { setDivPoll(e.target.checked); setRes(null); }} /> 🗳️ Mandar junto a enquete do WhatsApp com os clubes da divisão</label>
+          <div style={{ marginTop: 10 }}>
+            <div className="eyebrow">Enquete de cada clube</div>
+            <div className="chips">
+              <button className={pollKind === 'nota' ? 'on' : ''} onClick={() => setPollKind('nota')}>Nota do mercado</button>
+              <button className={pollKind === 'melhor' ? 'on' : ''} onClick={() => setPollKind('melhor')}>Melhor reforço</button>
+            </div>
+          </div>
           <p className="sm faint" style={{ margin: '8px 0 0' }}>⏳ = oferta aceita que ainda não foi concluída no jogo. "Em disputa" = dois clubes com oferta aceita pelo mesmo jogador.</p>
         </section>
       )}
@@ -131,6 +180,13 @@ export function Reforcos() {
                       </span>
                       {c.arrivals.length ? <span className="sm faint">{isOpen ? '▲' : '▼'}</span> : null}
                     </button>
+                    {c.arrivals.length > 0 && (
+                      <div className="row" style={{ gap: 6, marginTop: 8, paddingLeft: 38, flexWrap: 'wrap' }}>
+                        <button className="btn sm" disabled={busyClub !== null} onClick={() => gerarClube(c, 'nenhuma')}>{busyClub === c.smId + 'nenhuma' ? <><span className="spin" /> Gerando…</> : '🎨 Arte do clube'}</button>
+                        <button className="btn sm" disabled={busyClub !== null} onClick={() => gerarClube(c, pollKind)}>{busyClub === c.smId + pollKind ? <><span className="spin" /> Gerando…</> : `🗳️ Arte + enquete (${pollKind === 'nota' ? 'nota' : 'melhor reforço'})`}</button>
+                      </div>
+                    )}
+                    {res && resClub === c.smId && <div style={{ paddingLeft: 38 }}>{previa}</div>}
                     {isOpen && c.arrivals.length > 0 && (
                       <div className="stack" style={{ gap: 4, marginTop: 8, paddingLeft: 38 }}>
                         {c.arrivals.map((r) => (
@@ -150,19 +206,7 @@ export function Reforcos() {
                 {busyDiv === dv ? <><span className="spin" /> Gerando…</> : `📣 Post dos reforços · ${name}`}
               </button>
             </div>
-            {res && resDiv === dv && (
-              <div id="ref-previa" style={{ marginTop: 16, paddingTop: 14, borderTop: '2px solid var(--line)' }}>
-                <h3 style={{ margin: '0 0 8px' }}>Prévia · {res.title}</h3>
-                <label className="f">Mensagem (dá para editar)<textarea className="in" style={{ minHeight: 320 }} value={body} maxLength={12000} onChange={(e) => setBody(e.target.value)} /></label>
-                <p className="sm faint" style={{ margin: '0 0 8px' }}>{body.length.toLocaleString('pt-BR')} caracteres</p>
-                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                  <button className="btn pri" disabled={busy} onClick={enviar}>{busy ? <span className="spin" /> : 'Aprovar e enviar'}</button>
-                  <a className="btn" href="#fila">Deixar na Fila</a>
-                  <button className="btn" onClick={() => { void navigator.clipboard?.writeText(body).then(() => toast('Mensagem copiada.')).catch(() => toast('Não deu para copiar.', true)); }}>Copiar</button>
-                  <button className="btn" onClick={() => setRes(null)}>Fechar prévia</button>
-                </div>
-              </div>
-            )}
+            {res && resDiv === dv && previa}
           </section>
         );
       })}
