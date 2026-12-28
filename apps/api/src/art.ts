@@ -265,7 +265,7 @@ export type ArtSpec =
   | { kind: 'meme'; kicker: string; footer: string; text: string; club?: ClubRef; handle?: string; index?: string }
   | { kind: 'stat'; text: string; tiles: StatTile[]; photos?: string[] }
   | { kind: 'craque'; round: number; items: CraqueArtItem[]; winner?: { item: CraqueArtItem; votes: number; total: number }; footer: string; colors?: string[]; bg?: string }
-  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood; sticker?: [string, string, string] }
+  | { kind: 'capa'; kicker: string; headline: string; sub?: string; footer: string; home?: Side; away?: Side; score?: string | null; club?: ClubRef; colors: string[]; bg?: string; scene?: CapaScene; sceneColors?: [string[], string[]]; liga?: { coach: string | null; pos: number | null; division: string | null }; mood?: CapaMood; sticker?: [string, string, string]; market?: ClubRef[]; marketLabel?: string }
   | { kind: 'scout'; kicker: string; footer: string; venue: string | null; verdict: string | null; home: ScoutSide; away: ScoutSide; stats: Array<{ label: string; h: number; a: number; unit?: string }>; highlights: Array<{ tag: string; name: string; club: string; crest: string | null; nota: number | null; line: string; tone: 'gold' | 'green' | 'red' }> }
   | { kind: 'destaque'; kicker: string; footer: string; gold?: boolean; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; crest: string | null; club: string; coach: string | null; donos?: number }; match: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; pens: string | null }; line: string | null; colors: [string, string] }
   | { kind: 'mercadoBola'; date: string; source: string; rows: Array<{ player: string; from: string | null; to: string | null; fromCrest: string | null; toCrest: string | null; status: string; league: string | null }> }
@@ -3272,11 +3272,13 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
   lines = wrap(up(s.headline), F.black, size, W - PAD * 2, 3);
   const lh = size * 0.9;
   const hasStrip = !!(s.home && s.away);
-  const plate = !hasStrip && !!s.liga && !!s.club;
+  const market = !hasStrip && (s.market?.length ?? 0) > 0 ? s.market!.slice(0, 10) : [];
+  const plate = !hasStrip && !market.length && !!s.liga && !!s.club;
   const stripY = H - 250;
   const accent = '#FFD23F';
   const subLines = s.sub ? wrap(s.sub, F.body, 32, W - PAD * 2, 2) : [];
-  const bottom = (hasStrip ? stripY - 40 : plate ? H - 250 : H - 140) - subLines.length * 42 - (subLines.length ? 36 : 0);
+  const marketH = market.length > 5 ? 262 : 188;
+  const bottom = (hasStrip ? stripY - 40 : market.length ? H - 90 - marketH - 30 : plate ? H - 250 : H - 140) - subLines.length * 42 - (subLines.length ? 36 : 0);
   const headTop = bottom - lines.length * lh + size * 0.78;
   let b = '';
   const mood = s.mood ?? capaMood(s.headline);
@@ -3323,6 +3325,22 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
     b += s.score
       ? text(s.score, W / 2, stripY + 100, { font: F.black, size: 84, anchor: 'middle', fill: '#FFFFFF' })
       : text('VS', W / 2, stripY + 96, { font: F.black, size: 64, anchor: 'middle', fill: '#FFD23F' });
+  } else if (market.length) {
+    // faixa com os clubes que movimentaram o mercado (escudo + nome), até 2 linhas de 5
+    const my = H - 90 - marketH;
+    b += `<rect x="${PAD - 16}" y="${my}" width="${W - PAD * 2 + 32}" height="${marketH}" rx="24" fill="#0A0D12" fill-opacity="0.86" stroke="url(#brand)" stroke-width="3"/>`;
+    b += text(up(s.marketLabel ?? 'Movimentando o mercado'), PAD + 8, my + 40, { font: F.bold, size: 26, fill: '#C9A7FF', tracking: 0.14 });
+    b += text(`${market.length} CLUBE${market.length === 1 ? '' : 'S'}`, W - PAD - 8, my + 40, { font: F.bold, size: 26, anchor: 'end', fill: accent, tracking: 0.1 });
+    const perRow = Math.min(5, market.length > 5 ? Math.ceil(market.length / 2) : market.length);
+    const cellW = (W - PAD * 2) / perRow;
+    market.forEach((m, i) => {
+      const row = Math.floor(i / perRow), col = i % perRow;
+      const inRow = Math.min(perRow, market.length - row * perRow);
+      const x0 = PAD + ((W - PAD * 2) - inRow * cellW) / 2;
+      const cx = x0 + col * cellW + cellW / 2, cy = my + 96 + row * 92;
+      b += `<circle cx="${cx}" cy="${cy}" r="34" fill="#FFFFFF"/>` + crest(m.crest, m.name, cx, cy, 50);
+      b += text(up(m.name), cx, cy + 56, { font: F.bold, size: 20, anchor: 'middle', fill: '#E6EAF0', tracking: 0.04, maxWidth: cellW - 14 });
+    });
   } else if (s.club) {
     if (s.bg || !s.club.crest) b += crest(s.club.crest, s.club.name, W - PAD - 70, 170, 130);
     if (plate) {

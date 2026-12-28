@@ -225,6 +225,10 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         sub: `${n} anúncio${n === 1 ? '' : 's'} de ${p} técnico${p === 1 ? '' : 's'} · nada fechado até sair no jogo`,
         footer: baseFooter,
         club: id && name ? await ref(name, id) : undefined,
+        market: await Promise.all(
+          (md.clubs ?? []).slice(0, 10).map(async (cid) => ref(view.divisions.flatMap((d) => d.standings).find((r) => r.smClubId === cid)?.name ?? '', cid)),
+        ).then((l) => l.filter((x) => x.name)),
+        marketLabel: 'Movimentando o mercado',
         mood: 'mercado',
         colors: [cc[0] ?? '#2FD07F', cc[1] ?? cc[0] ?? '#0B3D2E'],
         scene: 'news',
