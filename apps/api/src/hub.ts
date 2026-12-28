@@ -134,7 +134,7 @@ export async function buildHub(ctx: AppContext, league: LeagueRow, view: LeagueV
 }
 
 const tagOf = (l: LigaLink) => (l.coach ? `@${l.coach}` : `técnico do ${l.club}`);
-const ligaTxt = (ls: LigaLink[]) => ls.map((l) => `Na liga Donos da Bola, o ${l.club} é do ${tagOf(l)}${l.position ? ` (${l.position}º da ${l.division})` : ''}.`).join(' ');
+const ligaTxt = (ls: LigaLink[]) => ls.map((l) => `Na liga, o ${l.club} é do ${tagOf(l)}${l.position ? ` (${l.position}º da ${l.division})` : ''}.`).join(' ');
 
 /** Sugestão criada a partir de um card do hub (notícia ou jogo), para a Central montar a enquete. */
 export async function hubSuggestion(ctx: AppContext, league: LeagueRow, key: string): Promise<Suggestion | null> {

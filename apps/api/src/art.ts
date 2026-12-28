@@ -3331,7 +3331,7 @@ function capaArt(s: Extract<ArtSpec, { kind: 'capa' }>): string {
       b += `<rect x="${PAD - 16}" y="${py}" width="${W - PAD * 2 + 32}" height="118" rx="22" fill="#0A0D12" fill-opacity="0.86" stroke="url(#brand)" stroke-width="3"/>`;
       b += `<circle cx="${PAD + 50}" cy="${py + 59}" r="46" fill="#FFFFFF"/><circle cx="${PAD + 50}" cy="${py + 59}" r="46" fill="none" stroke="${c1}" stroke-width="6"/>`;
       b += crest(s.club.crest, s.club.name, PAD + 50, py + 59, 66);
-      b += text('NA LIGA DONOS DA BOLA', PAD + 110, py + 44, { font: F.bold, size: 24, fill: '#C9A7FF', tracking: 0.14 });
+      b += text(`NA LIGA ${up(BRAND.full)}`, PAD + 110, py + 44, { font: F.bold, size: 24, fill: '#C9A7FF', tracking: 0.14 });
       const who = L.coach ? `É DO @${up(L.coach)}` : 'SEM TÉCNICO';
       b += text(`${up(s.club.name)} ${who}`, PAD + 110, py + 88, { font: F.black, size: 36, fill: '#FFFFFF', maxWidth: W - PAD * 2 - 330 });
       if (L.pos) b += text(`${L.pos}º`, W - PAD - 10, py + 70, { font: F.black, size: 64, anchor: 'end', fill: accent });

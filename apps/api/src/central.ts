@@ -104,7 +104,7 @@ export async function buildSuggestions(ctx: AppContext, league: LeagueRow, view:
       category: market ? 'mercado' : 'futebol_real',
       title: n.title,
       why,
-      facts: `Notícia real (${n.source_name ?? 'fonte'}): ${n.title}\nNa liga Donos da Bola: ${why}.`,
+      facts: `Notícia real (${n.source_name ?? 'fonte'}): ${n.title}\nNa liga: ${why}.`,
       division: divOf(hp[0]!.smClubId),
       clubs: [...new Set(hp.map((p) => p.smClubId!))],
       coaches: cs,
@@ -255,7 +255,7 @@ async function realSuggestions(
   const smByKey = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [teamKey(r.name), { id: r.smClubId, name: r.name, pos: r.position, div: d.name }] as const)));
   const ligaLine = (teams: string[]) => {
     const hits = teams.map((t) => smByKey.get(teamKey(t))).filter((x): x is NonNullable<typeof x> => !!x);
-    return { hits, text: hits.map((h) => `Na liga Donos da Bola, o ${h.name} é do ${coachOf(h.id, h.name).tag} (${h.pos}º da ${h.div}).`).join(' ') };
+    return { hits, text: hits.map((h) => `Na liga, o ${h.name} é do ${coachOf(h.id, h.name).tag} (${h.pos}º da ${h.div}).`).join(' ') };
   };
   const compName = (c: string) => COMPETITIONS.find((x) => x.code === c)?.name ?? c;
   const posIn = (c: string, team: string) => real.tables[c as keyof typeof real.tables]?.find((r) => teamKey(r.team) === teamKey(team))?.position ?? null;
