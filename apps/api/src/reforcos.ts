@@ -208,6 +208,119 @@ export async function loadReforcos(ctx: AppContext, leagueId: string) {
   return { clubs: list, total: rows.length, from: dates[0] ?? null, to: dates[dates.length - 1] ?? null };
 }
 
+export interface Anunciado {
+  player: string;
+  label: string;
+  pos: string;
+  rating: number | null;
+  from: string;
+  at: string;
+  by: string;
+}
+
+const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const ANN = /(anunci|fech\w* com|chega|chegou|contrat|refor[cç]|acert|selad|bem[- ]vind|novo jogador|nova contrata)/i;
+const NOT_ANN = /(lista de|a venda|à venda|venda na grana|quem venderia|vendo |vender |interessa)/i;
+
+/**
+ * Reforços anunciados pelos técnicos no grupo que ainda não aparecem no jogo: mensagem de anúncio de um técnico com clube,
+ * com o sobrenome de um jogador que hoje está em outro clube da liga e sem transferência dele para esse clube no SM.
+ */
+export async function loadAnunciados(ctx: AppContext, leagueId: string, hours = 72): Promise<Map<string, Anunciado[]>> {
+  const since = new Date(Date.now() - hours * 3600_000).toISOString();
+  const [cl, pl, tr, msgs, coaches] = await Promise.all([
+    ctx.db.from('clubs').select('id,sm_club_id,name').eq('league_id', leagueId),
+    ctx.db.from('players').select('name,club_id,sm_rating,position').eq('league_id', leagueId).limit(3000),
+    ctx.db.from('transfers').select('player_name,to_club_id,from_club_id,offers,deal_date').eq('league_id', leagueId).like('sm_ref', 'at:%').limit(3000),
+    ctx.db.from('wa_market_talk').select('coach_id,sender_name,text,received_at').eq('league_id', leagueId).not('coach_id', 'is', null).gte('received_at', since).order('received_at', { ascending: true }).limit(500),
+    coachIndex(ctx, leagueId),
+  ]);
+  const clubs = (cl.data ?? []) as Array<{ id: string; sm_club_id: number; name: string }>;
+  const clubById = new Map(clubs.map((c) => [c.id, c]));
+  const clubOfCoach = new Map<string, string>();
+  for (const [sm, co] of coaches) clubOfCoach.set(co.id, String(sm));
+  const smToId = new Map(clubs.map((c) => [String(c.sm_club_id), c.id]));
+  const bySurname = new Map<string, Array<{ name: string; club_id: string | null; sm_rating: number | null; position: string | null }>>();
+  for (const p of (pl.data ?? []) as Array<{ name: string; club_id: string | null; sm_rating: number | null; position: string | null }>) {
+    const sur = norm(p.name.includes('.') ? p.name.slice(p.name.indexOf('.') + 1) : p.name).trim();
+    if (sur.length < 4) continue;
+    bySurname.set(sur, [...(bySurname.get(sur) ?? []), p]);
+  }
+  const trs = (tr.data ?? []) as Array<{ player_name: string; to_club_id: string | null; from_club_id: string | null; offers: unknown; deal_date: string | null }>;
+  // quem já aparece no jogo indo para um clube (inclusive os jogadores dados em troca, que vão para o clube vendedor)
+  const moved = new Set<string>();
+  const movedSur = new Set<string>();
+  const lastMove = new Map<string, string>();
+  const left = new Set<string>();
+  const surOf = (n: string) => norm(n.includes('.') ? n.slice(n.indexOf('.') + 1) : n).trim();
+  const mark = (to: string | null, from: string | null, name: string, d: string | null) => {
+    moved.add(`${to}|${name}`);
+    movedSur.add(`${to}|${surOf(name)}`);
+    left.add(`${from}|${name}`);
+    if (d && (lastMove.get(name) ?? '') < d) lastMove.set(name, d);
+  };
+  for (const t of trs) {
+    mark(t.to_club_id, t.from_club_id, t.player_name, t.deal_date);
+    for (const o of Array.isArray(t.offers) ? (t.offers as string[]) : []) mark(t.from_club_id, t.to_club_id, o, t.deal_date);
+  }
+  const dayOf = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+  const STOP = new Set(['anuncia', 'anunciou', 'anunciam', 'anuncio', 'oficial', 'de', 'do', 'da', 'e', 'o', 'a', 'os', 'as', 'com', 'chega', 'chegam', 'chegou', 'joia', 'jovem', 'reforco', 'reforcos', 'contratacao', 'contrata', 'fecha', 'para', 'pra', 'ex', 'meia', 'atacante', 'zagueiro', 'lateral', 'volante', 'goleiro', 'ponta', 'craque', 'novo', 'nova', 'mais', 'tambem']);
+  const aliases = (name: string) => {
+    const n = norm(name);
+    const out = new Set([n, n.replace(/\b(fc|cf|ac|as|ssc|afc|sc|calcio|hotspur|1907|& hove albion|de futbol)\b/g, '').replace(/\s+/g, ' ').trim()]);
+    const extra: Record<string, string[]> = { internazionale: ['inter'], 'paris saint-germain': ['psg', 'paris'], 'manchester city': ['city'], 'manchester united': ['united', 'man utd'], 'atletico madrid': ['atletico', 'atleti'], 'tottenham hotspur': ['tottenham', 'spurs'], 'ssc napoli': ['napoli', 'napoles'], 'as roma': ['roma'], 'ac milan': ['milan'], 'brighton & hove albion': ['brighton'], 'como 1907': ['como'], bayern: ['bayern'], dortmund: ['dortmund', 'bvb'], 'aston villa': ['villa'] };
+    for (const e of extra[n] ?? []) out.add(e);
+    return [...out].filter((x) => x.length >= 3);
+  };
+  const out = new Map<string, Anunciado[]>();
+  for (const m of (msgs.data ?? []) as Array<{ coach_id: string; sender_name: string | null; text: string | null; received_at: string }>) {
+    const text = m.text ?? '';
+    if (!ANN.test(text) || NOT_ANN.test(text) || /\?\s*$/.test(text.trim())) continue;
+    const sm = clubOfCoach.get(m.coach_id);
+    const clubId = sm ? smToId.get(sm) : undefined;
+    if (!sm || !clubId) continue;
+    // pontuação vira "|" para que "Kroupi! Schlotterbeck…" não junte palavras de frases diferentes
+    const t = ` ${norm(text).replace(/[.!?,;:()\n]+/g, ' | ').replace(/[^a-z0-9\s&|-]/g, ' ').replace(/\s+/g, ' ')} `;
+    const clubName = clubById.get(clubId)?.name ?? '';
+    // o anúncio precisa citar o próprio clube ("O Liverpool anuncia…", "Aston Villa fecha com…")
+    if (!aliases(clubName).some((a) => t.includes(` ${a} `))) continue;
+    const words = t.trim().split(' ');
+    for (const [sur, list] of bySurname) {
+      const at = [` ${sur} `, ` ${sur}-`, `-${sur} `].map((k) => t.indexOf(k)).filter((i) => i >= 0)[0];
+      if (at === undefined) continue;
+      // jogador com esse sobrenome já está (ou já está indo) para o clube que anunciou: o anúncio é sobre ele
+      if (movedSur.has(`${clubId}|${sur}`) || list.some((p) => p.club_id === clubId)) continue;
+      const sw = sur.split(' ');
+      const wi = words.findIndex((w, i) => sw.every((x, j) => words[i + j] === x));
+      const prev = wi > 0 ? words[wi - 1]! : '';
+      const next = wi >= 0 ? words[wi + sw.length] ?? '' : '';
+      // "Bradley Barcola", "Júnior Kroupi": a palavra é um primeiro nome quando a seguinte também é sobrenome conhecido
+      if (next && bySurname.has(next)) continue;
+      // citado como saída ("saída de Jacquet", "vende X", "troca por X")
+      if (/(saida|sai |saiu|vend|deix|perde|troca por|em troca|liber|devolv)\S*\s+(\S+\s+){0,3}$/.test(t.slice(Math.max(0, at - 40), at + 1))) continue;
+      // o jogador mudou de clube no jogo no mesmo dia ou depois do anúncio: o anúncio ficou velho (ex.: foi para outro clube)
+      const annDay = dayOf(m.received_at);
+      let cands = list.filter((p) => p.club_id !== clubId && !((lastMove.get(p.name) ?? '') >= annDay));
+      // primeiro nome antes do sobrenome ("Tomás Araújo"): a inicial precisa bater com a do jogador
+      if (prev && prev.length >= 3 && !STOP.has(prev) && /^[a-z]+$/.test(prev)) {
+        const ini = cands.filter((p) => norm(p.name)[0] === prev[0]);
+        if (ini.length || list.length > 1) cands = ini;
+      }
+      if (cands.length !== 1) continue;
+      const p = cands[0]!;
+      if (moved.has(`${clubId}|${p.name}`) || left.has(`${clubId}|${p.name}`)) continue;
+      const arr = out.get(sm) ?? [];
+      if (arr.some((a) => a.player === p.name)) continue;
+      arr.push({ player: p.name, label: playerLabel(p.name), pos: shortPos(p.position ?? ''), rating: p.sm_rating === null ? null : Number(p.sm_rating), from: (p.club_id && clubById.get(p.club_id)?.name) || '', at: m.received_at, by: m.sender_name ?? '' });
+      out.set(sm, arr);
+    }
+  }
+  for (const a of out.values()) a.sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0));
+  return out;
+}
+
+export const anunciadoLine = (a: Anunciado) => `• ${a.label} (${[a.pos, a.rating].filter(Boolean).join(', ')})${a.from ? ` — ${a.from}` : ''} · 📣 anunciado no grupo`;
+
 const ddmm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
 
 export function reforcoLine(r: Reforco): string {
@@ -220,17 +333,26 @@ export function reforcoLine(r: Reforco): string {
   return `• ${r.label} (${[r.pos, r.rating].filter(Boolean).join(', ')})${from} · ${price}${pend}`;
 }
 
-export function reforcosBody(clubs: ClubReforcos[], o: { division: string; compName: string; mode: 'completo' | 'resumo'; tags: boolean; from: string | null; to: string | null; vote: boolean }) {
+export function reforcosBody(clubs: ClubReforcos[], o: { division: string; compName: string; mode: 'completo' | 'resumo'; tags: boolean; from: string | null; to: string | null; vote: boolean; anunciados?: Map<string, Anunciado[]> }) {
   const icon = o.division === '2' ? '🟠' : o.division === '1' ? '🔵' : '🔄';
   const lines = [`${icon} *${o.compName.toUpperCase()} · REFORÇOS DE CADA CLUBE*`, `_${o.from && o.to && o.from !== o.to ? `Mercado de ${ddmm(o.from)} a ${ddmm(o.to)}` : o.to ? `Mercado até ${ddmm(o.to)}` : 'Mercado'} · tudo que foi fechado no jogo_`, ''];
   const empty: string[] = [];
   let anyPending = false;
   let anyDisputed = false;
+  let anyAnn = false;
   for (const c of clubs) {
     const who = c.coach ? (o.tags ? `@${c.coach.name}` : c.coach.name) : 'sem técnico';
     const n = c.arrivals.length;
-    if (!n) {
+    const ann = o.anunciados?.get(c.smId) ?? [];
+    if (!n && !ann.length) {
       empty.push(`*${c.name}* (${who})`);
+      continue;
+    }
+    if (!n) {
+      lines.push(`*${c.name}* (${who}) — ${ann.length} anunciado${ann.length > 1 ? 's' : ''} no grupo`);
+      for (const a of ann) lines.push(anunciadoLine(a));
+      anyAnn = true;
+      lines.push('');
       continue;
     }
     lines.push(`*${c.name}* (${who}) — ${n} reforço${n > 1 ? 's' : ''}${c.spent ? ` · ${money(c.spent)} gastos` : ''}`);
@@ -241,12 +363,15 @@ export function reforcosBody(clubs: ClubReforcos[], o: { division: string; compN
       if (r.disputed) anyDisputed = true;
     }
     if (show.length < n) lines.push(`_+ ${n - show.length} reforço${n - show.length > 1 ? 's' : ''}_`);
+    for (const a of ann) lines.push(anunciadoLine(a));
+    if (ann.length) anyAnn = true;
     lines.push('');
   }
   if (empty.length) lines.push(`Ainda sem reforço: ${empty.join(' · ')}`, '');
   if (anyPending) lines.push('⏳ = oferta aceita, ainda não concluída');
   if (anyDisputed) lines.push('_Em disputa_ = mais de um clube com oferta aceita pelo mesmo jogador');
-  if (anyPending || anyDisputed) lines.push('');
+  if (anyAnn) lines.push('📣 = anunciado pelo técnico no grupo, ainda não saiu no jogo');
+  if (anyPending || anyDisputed || anyAnn) lines.push('');
   if (o.vote) lines.push('🗳️ Com a lista na mão: *quem fez o melhor mercado até agora?*');
   return lines.join('\n').trim();
 }
@@ -255,7 +380,8 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
   app.get('/leagues/:id/reforcos', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'coach');
-    return loadReforcos(ctx, id);
+    const [r, ann] = await Promise.all([loadReforcos(ctx, id), loadAnunciados(ctx, id).catch(() => new Map<string, Anunciado[]>())]);
+    return { ...r, anunciados: Object.fromEntries(ann) };
   });
 
   /** Post da divisão: a lista de reforços de cada clube, com os técnicos marcados, para o grupo votar. */
@@ -270,6 +396,7 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
         tags: z.boolean().default(true),
         vote: z.boolean().default(true),
         poll: z.boolean().default(false),
+        anunciados: z.boolean().default(true),
         clubs: z.array(z.string()).max(40).optional(),
       })
       .parse(req.body ?? {});
@@ -281,9 +408,10 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
     if (!clubs.length) throw new HttpError(400, 'Nenhum clube nessa seleção.');
     const br = league.branding;
     const compName = b.division === 'all' ? br?.title ?? league.name : br?.divisions?.[b.division]?.title ?? br?.title ?? league.name;
-    const body = reforcosBody(clubs, { division: b.division, compName, mode: b.mode, tags: b.tags, from: r.from, to: r.to, vote: b.vote });
+    const ann = b.anunciados ? await loadAnunciados(ctx, id).catch(() => new Map<string, Anunciado[]>()) : undefined;
+    const body = reforcosBody(clubs, { division: b.division, compName, mode: b.mode, tags: b.tags, from: r.from, to: r.to, vote: b.vote, anunciados: ann });
     const title = `Reforços · ${compName}${r.to ? ` · até ${ddmm(r.to)}` : ''}`;
-    const withArrivals = clubs.filter((c) => c.arrivals.length);
+    const withArrivals = clubs.filter((c) => c.arrivals.length || ann?.get(c.smId)?.length);
     const divPoll = b.poll && withArrivals.length >= 2 ? { question: 'Quem fez o melhor mercado até agora?', options: withArrivals.slice(0, 12).map((c) => c.name) } : null;
     const saved = await saveContent(ctx, league, {
       program: 'reforcos',
@@ -314,38 +442,45 @@ export function registerReforcos(app: FastifyInstance, ctx: AppContext) {
         tags: z.boolean().default(true),
         art: z.boolean().default(true),
         poll: z.enum(['nenhuma', 'nota', 'melhor']).default('nenhuma'),
+        anunciados: z.boolean().default(true),
       })
       .parse(req.body ?? {});
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow & { branding?: { theme?: string; title?: string; divisions?: Record<string, { title?: string }> } };
     const r = await loadReforcos(ctx, id);
     const c = r.clubs.find((x) => x.smId === club);
     if (!c) throw new HttpError(404, 'Clube não encontrado nesta liga.');
-    if (!c.arrivals.length) throw new HttpError(400, `${c.name} ainda não tem reforço.`);
+    const ann = b.anunciados ? ((await loadAnunciados(ctx, id).catch(() => new Map<string, Anunciado[]>())).get(c.smId) ?? []) : [];
+    if (!c.arrivals.length && !ann.length) throw new HttpError(400, `${c.name} ainda não tem reforço.`);
     const br = league.branding;
     const compName = br?.divisions?.[c.division]?.title ?? br?.title ?? league.name;
     const style: 'ucl' | 'uel' = c.division === '2' && br?.theme === 'ucl' ? 'uel' : 'ucl';
     const who = c.coach ? (b.tags ? `@${c.coach.name}` : c.coach.name) : null;
-    const n = c.arrivals.length;
-    const head = [`🔄 *REFORÇOS · ${c.name.toLocaleUpperCase('pt-BR')}*`, who ? `Técnico: ${who}` : null, '', `📥 ${n} reforço${n > 1 ? 's' : ''} · 💰 ${c.spent ? money(c.spent) : '0'} investidos · 📤 ${c.departures} saída${c.departures === 1 ? '' : 's'}`].filter((x) => x !== null) as string[];
+    const n = c.arrivals.length + ann.length;
+    const head = [`🔄 *REFORÇOS · ${c.name.toLocaleUpperCase('pt-BR')}*`, who ? `Técnico: ${who}` : null, '', `📥 ${n} reforço${n > 1 ? 's' : ''}${ann.length ? ` (${ann.length} anunciado${ann.length > 1 ? 's' : ''} no grupo)` : ''} · 💰 ${c.spent ? money(c.spent) : '0'} investidos · 📤 ${c.departures} saída${c.departures === 1 ? '' : 's'}`].filter((x) => x !== null) as string[];
     const lines = [...head, '', ...c.arrivals.map(reforcoLine)];
+    if (ann.length) lines.push('', '📣 *Anunciados no grupo (ainda não saiu no jogo):*', ...ann.map(anunciadoLine));
     if (c.arrivals.some((a) => a.status === 'aceita')) lines.push('', '⏳ = oferta aceita, ainda não concluída');
     let poll: { question: string; options: string[] } | null = null;
     if (b.poll === 'nota') poll = { question: `Como você avalia o mercado do ${c.name}?`, options: ['🔥 Nota 10, montou um timaço', '👍 Bom, reforçou bem', '😐 Mediano, faltou peça', '👎 Fraco, gastou mal'] };
     if (b.poll === 'melhor') {
-      const opts = [...new Set(c.arrivals.slice(0, 11).map((a) => `${a.label} (${a.pos}, ${a.rating ?? '–'})`))];
+      const opts = [...new Set([...ann.map((a) => `${a.label} (${a.pos}, ${a.rating ?? '–'})`), ...c.arrivals.map((a) => `${a.label} (${a.pos}, ${a.rating ?? '–'})`)].slice(0, 11))];
       poll = opts.length >= 2 ? { question: `Qual o melhor reforço do ${c.name}?`, options: opts } : { question: `Como você avalia o mercado do ${c.name}?`, options: ['🔥 Nota 10, montou um timaço', '👍 Bom, reforçou bem', '😐 Mediano, faltou peça', '👎 Fraco, gastou mal'] };
     }
     if (poll) lines.push('', `🗳️ ${poll.question} Vota aí 👇`);
     const body = lines.join('\n').trim();
     const title = `Reforços · ${c.name}${r.to ? ` · até ${ddmm(r.to)}` : ''}`;
-    const rows = c.arrivals.slice(0, 10).map((a) => ({
+    const annRows = ann.map((a) => ({ name: a.label, pos: a.pos, rating: a.rating, from: a.from, price: 'Anunciado no grupo', pending: false, announced: true }));
+    const smRows = c.arrivals.map((a) => ({
       name: a.label,
       pos: a.pos,
       rating: a.rating,
       from: a.from === 'Passe livre' ? '' : a.from,
       price: a.from === 'Passe livre' ? 'Passe livre' : !a.fee && a.offers.length ? `Troca: ${a.offers.join(' + ')}` : `${money(a.fee ?? 0)}${a.offers.length ? ` + ${a.offers.join(' + ')}` : ''}`,
       pending: a.status === 'aceita',
+      announced: false,
     }));
+    // anunciados no grupo primeiro (são a novidade), depois os do jogo; até 10 linhas na arte
+    const rows = [...annRows, ...smRows].slice(0, 10);
     const saved = await saveContent(ctx, league, {
       program: 'reforcos',
       scope: {},

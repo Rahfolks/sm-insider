@@ -6,7 +6,8 @@ import type { ContentRow } from './Insider';
 
 type Reforco = { id: string; label: string; pos: string; rating: number | null; age: number | null; from: string; fromLeague: boolean; fee: number | null; offers: string[]; status: 'concluida' | 'aceita'; disputed: boolean };
 type Club = { smId: string; name: string; division: string; coach: { id: string; name: string } | null; arrivals: Reforco[]; departures: number; spent: number };
-type Data = { clubs: Club[]; total: number; from: string | null; to: string | null };
+type Anunciado = { player: string; label: string; pos: string; rating: number | null; from: string; at: string; by: string };
+type Data = { clubs: Club[]; total: number; from: string | null; to: string | null; anunciados?: Record<string, Anunciado[]> };
 type Poll = { question: string; options: string[] } | null;
 type Res = { id: string; title: string; body: string; art: string | null; poll?: Poll };
 
@@ -26,6 +27,8 @@ export function Reforcos() {
   const [tags, setTags] = useState(true);
   const [vote, setVote] = useState(true);
   const [divPoll, setDivPoll] = useState(true);
+  const [annOn, setAnnOn] = useState(true);
+  const annOf = (c: Club) => (annOn ? data.data?.anunciados?.[c.smId] ?? [] : []);
   const [pollKind, setPollKind] = useState<'nota' | 'melhor'>('nota');
   const [busyClub, setBusyClub] = useState<string | null>(null);
   const [resClub, setResClub] = useState<string | null>(null);
@@ -40,7 +43,7 @@ export function Reforcos() {
   const gerar = async (dv: string) => {
     setBusyDiv(dv);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/reforcos/post`, { method: 'POST', body: { division: dv, mode, tags, vote, poll: divPoll } });
+      const r = await api<Res>(`/leagues/${league.id}/reforcos/post`, { method: 'POST', body: { division: dv, mode, tags, vote, poll: divPoll, anunciados: annOn } });
       setResClub(null);
       setResDiv(dv);
       setRes(r);
@@ -55,7 +58,7 @@ export function Reforcos() {
   const gerarClube = async (c: Club, poll: 'nenhuma' | 'nota' | 'melhor') => {
     setBusyClub(c.smId + poll);
     try {
-      const r = await api<Res>(`/leagues/${league.id}/reforcos/club/${c.smId}/post`, { method: 'POST', body: { tags, art: true, poll } });
+      const r = await api<Res>(`/leagues/${league.id}/reforcos/club/${c.smId}/post`, { method: 'POST', body: { tags, art: true, poll, anunciados: annOn } });
       setResDiv(null);
       setResClub(c.smId);
       setRes(r);
@@ -144,6 +147,7 @@ export function Reforcos() {
             </div>
           </div>
           <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={vote} onChange={(e) => { setVote(e.target.checked); setRes(null); }} /> Fechar o post da divisão com "quem fez o melhor mercado até agora?"</label>
+          <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={annOn} onChange={(e) => { setAnnOn(e.target.checked); setRes(null); }} /> 📣 Somar os reforços anunciados pelos técnicos no grupo que ainda não saíram no jogo</label>
           <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={divPoll} onChange={(e) => { setDivPoll(e.target.checked); setRes(null); }} /> 🗳️ Mandar junto a enquete do WhatsApp com os clubes da divisão</label>
           <div style={{ marginTop: 10 }}>
             <div className="eyebrow">Enquete de cada clube</div>
@@ -160,7 +164,7 @@ export function Reforcos() {
         const list = clubs.filter((c) => c.division === dv);
         const name = themed ? (dv === '1' ? 'Champions League' : dv === '2' ? 'Europa League' : `Divisão ${dv}`) : `Divisão ${dv}`;
         const color = themed ? (dv === '1' ? '#1238F0' : '#FF6A13') : 'var(--line)';
-        const n = list.reduce((s, c) => s + c.arrivals.length, 0);
+        const n = list.reduce((s, c) => s + c.arrivals.length + annOf(c).length, 0);
         return (
           <section key={dv} className="card" style={{ borderTop: `6px solid ${color}` }}>
             <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -170,25 +174,33 @@ export function Reforcos() {
             <div className="stack" style={{ gap: 0, marginTop: 8 }}>
               {list.map((c) => {
                 const isOpen = open[c.smId] ?? false;
+                const ann = annOf(c);
+                const has = c.arrivals.length > 0 || ann.length > 0;
                 return (
                   <div key={c.smId} style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
                     <button onClick={() => setOpen({ ...open, [c.smId]: !isOpen })} style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', gap: 10, alignItems: 'center' }}>
                       <img src={`/crests/${c.smId}.png`} alt="" width={28} height={28} style={{ objectFit: 'contain' }} onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <b>{c.name}</b> <span className="sm faint">· {c.coach?.name ?? 'sem técnico'}</span>
-                        <div className="sm muted">{c.arrivals.length ? `${c.arrivals.length} reforço${c.arrivals.length > 1 ? 's' : ''}${c.spent ? ` · ${money(c.spent)} gastos` : ''}${c.departures ? ` · ${c.departures} saída${c.departures > 1 ? 's' : ''}` : ''}` : 'nenhum reforço ainda'}</div>
+                        <div className="sm muted">{c.arrivals.length ? `${c.arrivals.length} reforço${c.arrivals.length > 1 ? 's' : ''}${c.spent ? ` · ${money(c.spent)} gastos` : ''}${c.departures ? ` · ${c.departures} saída${c.departures > 1 ? 's' : ''}` : ''}` : ann.length ? '' : 'nenhum reforço ainda'}{ann.length ? <span style={{ color: '#B8860B', fontWeight: 600 }}>{c.arrivals.length ? ' · ' : ''}📣 {ann.length} anunciado{ann.length > 1 ? 's' : ''} no grupo</span> : null}</div>
                       </span>
-                      {c.arrivals.length ? <span className="sm faint">{isOpen ? '▲' : '▼'}</span> : null}
+                      {has ? <span className="sm faint">{isOpen ? '▲' : '▼'}</span> : null}
                     </button>
-                    {c.arrivals.length > 0 && (
+                    {has && (
                       <div className="row" style={{ gap: 6, marginTop: 8, paddingLeft: 38, flexWrap: 'wrap' }}>
                         <button className="btn sm" disabled={busyClub !== null} onClick={() => gerarClube(c, 'nenhuma')}>{busyClub === c.smId + 'nenhuma' ? <><span className="spin" /> Gerando…</> : '🎨 Arte do clube'}</button>
                         <button className="btn sm" disabled={busyClub !== null} onClick={() => gerarClube(c, pollKind)}>{busyClub === c.smId + pollKind ? <><span className="spin" /> Gerando…</> : `🗳️ Arte + enquete (${pollKind === 'nota' ? 'nota' : 'melhor reforço'})`}</button>
                       </div>
                     )}
                     {res && resClub === c.smId && <div style={{ paddingLeft: 38 }}>{previa}</div>}
-                    {isOpen && c.arrivals.length > 0 && (
+                    {isOpen && has && (
                       <div className="stack" style={{ gap: 4, marginTop: 8, paddingLeft: 38 }}>
+                        {ann.map((a) => (
+                          <div key={'a' + a.player} className="sm">
+                            <b>{a.label}</b> <span className="faint">{[a.pos, a.rating].filter(Boolean).join(' · ')}</span>
+                            <div style={{ color: '#B8860B' }}>📣 anunciado por {a.by} no grupo · {new Date(a.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{a.from ? ` · hoje no ${a.from}` : ''} · falta sair no jogo</div>
+                          </div>
+                        ))}
                         {c.arrivals.map((r) => (
                           <div key={r.id} className="sm">
                             <b>{r.label}</b> <span className="faint">{[r.pos, r.rating, r.age ? `${r.age} anos` : null].filter(Boolean).join(' · ')}</span>
