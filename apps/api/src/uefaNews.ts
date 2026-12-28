@@ -10,18 +10,19 @@ import type { LeagueRow } from './sync.js';
 import { collectTrends } from './trends.js';
 
 /*
- * Notícias reais da UEFA Champions League e da UEFA Europa League (sitemap de notícias do pt.uefa.com,
- * liberado no robots.txt), separadas por competição e ligadas aos clubes da liga e aos técnicos que os comandam.
- * Só título, link, data e palavras-chave da fonte; o texto do post é do app e sempre cita a UEFA.com.
+ * Notícias reais da UEFA Champions League e da UEFA Europa League, separadas por competição e ligadas aos clubes da liga e aos técnicos que os comandam.
+ * Só título, link, data e palavras-chave da fonte; o texto do post é do app e sempre cita a fonte.
  */
 
+/* A UEFA.com recusa leitura automática (HTTP 403) a partir do servidor; as páginas de cada competição na ESPN Brasil abrem.
+ * O sitemap da UEFA fica cadastrado, mas desligado, para religar se um dia liberar. */
 export const UEFA_SOURCES = [
-  { comp: 'ucl', name: 'UEFA.com · Champions League', url: 'https://pt.uefa.com/sitemap/news/latest.xml#/uefachampionsleague/' },
-  { comp: 'uel', name: 'UEFA.com · Europa League', url: 'https://pt.uefa.com/sitemap/news/latest.xml#/uefaeuropaleague/' },
+  { comp: 'ucl', name: 'ESPN · Champions League', url: 'https://www.espn.com.br/futebol/liga/_/nome/uefa.champions', active: true },
+  { comp: 'uel', name: 'ESPN · Europa League', url: 'https://www.espn.com.br/futebol/liga/_/nome/uefa.europa', active: true },
 ] as const;
 const COMP_NAME: Record<string, string> = { ucl: 'Champions League', uel: 'Europa League' };
 
-type ItemRow = { id: string; title: string; url: string | null; published_at: string | null; created_at: string; comp: string | null; matches: Array<{ player: string; smClubId: string; club: string }> | null; clubs: Array<{ smClubId: string; club: string }> | null };
+type ItemRow = { id: string; title: string; url: string | null; source_name?: string | null; published_at: string | null; created_at: string; comp: string | null; matches: Array<{ player: string; smClubId: string; club: string }> | null; clubs: Array<{ smClubId: string; club: string }> | null };
 export interface NewsLink { smClubId: string; club: string; coach: string | null; coachId: string | null; division: string | null; players: string[] }
 
 const isUclLeague = (l: LeagueRow) => (l as LeagueRow & { branding?: { theme?: string } }).branding?.theme === 'ucl';
@@ -29,7 +30,7 @@ const isUclLeague = (l: LeagueRow) => (l as LeagueRow & { branding?: { theme?: s
 /** Liga no tema Champions: cadastra as duas fontes da UEFA uma vez (ficam visíveis em Fontes de notícias). */
 export async function ensureUefaSources(ctx: AppContext, league: LeagueRow) {
   if (!isUclLeague(league)) return false;
-  await ctx.db.from('trend_sources').upsert(UEFA_SOURCES.map((s) => ({ league_id: league.id, name: s.name, url: s.url, comp: s.comp, active: true })), { onConflict: 'league_id,url', ignoreDuplicates: true });
+  await ctx.db.from('trend_sources').upsert(UEFA_SOURCES.map((s) => ({ league_id: league.id, name: s.name, url: s.url, comp: s.comp, active: s.active })), { onConflict: 'league_id,url', ignoreDuplicates: true });
   return true;
 }
 
@@ -76,14 +77,14 @@ export function newsQuestions(itemId: string, links: NewsLink[]) {
   });
 }
 
-export function newsBody(comp: string, title: string, url: string | null, links: NewsLink[], questions: Array<{ link: NewsLink; text: string }>, tags: 'tecnicos' | 'nenhum') {
+export function newsBody(comp: string, title: string, url: string | null, links: NewsLink[], questions: Array<{ link: NewsLink; text: string }>, tags: 'tecnicos' | 'nenhum', source = 'UEFA.com') {
   const at = (c: string | null) => (c ? (tags === 'tecnicos' ? `@${c}` : c) : null);
   const divLabel = (d: string | null) => (d === '2' ? '2ª divisão · Europa League' : d === '1' ? '1ª divisão · Champions League' : null);
   const lines = [
     `🗞️ *${(COMP_NAME[comp] ?? comp).toLocaleUpperCase('pt-BR')} · VIDA REAL*`,
     `*${title}*`,
     url ? `🔗 ${url}` : '',
-    '_Fonte: UEFA.com_',
+    `_Fonte: ${source}_`,
   ].filter(Boolean);
   const group = links.length
     ? ['⚽ *No nosso grupo*', ...links.map((l) => `• *${l.club}*${l.coach ? ` · ${at(l.coach)}` : ''}${divLabel(l.division) ? ` _(${divLabel(l.division)})_` : ''}${l.players.length ? `\n   👤 ${l.players.join(', ')} no elenco` : ''}`)]
@@ -110,12 +111,12 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     const ready = await ensureUefaSources(ctx, league);
     const since = new Date(Date.now() - 30 * 86400_000).toISOString();
     const rows = must(
-      await ctx.db.from('trend_items').select('id,title,url,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('kind', 'noticia').eq('comp', comp).gte('created_at', since).order('published_at', { ascending: false, nullsFirst: false }).limit(120),
+      await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('kind', 'noticia').eq('comp', comp).gte('created_at', since).order('published_at', { ascending: false, nullsFirst: false }).limit(120),
       'notícias',
     ) as ItemRow[];
     const { coaches, clubs, divOf } = await context(ctx, id);
     const { data: me } = await ctx.db.from('coaches').select('id').eq('league_id', id).eq('profile_id', u.id).maybeSingle();
-    const { data: src } = await ctx.db.from('trend_sources').select('last_status,last_error,last_checked_at,last_count').eq('league_id', id).eq('comp', comp).limit(1).maybeSingle();
+    const { data: src } = await ctx.db.from('trend_sources').select('last_status,last_error,last_checked_at,last_count').eq('league_id', id).eq('comp', comp).eq('active', true).limit(1).maybeSingle();
     return {
       ready,
       source: src ?? null,
@@ -123,7 +124,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
       coaches: clubs
         .map((c) => ({ smClubId: String(c.sm_club_id), club: c.name, crest: c.crest_url, division: divOf.get(String(c.sm_club_id)) ?? null, coach: coaches.get(String(c.sm_club_id))?.name ?? null, coachId: coaches.get(String(c.sm_club_id))?.id ?? null }))
         .sort((a, b) => (a.division ?? '9').localeCompare(b.division ?? '9') || a.club.localeCompare(b.club)),
-      items: rows.map((r) => ({ id: r.id, title: cleanHeadline(r.title), url: r.url, published: r.published_at ?? r.created_at, links: linksOf(r, coaches, divOf) })),
+      items: rows.map((r) => ({ id: r.id, title: cleanHeadline(r.title), url: r.url, source: (r.source_name ?? 'Fonte externa').replace(/\s·.*$/, ''), published: r.published_at ?? r.created_at, links: linksOf(r, coaches, divOf) })),
     };
   });
 
@@ -142,7 +143,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     requireRole(u, id, 'editor');
     const b = z.object({ coaches: z.array(z.string()).max(20).optional(), tags: z.enum(['tecnicos', 'nenhum']).default('tecnicos'), questions: z.boolean().default(true) }).parse(req.body ?? {});
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
-    const it = must(await ctx.db.from('trend_items').select('id,title,url,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('id', itemId).single(), 'notícia') as ItemRow;
+    const it = must(await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('id', itemId).single(), 'notícia') as ItemRow;
     const { coaches, divOf } = await context(ctx, id);
     let links = linksOf(it, coaches, divOf);
     // clubes escolhidos na tela (inclusive um técnico que a notícia não cita, para personalizar)
@@ -156,7 +157,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     const comp = it.comp ?? 'ucl';
     const title = cleanHeadline(it.title);
     const qs = b.questions ? newsQuestions(it.id, links) : [];
-    const body = newsBody(comp, title, it.url, links, qs, b.tags);
+    const body = newsBody(comp, title, it.url, links, qs, b.tags, (it.source_name ?? 'Fonte externa').replace(/\s·.*$/, ''));
     const first = links[0];
     const saved = await saveContent(ctx, league, {
       program: 'giro_europeu',
@@ -170,7 +171,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     });
     let art: string | null = null;
     art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league), { ai: false }).catch((e) => {
-      ctx.log.warn({ err: (e as Error).message }, 'arte da notícia UEFA falhou');
+      ctx.log.warn({ err: (e as Error).message }, 'arte da notícia falhou');
       return null;
     }))?.signedUrl ?? null;
     return { id: saved.id, title: `Futebol real: ${title}`, body, art };

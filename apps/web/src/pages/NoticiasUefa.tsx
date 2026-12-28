@@ -5,7 +5,7 @@ import { PublishPanel } from './Editorial';
 import type { ContentRow } from './Insider';
 
 type Link = { smClubId: string; club: string; coach: string | null; coachId: string | null; division: string | null; players: string[] };
-type Item = { id: string; title: string; url: string | null; published: string; links: Link[] };
+type Item = { id: string; title: string; url: string | null; source: string; published: string; links: Link[] };
 type CoachClub = { smClubId: string; club: string; crest: string | null; division: string | null; coach: string | null; coachId: string | null };
 type Resp = { ready: boolean; me: string | null; source: { last_status: string | null; last_error: string | null; last_checked_at: string | null; last_count: number | null } | null; coaches: CoachClub[]; items: Item[] };
 type Res = { id: string; title: string; body: string; art: string | null };
@@ -48,7 +48,7 @@ export function NoticiasUefa({ comp }: { comp: 'ucl' | 'uel' }) {
     setBusy('refresh');
     try {
       const r = await api<{ added: number }>(`/leagues/${league.id}/uefa-news/refresh`, { method: 'POST' });
-      toast(r.added ? `${r.added} notícia${r.added === 1 ? '' : 's'} nova${r.added === 1 ? '' : 's'}.` : 'Nenhuma notícia nova na UEFA agora.');
+      toast(r.added ? `${r.added} notícia${r.added === 1 ? '' : 's'} nova${r.added === 1 ? '' : 's'}.` : 'Nenhuma notícia nova agora.');
       data.reload();
     } catch (e) {
       toast((e as Error).message, true);
@@ -91,12 +91,12 @@ export function NoticiasUefa({ comp }: { comp: 'ucl' | 'uel' }) {
       <section className="card" style={{ borderTop: `6px solid ${color}` }}>
         <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <h2 className="h2" style={{ margin: 0 }}>🗞️ Notícias · {NAME[comp]}</h2>
-          <button className="btn sm" onClick={atualizar} disabled={!!busy}>{busy === 'refresh' ? <span className="spin" /> : '↻ Buscar na UEFA'}</button>
+          <button className="btn sm" onClick={atualizar} disabled={!!busy}>{busy === 'refresh' ? <span className="spin" /> : '↻ Buscar notícias'}</button>
         </div>
-        <p className="sm muted">As notícias de verdade da UEFA {NAME[comp]} (pt.uefa.com), ligadas aos clubes da nossa liga e a quem comanda cada um. Escolha um técnico para ver só o que é do clube dele.</p>
+        <p className="sm muted">As notícias de verdade da {NAME[comp]} (ESPN Brasil), ligadas aos clubes da nossa liga e a quem comanda cada um. Escolha um técnico para ver só o que é do clube dele.</p>
         {d && !d.ready && <p className="sm" style={{ color: 'var(--loss)' }}>As notícias da UEFA ficam nas ligas com o tema Champions League.</p>}
-        {d?.source?.last_status && d.source.last_status !== 'ok' && <p className="sm" style={{ color: 'var(--loss)', margin: 0 }}>Última leitura da UEFA: {d.source.last_error ?? d.source.last_status}</p>}
-        {d?.source?.last_checked_at && <p className="sm faint" style={{ margin: 0 }}>Lido da UEFA {ago(d.source.last_checked_at)}. O app busca de novo a cada 3 horas.</p>}
+        {d?.source?.last_status && d.source.last_status !== 'ok' && <p className="sm" style={{ color: 'var(--loss)', margin: 0 }}>Última leitura da fonte: {d.source.last_error ?? d.source.last_status}</p>}
+        {d?.source?.last_checked_at && <p className="sm faint" style={{ margin: 0 }}>Lido {ago(d.source.last_checked_at)}. O app busca de novo a cada 3 horas.</p>}
         <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
           <div className="chips">
             <button className={!focus && filter === 'liga' ? 'on' : ''} onClick={() => { setFocus(''); setFilter('liga'); }}>🔗 Com clubes da liga</button>
@@ -112,12 +112,12 @@ export function NoticiasUefa({ comp }: { comp: 'ucl' | 'uel' }) {
 
       {data.loading && <p className="sm faint">Carregando…</p>}
       {!data.loading && d && !items.length && (
-        <section className="card"><p className="sm faint" style={{ margin: 0 }}>{d.items.length ? 'Nenhuma notícia recente com esse filtro.' : 'Ainda não chegou notícia da UEFA. Toque em "Buscar na UEFA".'}</p></section>
+        <section className="card"><p className="sm faint" style={{ margin: 0 }}>{d.items.length ? 'Nenhuma notícia recente com esse filtro.' : 'Ainda não chegou notícia. Toque em "Buscar notícias".'}</p></section>
       )}
 
       {items.map((it) => (
         <section key={it.id} className="card">
-          <div className="sm faint">{new Date(it.published).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · UEFA.com</div>
+          <div className="sm faint">{new Date(it.published).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · {it.source}</div>
           <h3 style={{ margin: '4px 0 8px', fontSize: 19, lineHeight: 1.25 }}>{it.title}</h3>
           {it.links.length > 0 ? (
             <div className="stack" style={{ gap: 6 }}>
@@ -135,7 +135,7 @@ export function NoticiasUefa({ comp }: { comp: 'ucl' | 'uel' }) {
             <p className="sm faint" style={{ margin: 0 }}>Não cita clube da liga. Dá para marcar um técnico abaixo e provocar mesmo assim.</p>
           )}
           <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            {it.url && <a className="btn sm" href={it.url} target="_blank" rel="noopener noreferrer">Ler na UEFA ↗</a>}
+            {it.url && <a className="btn sm" href={it.url} target="_blank" rel="noopener noreferrer">Ler a notícia ↗</a>}
             <select className="in" style={{ maxWidth: 260 }} value="" onChange={(e) => e.target.value && setExtra((x) => ({ ...x, [it.id]: [...new Set([...(x[it.id] ?? []), e.target.value])] }))}>
               <option value="">+ Marcar mais um técnico</option>
               {(d?.coaches ?? []).filter((c) => c.coach && !it.links.some((l) => l.smClubId === c.smClubId) && !(extra[it.id] ?? []).includes(c.smClubId)).map((c) => <option key={c.smClubId} value={c.smClubId}>{c.coach} · {c.club}</option>)}
