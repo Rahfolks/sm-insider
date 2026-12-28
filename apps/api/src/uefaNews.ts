@@ -39,7 +39,8 @@ export function linksOf(it: Pick<ItemRow, 'matches' | 'clubs'>, coaches: Map<str
   const by = new Map<string, NewsLink>();
   const add = (smClubId: string, club: string, player?: string) => {
     const l = by.get(smClubId) ?? { smClubId, club, coach: coaches.get(smClubId)?.name ?? null, coachId: coaches.get(smClubId)?.id ?? null, division: divOf.get(smClubId) ?? null, players: [] };
-    if (player && !l.players.includes(player)) l.players.push(player);
+    const pp = player ? prettyPlayer(player) : '';
+    if (pp && !l.players.includes(pp)) l.players.push(pp);
     by.set(smClubId, l);
   };
   for (const c of it.clubs ?? []) add(String(c.smClubId), c.club);
@@ -62,6 +63,12 @@ const Q_PLAYER = [
   '{player} em alta na vida real. Vai vender no pico ou segurar no elenco?',
   'se {player} render no SM o que rende na UEFA, o seu {club} vira favorito?',
 ];
+/** "K.MBAPPÉ" / "Harry KANE" → "Mbappé" / "Kane" */
+export const prettyPlayer = (n: string) => {
+  const base = n.trim().replace(/^\p{L}{1,2}\.\s*/u, '');
+  const caps = base.split(/\s+/).filter((p) => p === p.toUpperCase() && /\p{L}/u.test(p)).join(' ') || base;
+  return caps.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+};
 const hash = (s: string) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
 /** Uma pergunta por técnico, sem repetir modelo no mesmo post. */

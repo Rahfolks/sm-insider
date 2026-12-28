@@ -32,7 +32,7 @@ describe('notícias UEFA', () => {
     expect(links.map((l) => l.coach)).toEqual(['Tavinho', 'Lucas Pereira']);
     const qs = newsQuestions('n1', links);
     expect(new Set(qs.map((q) => q.text)).size).toBe(2);
-    expect(qs[1]!.text).toContain('Harry Kane');
+    expect(qs[1]!.text).toContain('Kane');
     const body = newsBody('ucl', 'Kane vence', 'https://pt.uefa.com/x', links, qs, 'tecnicos');
     expect(body).toContain('CHAMPIONS LEAGUE · VIDA REAL');
     expect(body).toContain('*Bayern de Munique* · @Lucas Pereira _(2ª divisão · Europa League)_');
