@@ -343,6 +343,11 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
     }
     case 'amistosos': {
+      const cf = c.data.confronto as { style: 'ucl' | 'uel'; top: string; venue: string | null; home: { name: string; id: string; goals: string[]; coach: string | null }; away: { name: string; id: string; goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string } | undefined;
+      if (cf) {
+        const side = async (x: typeof cf.home) => ({ ...(await ref(x.name, x.id)), goals: x.goals, coach: x.coach });
+        return { kind: 'confronto', style: cf.style, top: cf.top, venue: cf.venue, home: await side(cf.home), away: await side(cf.away), hs: cf.hs, as: cf.as, mom: cf.mom, footer: cf.footer } as ArtSpec;
+      }
       const a = c.data.amistosos as { mode: 'agenda' | 'resultados'; date: string; style?: 'ucl' | 'uel'; comp?: string; games: Array<{ home: string; homeId: string; away: string; awayId: string; hs: number | null; as: number | null; played: boolean }> } | undefined;
       if (!a?.games?.length) break;
       const dm = `${a.date.slice(8, 10)}/${a.date.slice(5, 7)}`;

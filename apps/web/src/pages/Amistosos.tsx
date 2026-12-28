@@ -58,6 +58,20 @@ export function Amistosos() {
     setRes(null);
   };
 
+  const [busyFix, setBusyFix] = useState<number | null>(null);
+  const gerarJogo = async (g: Game) => {
+    setBusyFix(g.fix);
+    try {
+      const r = await api<Res>(`/leagues/${league.id}/friendlies/${g.fix}/post`, { method: 'POST', body: { tags, questions } });
+      setRes(r);
+      setBody(r.body);
+      setTimeout(() => document.getElementById('amis-previa')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusyFix(null);
+    }
+  };
   const gerar = async () => {
     if (!day) return;
     setBusy(true);
@@ -122,6 +136,11 @@ export function Amistosos() {
                 <div className="sm faint" style={{ textAlign: 'center' }}>{g.home.coach ?? 'sem técnico'} × {g.away.coach ?? 'sem técnico'}</div>
                 {g.played && (goalsOf(g, g.home.id) || goalsOf(g, g.away.id)) && <div className="sm muted" style={{ textAlign: 'center' }}>⚽ {[goalsOf(g, g.home.id), goalsOf(g, g.away.id)].filter(Boolean).join(' · ')}</div>}
                 {g.mom && <div className="sm muted" style={{ textAlign: 'center' }}>⭐ {surname(g.mom.name)}{g.mom.rating ? ` (${String(g.mom.rating).replace('.', ',')})` : ''}</div>}
+                <div style={{ textAlign: 'center', marginTop: 6 }}>
+                  <button className="btn sm" disabled={busyFix !== null} onClick={() => gerarJogo(g)}>
+                    {busyFix === g.fix ? <><span className="spin" /> Gerando…</> : `🎨 Arte deste jogo · ${(g.home.div ?? g.away.div) === '2' ? 'Europa League' : 'Champions League'}`}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -158,8 +177,8 @@ export function Amistosos() {
 
       {res && (
         <section className="card">
-          <h2 className="h2">Prévia</h2>
-          {res.art ? <img src={res.art} alt="Arte dos amistosos" style={{ width: '100%', maxWidth: 480, borderRadius: 14, display: 'block' }} /> : <p className="sm faint">A arte não saiu; a mensagem vai sem imagem.</p>}
+          <h2 className="h2" id="amis-previa">Prévia</h2>
+          {res.art ? <img src={res.art} alt="Arte dos amistosos" style={{ width: '100%', maxWidth: res.title.startsWith('Amistoso ·') ? 720 : 480, borderRadius: 14, display: 'block' }} /> : <p className="sm faint">A arte não saiu; a mensagem vai sem imagem.</p>}
           <label className="f" style={{ marginTop: 12 }}>Mensagem (dá para editar)<textarea className="in" style={{ minHeight: 300 }} value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} /></label>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <button className="btn pri" disabled={busy} onClick={enviar}>{busy ? <span className="spin" /> : 'Aprovar e enviar'}</button>

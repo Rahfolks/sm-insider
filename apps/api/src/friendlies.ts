@@ -252,4 +252,77 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
       }))?.signedUrl ?? null;
     return { id: saved.id, title, body, art };
   });
+  /** Post de um confronto: arte de cabeçalho de partida (estilo da divisão do mandante) e pergunta para cada técnico. */
+  app.post('/leagues/:id/friendlies/:fix/post', async (req) => {
+    const { id, fix } = req.params as { id: string; fix: string };
+    const u = await authenticate(ctx, req);
+    requireRole(u, id, 'editor');
+    const b = z.object({ tags: z.enum(['tecnicos', 'nenhum']).default('tecnicos'), questions: z.boolean().default(true), art: z.boolean().default(true) }).parse(req.body ?? {});
+    const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
+    const { days } = await loadFriendlies(ctx, id);
+    const g = days.flatMap((d) => d.games).find((x) => x.fix === Number(fix));
+    if (!g) throw new HttpError(404, 'Amistoso não encontrado. Sincronize o SM e tente de novo.');
+    const division = (g.home.div ?? g.away.div) === '2' ? '2' : '1';
+    const style: 'ucl' | 'uel' = division === '2' ? 'uel' : 'ucl';
+    const br = (league as LeagueRow & { branding?: { title?: string; divisions?: Record<string, { title?: string }> } }).branding;
+    const compName = br?.divisions?.[division]?.title ?? br?.title ?? league.name;
+    // estádio: do relatório do jogo; antes do jogo, o último em que o mandante jogou em casa
+    const { data: rep } = await ctx.db.from('match_reports').select('data').eq('league_id', id).eq('sm_fix_id', g.fix).maybeSingle();
+    let venue = (rep?.data as { stadium?: string } | null)?.stadium ?? null;
+    if (!venue) {
+      const { data: last } = await ctx.db.from('match_reports').select('data').eq('league_id', id).eq('home_club', g.home.id).order('match_date', { ascending: false }).limit(1).maybeSingle();
+      venue = (last?.data as { stadium?: string } | null)?.stadium ?? null;
+    }
+    const at = (c: string | null) => (c ? (b.tags === 'tecnicos' ? `@${c}` : c) : null);
+    const q = b.questions ? friendlyQuestions([g], g.played ? 'resultados' : 'agenda').get(g.fix) : null;
+    const hg = sideGoals(g, g.home.id), ag = sideGoals(g, g.away.id);
+    const lines = [
+      `🤝 *${compName.toLocaleUpperCase('pt-BR')} · PRÉ-TEMPORADA*`,
+      `_Amistoso · ${weekday(g.date)} ${ddmm(g.date)}${venue ? ` · ${venue}` : ''}_`,
+      '',
+      g.played ? `*${g.home.name}* ${g.hs} × ${g.as} *${g.away.name}*` : `*${g.home.name}* × *${g.away.name}*`,
+      !q && (g.home.coach || g.away.coach) ? `${at(g.home.coach) ?? '—'} × ${at(g.away.coach) ?? '—'}` : '',
+      g.played && (hg.length || ag.length) ? `⚽ ${[hg.join(', '), ag.join(', ')].filter(Boolean).join(' · ')}` : '',
+      g.mom ? `⭐ Melhor em campo: ${shortScorer(g.mom.name)}${g.mom.rating ? ` (${String(g.mom.rating).replace('.', ',')})` : ''}` : '',
+      q ? '' : null,
+      q && g.home.coach ? `🎙️ ${at(g.home.coach)}, ${q.home.charAt(0).toLowerCase()}${q.home.slice(1)}` : '',
+      q && g.away.coach ? `🎙️ ${at(g.away.coach)}, ${q.away.charAt(0).toLowerCase()}${q.away.slice(1)}` : '',
+      g.played ? '' : '\n👇 Os times ainda estão se ajustando. Quem chega mais pronto? Palpite aqui.',
+    ].filter((x) => x !== '' && x !== null);
+    const body = lines.join('\n').replace(/\n{3,}/g, '\n\n');
+    const title = `Amistoso · ${g.home.name} × ${g.away.name} · ${ddmm(g.date)}`;
+    const coaches = await coachIndex(ctx, id);
+    const saved = await saveContent(ctx, league, {
+      program: 'amistosos',
+      scope: {},
+      tone: 'provocativo',
+      title,
+      body,
+      data: {
+        plain: true,
+        division,
+        confronto: {
+          style,
+          top: `${weekday(g.date).charAt(0)}${weekday(g.date).slice(1).toLowerCase()} ${ddmm(g.date)} • Amistoso • Pré-temporada`,
+          venue,
+          home: { name: g.home.name, id: g.home.id, goals: hg, coach: g.home.coach },
+          away: { name: g.away.name, id: g.away.id, goals: ag, coach: g.away.coach },
+          hs: g.played ? g.hs : null,
+          as: g.played ? g.as : null,
+          mom: g.mom ? `${shortScorer(g.mom.name)}${g.mom.rating ? ` (${String(g.mom.rating).replace('.', ',')})` : ''}` : null,
+          footer: `${compName} · Pré-temporada`,
+        },
+        topic: { key: `amistoso:${g.fix}`, title, kind: 'amistosos', coachIds: [coaches.get(g.home.id)?.id, coaches.get(g.away.id)?.id].filter(Boolean) },
+      },
+      missing: [],
+      actorId: u.id,
+    });
+    let art: string | null = null;
+    if (b.art)
+      art = (await createArtwork(ctx, league, saved.id, await loadLeagueView(ctx, league), { ai: false }).catch((e) => {
+        ctx.log.warn({ err: (e as Error).message }, 'arte do amistoso falhou');
+        return null;
+      }))?.signedUrl ?? null;
+    return { id: saved.id, title, body, art };
+  });
 }

@@ -282,7 +282,8 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
-  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] };
+  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] }
+  | { kind: 'confronto'; style: 'ucl' | 'uel'; top: string; venue: string | null; home: ClubRef & { goals: string[]; coach: string | null }; away: ClubRef & { goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string };
 
 export interface SorteioRow { pot: number; club: string; coach: string; crest: string | null }
 
@@ -653,6 +654,87 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   body += text(up(s.footer), cx, fy, { font: F.bold, size: 26, anchor: 'middle', fill: uel ? '#FFFFFF' : '#C9D6FF', tracking: 0.14, maxWidth: W - 160 });
   if (!uel && icon) body += `<image href="${icon}" x="${cx - 24}" y="${fy + 14}" width="48" height="48" preserveAspectRatio="xMidYMid meet"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`;
+}
+
+
+/* ---------- Confronto (amistoso): cabeçalho de partida em banner, estilo noite azul ou preto com faixas laranja ---------- */
+function ballIcon(cx: number, cy: number, r: number, color: string): string {
+  let d = '';
+  for (let j = 0; j < 5; j++) {
+    const a = (j / 5) * Math.PI * 2 - Math.PI / 2;
+    d += `${j ? 'L' : 'M'}${(cx + Math.cos(a) * r * 0.42).toFixed(1)} ${(cy + Math.sin(a) * r * 0.42).toFixed(1)}`;
+  }
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${r * 0.16}"/><path d="${d}Z" fill="${color}"/>`;
+}
+function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
+  const BW = 1600, BH = 900, cx = BW / 2;
+  const uel = s.style === 'uel';
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  let b = '';
+  if (uel) {
+    b += `<defs><linearGradient id="cfo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A1A"/><stop offset="1" stop-color="#B82E05"/></linearGradient><radialGradient id="cfv" cx="50%" cy="55%" r="55%"><stop offset="0" stop-color="#000" stop-opacity="0.92"/><stop offset="0.6" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`;
+    b += `<rect width="${BW}" height="${BH}" fill="#070707"/>`;
+    for (let i = 0; i < 12; i++) {
+      const o = i * 34, op = (0.95 - i * 0.07).toFixed(2), w = i % 3 === 0 ? 9 : 4;
+      b += `<path d="M${-260 + o} -40 L${330 + o * 0.6} ${BH * 0.42} L${-260 + o} ${BH + 40}" fill="none" stroke="url(#cfo)" stroke-width="${w}" opacity="${op}"/>`;
+      b += `<path d="M${BW + 260 - o} -40 L${BW - 330 - o * 0.6} ${BH * 0.42} L${BW + 260 - o} ${BH + 40}" fill="none" stroke="url(#cfo)" stroke-width="${w}" opacity="${op}"/>`;
+    }
+    b += `<rect width="${BW}" height="${BH}" fill="url(#cfv)"/>`;
+  } else {
+    b += `<defs><linearGradient id="cfb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1238F0"/><stop offset="0.55" stop-color="#0A22C8"/><stop offset="1" stop-color="#04107A"/></linearGradient>
+      <linearGradient id="cs1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FFD12A"/><stop offset="0.35" stop-color="#B43CFF"/><stop offset="1" stop-color="#2E6BFF" stop-opacity="0.2"/></linearGradient>
+      <linearGradient id="cs2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2E6BFF" stop-opacity="0"/><stop offset="0.5" stop-color="#FF7A45"/><stop offset="1" stop-color="#1FE0FF"/></linearGradient></defs>`;
+    b += `<rect width="${BW}" height="${BH}" fill="url(#cfb)"/>`;
+    b += `<path d="M40 ${BH} C 160 520, 420 300, 900 250 S 1500 140, 1660 60" fill="none" stroke="url(#cs1)" stroke-width="16" stroke-linecap="round" opacity="0.9"/>`;
+    b += `<path d="M300 210 C 700 70, 1150 110, 1600 420" fill="none" stroke="url(#cs2)" stroke-width="14" stroke-linecap="round" opacity="0.85"/>`;
+    b += `<path d="M-80 520 C 300 360, 700 330, 1000 420" fill="none" stroke="#3F7BFF" stroke-width="10" opacity="0.35"/>`;
+    b += `<path d="M1180 900 C 1300 700, 1450 620, 1700 600" fill="none" stroke="#3F7BFF" stroke-width="12" opacity="0.4"/>`;    b += `<defs><radialGradient id="cfc" cx="50%" cy="52%" r="48%"><stop offset="0" stop-color="#0A24CC" stop-opacity="0.85"/><stop offset="0.7" stop-color="#0A24CC" stop-opacity="0.45"/><stop offset="1" stop-color="#0A24CC" stop-opacity="0"/></radialGradient></defs><rect width="${BW}" height="${BH}" fill="url(#cfc)"/>`;
+  }
+  const muted = uel ? '#BDBDBD' : '#B9C8FF';
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (icon) b += `<image href="${icon}" x="${BW - 150}" y="44" width="92" height="92" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text(s.top, cx, 128, { font: F.body, size: 34, anchor: 'middle', fill: muted, maxWidth: BW - 400 });
+  b += `<rect x="90" y="168" width="${BW - 180}" height="2" fill="#FFFFFF" opacity="0.22"/>`;
+  if (s.venue) b += text(s.venue, cx, 262, { font: F.body, size: 32, anchor: 'middle', fill: muted, opacity: 0.85, maxWidth: BW - 300 });
+  // linha principal: NOME escudo placar escudo NOME
+  const played = s.hs !== null && s.as !== null;
+  const score = played ? `${s.hs}-${s.as}` : '×';
+  const sf = uel ? F.black : F.popBold;
+  const ss = played ? 132 : 110;
+  const sw = width(score, sf, ss) / 2 + 30;
+  const crH = 136, my = 430;
+  const nameFont = uel ? F.black : F.popBold;
+  const nameSize = uel ? 120 : 96;
+  const maxName = cx - sw - crH - 110;
+  const hn = uel ? up(s.home.name) : s.home.name, an = uel ? up(s.away.name) : s.away.name;
+  b += text(score, cx, my + ss * 0.35, { font: sf, size: ss, anchor: 'middle', fill: '#FFFFFF' });
+  b += crest(s.home.crest, s.home.name, cx - sw - crH * 0.45, my, crH);
+  b += crest(s.away.crest, s.away.name, cx + sw + crH * 0.45, my, crH);
+  b += text(hn, cx - sw - crH - 24, my + nameSize * 0.35, { font: nameFont, size: nameSize, anchor: 'end', fill: '#FFFFFF', maxWidth: maxName });
+  b += text(an, cx + sw + crH + 24, my + nameSize * 0.35, { font: nameFont, size: nameSize, fill: '#FFFFFF', maxWidth: maxName });
+  // gols (ou técnicos, antes do jogo)
+  const gy = 580, lh = 52;
+  if (played && (s.home.goals.length || s.away.goals.length)) {
+    b += ballIcon(cx, gy - 12, 18, '#FFFFFF');
+    s.home.goals.slice(0, 4).forEach((g, i) => (b += text(g, cx - 46, gy + i * lh, { font: F.bodyBold, size: 36, anchor: 'end', fill: '#FFFFFF', maxWidth: cx - 200 })));
+    s.away.goals.slice(0, 4).forEach((g, i) => (b += text(g, cx + 46, gy + i * lh, { font: F.bodyBold, size: 36, fill: '#FFFFFF', maxWidth: cx - 200 })));
+  } else if (!played) {
+    b += text(s.home.coach ?? '', cx - 46, gy, { font: F.bodyBold, size: 36, anchor: 'end', fill: muted, maxWidth: cx - 200 });
+    b += text('×', cx, gy, { font: F.bodyBold, size: 36, anchor: 'middle', fill: muted });
+    b += text(s.away.coach ?? '', cx + 46, gy, { font: F.bodyBold, size: 36, fill: muted, maxWidth: cx - 200 });
+  }
+  if (s.mom) {
+    const mt = `Melhor em campo: ${s.mom}`, mc = uel ? '#FF8A3D' : '#FFD84D';
+    const mw = width(mt, F.bodyBold, 32);
+    let st = '';
+    for (let j = 0; j < 10; j++) {
+      const a = (j / 10) * Math.PI * 2 - Math.PI / 2, rr = j % 2 ? 7 : 16;
+      st += `${j ? 'L' : 'M'}${(cx - mw / 2 - 8 + Math.cos(a) * rr).toFixed(1)} ${(778 + Math.sin(a) * rr).toFixed(1)}`;
+    }
+    b += `<path d="${st}Z" fill="${mc}"/>` + text(mt, cx + 14, 790, { font: F.bodyBold, size: 32, anchor: 'middle', fill: mc, maxWidth: BW - 300 });
+  }
+  b += text(up(s.footer), cx, 858, { font: F.bold, size: 28, anchor: 'middle', fill: '#FFFFFF', tracking: 0.16, opacity: 0.8 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BW}" height="${BH}" viewBox="0 0 ${BW} ${BH}">${b}</svg>`;
 }
 
 /* ---------- Jornal da Rodada: capa de jornal em papel ---------- */
@@ -3363,6 +3445,7 @@ export function capaPrompt(scene: CapaScene, a: string[], b: string[], mood?: Ca
 
 export function artworkSvg(spec: ArtSpec): string {
   if (spec.kind === 'painel') return painelArt(spec);
+  if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
   return b?.theme ? recolor(svg, b.theme) : svg;
@@ -3422,6 +3505,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return quotes(spec);
     case 'painel':
       return painelArt(spec);
+    case 'confronto':
+      return confrontoArt(spec);
     case 'scoreboard':
       return scoreboard(spec);
     case 'newspaper':
