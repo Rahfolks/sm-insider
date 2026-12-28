@@ -125,7 +125,11 @@ const initials = (name: string) =>
 /** Escudo centrado no ponto (cx, cy) com altura h; monograma se não houver imagem. */
 function crest(img: string | null | undefined, name: string, cx: number, cy: number, h: number): string {
   const w = h * 0.86;
-  if (img) return `<image href="${img}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
+  if (img) {
+    // contorno branco que acompanha o formato do escudo: escudos escuros (Juventus, Tottenham, Inter…) aparecem no fundo escuro
+    const r = Math.max(1.5, Math.min(5, h * 0.028));
+    return `<defs><filter id="crHalo${Math.round(r * 10)}" x="-15%" y="-15%" width="130%" height="130%"><feMorphology in="SourceAlpha" operator="dilate" radius="${r.toFixed(1)}" result="d"/><feFlood flood-color="white" flood-opacity="0.92"/><feComposite in2="d" operator="in" result="o"/><feGaussianBlur in="o" stdDeviation="${(r * 0.35).toFixed(2)}" result="ob"/><feMerge><feMergeNode in="ob"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><image href="${img}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" filter="url(#crHalo${Math.round(r * 10)})"/>`;
+  }
   const s = h / 44;
   return `<g transform="translate(${cx - 20 * s},${cy - 22 * s}) scale(${s})"><path d="M20 1 3 6v13c0 11 7 19 17 24 10-5 17-13 17-24V6z" fill="${C.panel2}" stroke="${C.muted}" stroke-width="1.2"/></g>${text(initials(name), cx, cy + h * 0.12, { font: F.black, size: h * 0.3, anchor: 'middle', fill: C.text })}`;
 }
