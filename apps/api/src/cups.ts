@@ -26,6 +26,7 @@ export interface CupMatch {
   away_pen: number | null;
   played: boolean;
   note: string | null;
+  goals?: Array<{ name: string; minute: number | null; club: string }> | null;
 }
 
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
@@ -41,7 +42,7 @@ export function parseCup(data: Any, clubIds: Set<string>): CupMatch[] {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(block.turnDate ?? '')) ? String(block.turnDate) : null;
     for (const [tourn, list] of Object.entries(block._data as Record<string, Any[]>)) {
       if (!Array.isArray(list)) continue;
-      for (const m of list) {
+      for (const [j, m] of list.entries()) {
         const h = String(m?.homeTeam ?? ''), a = String(m?.awayTeam ?? '');
         const id = num(m?.fixID);
         if (!id || !h || !a || (!clubIds.has(h) && !clubIds.has(a))) continue;
@@ -54,6 +55,9 @@ export function parseCup(data: Any, clubIds: Set<string>): CupMatch[] {
           home_pen: played && (num(m.homePenScore) || num(m.awayPenScore)) ? num(m.homePenScore) : null,
           away_pen: played && (num(m.homePenScore) || num(m.awayPenScore)) ? num(m.awayPenScore) : null,
           played, note: m?._msg ? clean(m._msg) : null,
+          goals: played && Array.isArray(block.scorers?.[tourn]?.[j])
+            ? (block.scorers[tourn][j] as Any[]).map((g) => ({ name: clean(`${g?.forename ?? ''} ${g?.surname ?? ''}`), minute: num(g?.time), club: String(g?.club ?? '') })).filter((g) => g.name)
+            : null,
         });
       }
     }
@@ -74,7 +78,7 @@ export function registerCups(app: FastifyInstance, ctx: AppContext) {
   app.get('/leagues/:id/cups', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'coach');
-    const { data } = await ctx.db.from('cup_matches').select('*').eq('league_id', id).order('match_date', { ascending: false });
+    const { data } = await ctx.db.from('cup_matches').select('*').eq('league_id', id).neq('comp_type', 'friendly').order('match_date', { ascending: false });
     const by = new Map<string, CupMatch[]>();
     for (const m of (data ?? []) as CupMatch[]) by.set(m.comp_name, [...(by.get(m.comp_name) ?? []), m]);
     const updatedAt = ((data ?? []) as Array<{ updated_at?: string }>).reduce<string | null>((a, m) => (m.updated_at && (!a || m.updated_at > a) ? m.updated_at : a), null);

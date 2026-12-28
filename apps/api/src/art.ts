@@ -523,7 +523,7 @@ function pill(x: number, y: number, w: number, h: number, label: string, value: 
 
 function scoreboard(s: Extract<ArtSpec, { kind: 'scoreboard' }>): string {
   const { top } = frame(s, '');
-  const games = s.games.slice(0, 8);
+  const games = s.games.slice(0, 10);
   const headH = 92;
   const hasPills = games.some((g) => g.bolao !== undefined);
   const labelH = hasPills ? 60 : 0;

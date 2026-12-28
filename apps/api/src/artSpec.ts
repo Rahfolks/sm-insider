@@ -342,6 +342,35 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       const rows = await Promise.all([...t.picks].sort((a, b) => a.pot - b.pot).map(async (p) => ({ ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null })));
       return { kind: 'sorteio', title: t.title, d1: rows.filter((r) => r.division === 1), d2: rows.filter((r) => r.division === 2) } as ArtSpec;
     }
+    case 'amistosos': {
+      const a = c.data.amistosos as { mode: 'agenda' | 'resultados'; date: string; games: Array<{ home: string; homeId: string; away: string; awayId: string; hs: number | null; as: number | null; played: boolean; homeGoals: string[]; awayGoals: string[] }> } | undefined;
+      if (!a?.games?.length) break;
+      const dm = `${a.date.slice(8, 10)}/${a.date.slice(5, 7)}`;
+      const wd = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(`${a.date}T12:00:00Z`).getUTCDay()] ?? '';
+      const res = a.mode === 'resultados';
+      const gols = a.games.reduce((t, g) => t + (g.hs ?? 0) + (g.as ?? 0), 0);
+      const many = a.games.length > 8;
+      return {
+        kind: 'scoreboard',
+        kicker: 'Amistosos',
+        title: res ? `Resultados · ${dm}` : `Jogos de ${dm}`,
+        subtitle: res ? `${gols} gols em ${a.games.length} jogos da pré-temporada` : `${a.games.length} jogos na pré-temporada`,
+        comp: 'Pré-temporada',
+        compRight: wd,
+        footer: `Pré-temporada · Temporada ${season}`,
+        games: await Promise.all(
+          a.games.map(async (g) => ({
+            home: await ref(g.home, g.homeId),
+            away: await ref(g.away, g.awayId),
+            hg: res && g.played ? g.hs : null,
+            ag: res && g.played ? g.as : null,
+            status: res ? 'Fim' : '',
+            homeGoals: res && !many ? g.homeGoals : [],
+            awayGoals: res && !many ? g.awayGoals : [],
+          })),
+        ),
+      } as ArtSpec;
+    }
     case 'enquete_clubes_parcial': {
       const conf = c.data.confirmados as Extract<ArtSpec, { kind: 'clubes_confirmados' }> | undefined;
       if (conf?.groups?.length) return { ...conf, kind: 'clubes_confirmados' } as ArtSpec;
