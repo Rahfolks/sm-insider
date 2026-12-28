@@ -147,6 +147,7 @@ export interface Reforco {
   status: 'concluida' | 'aceita';
   disputed: boolean;
   date: string | null;
+  seenAt: string | null;
 }
 export interface ClubReforcos {
   smId: string;
@@ -163,7 +164,7 @@ const divKey = (d: string | null) => (d ?? '').match(/\d+/)?.[0] ?? '1';
 export async function loadReforcos(ctx: AppContext, leagueId: string) {
   const [cl, tr, coaches] = await Promise.all([
     ctx.db.from('clubs').select('id,sm_club_id,name,division').eq('league_id', leagueId),
-    ctx.db.from('transfers').select('sm_ref,player_name,from_club_id,to_club_id,from_name,fee,market_value,rating_at,age_at,position,status,offers,deal_date').eq('league_id', leagueId).like('sm_ref', 'at:%').limit(2000),
+    ctx.db.from('transfers').select('sm_ref,player_name,from_club_id,to_club_id,from_name,fee,market_value,rating_at,age_at,position,status,offers,deal_date,first_seen_at').eq('league_id', leagueId).like('sm_ref', 'at:%').limit(2000),
     coachIndex(ctx, leagueId),
   ]);
   const clubs = (cl.data ?? []) as Array<{ id: string; sm_club_id: number; name: string; division: string | null }>;
@@ -193,6 +194,7 @@ export async function loadReforcos(ctx: AppContext, leagueId: string) {
         status: t.status === 'aceita' ? 'aceita' : 'concluida',
         disputed: t.status === 'aceita' && (pending.get(String(t.player_name)) ?? 0) > 1,
         date: t.deal_date ? String(t.deal_date) : null,
+        seenAt: t.first_seen_at ? String(t.first_seen_at) : null,
       });
       if (t.status !== 'aceita' && fee) to.spent += fee;
     }
