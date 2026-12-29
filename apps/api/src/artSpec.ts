@@ -718,6 +718,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     }
 
     case 'reforcos': {
+      const gr = c.data.gastosRank as { style: 'ucl' | 'uel'; comp: string; date: string; max: number; rows: Array<{ rank: number; club: string; name: string; coach: string | null; total: number; totalTxt: string; arrivals: number; top: string | null; pending: boolean }> } | undefined;
+      if (gr) return { kind: 'gastos_rank', style: gr.style, comp: gr.comp, date: gr.date, max: gr.max, rows: await Promise.all(gr.rows.map(async (r) => ({ ...r, club: await ref(r.name, r.club) }))), footer: `Mercado · Temporada ${season}` } as ArtSpec;
       const rc = c.data.reforcoClube as { style: 'ucl' | 'uel'; club: string; name: string; coach: string | null; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; comp?: string } | undefined;
       if (!rc) break;
       return { kind: 'reforcos_clube', style: rc.style, club: await ref(rc.name, rc.club), coach: rc.coach, kicker: 'Reforços', date: rc.date, count: rc.count, spent: rc.spent, departures: rc.departures, rows: rc.rows, more: rc.more, footer: `${rc.comp ?? leagueName} · Temporada ${season}` } as ArtSpec;

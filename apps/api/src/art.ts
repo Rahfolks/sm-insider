@@ -286,6 +286,7 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
+  | { kind: 'gastos_rank'; style: 'ucl' | 'uel'; comp: string; date: string; max: number; rows: Array<{ rank: number; club: ClubRef; coach: string | null; total: number; totalTxt: string; arrivals: number; top: string | null; pending: boolean }>; footer: string }
   | { kind: 'power_pre'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: ClubRef; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }>; footer: string }
   | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; footer: string }
   | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] }
@@ -664,6 +665,58 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
 
 
 
+
+
+/* ---------- Quem mais gastou: posição, escudo, clube, técnico, contratação mais cara, reforços e valor investido ---------- */
+function gastosRankArt(s: Extract<ArtSpec, { kind: 'gastos_rank' }>): string {
+  const uel = s.style === 'uel';
+  const cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const acc = uel ? '#FF6A13' : '#3E8BFF';
+  const gold = '#FFD23F';
+  const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
+  let b = '';
+  if (uel) {
+    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
+    for (let i = 0; i < 7; i++) {
+      const o = i * 46;
+      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
+    }
+  } else {
+    b += `<defs><radialGradient id="grg" cx="50%" cy="18%" r="85%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#grg)"/>`;
+    for (let i = 0; i < 4; i++) b += `<circle cx="${cx}" cy="80" r="${220 + i * 140}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
+  }
+  // moedas/cifrão estilizado no topo
+  b += `<circle cx="${cx}" cy="70" r="38" fill="${gold}"/><circle cx="${cx}" cy="70" r="30" fill="none" stroke="#B8860B" stroke-width="3"/>`;
+  b += text('$', cx, 88, { font: F.black, size: 48, anchor: 'middle', fill: '#6B4E00' });
+  b += text('QUEM MAIS GASTOU', cx, 168, { font: F.black, size: 70, anchor: 'middle', fill: '#FFFFFF', tracking: 0.03, maxWidth: W - 80 });
+  const kw = width(up(s.comp), F.black, 26, 0.16) + 48;
+  b += `<rect x="${cx - kw / 2}" y="188" width="${kw}" height="42" rx="${uel ? 0 : 21}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
+  b += text(up(s.comp), cx, 218, { font: F.black, size: 26, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
+  b += text(`Janela de transferências${s.date ? ` · ${s.date.toLowerCase()}` : ''} · valores do jogo`, cx, 264, { font: F.body, size: 22, anchor: 'middle', fill: ink2 });
+  const rows = s.rows.slice(0, 10);
+  const top = 292, bottom = H - 96, gap = 8;
+  const rh = Math.floor((bottom - top - gap * (Math.max(rows.length, 1) - 1)) / Math.max(rows.length, 1));
+  rows.forEach((r, i) => {
+    const y = top + i * (rh + gap), mid = y + rh / 2;
+    const podium = r.rank <= 3;
+    b += `<rect x="40" y="${y}" width="${W - 80}" height="${rh}" rx="${uel ? 0 : 12}" fill="${uel ? '#1C1C1E' : '#0A1E5E'}" ${podium ? `stroke="${['#FFD23F', '#D8DEE9', '#E39B5B'][r.rank - 1]}" stroke-width="3"` : `stroke="${acc}" stroke-opacity="0.35" stroke-width="2"`}/>`;
+    b += text(String(r.rank), 92, mid + 20, { font: F.black, size: 56, anchor: 'middle', fill: podium ? ['#FFD23F', '#E6EAF0', '#F0A868'][r.rank - 1]! : '#FFFFFF' });
+    const cs = Math.min(64, rh * 0.72);
+    b += `<circle cx="${160 + cs / 2}" cy="${mid}" r="${cs / 2 + 4}" fill="#FFFFFF"/>` + crest(r.club.crest, r.club.name, 160 + cs / 2, mid, cs * 0.78);
+    const nx = 160 + cs + 22;
+    b += text(up(r.club.name), nx, mid - 4, { font: F.bold, size: Math.min(32, rh * 0.36), fill: '#FFFFFF', maxWidth: 420 });
+    const sub = [r.coach, r.top ? `mais caro: ${r.top}` : null].filter(Boolean).join(' · ');
+    b += text(sub, nx, mid + Math.min(26, rh * 0.3), { font: F.body, size: Math.min(19, rh * 0.23), fill: ink2, maxWidth: 440 });
+    const bw = 230, bx = W - 64 - bw;
+    b += text(r.totalTxt, W - 64, mid - 2, { font: F.black, size: Math.min(40, rh * 0.44), anchor: 'end', fill: gold });
+    b += `<rect x="${bx}" y="${mid + 8}" width="${bw}" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.12"/><rect x="${bx}" y="${mid + 8}" width="${(bw * Math.max(0.02, s.max ? r.total / s.max : 0)).toFixed(1)}" height="7" rx="3.5" fill="${gold}"/>`;
+    b += text(`${r.arrivals} REFORÇOS${r.pending ? ' · INCLUI PENDENTES' : ''}`, W - 64, mid + Math.min(34, rh * 0.4), { font: F.bold, size: Math.min(14, rh * 0.17), anchor: 'end', fill: '#FFFFFF', tracking: 0.06, opacity: 0.75 });
+  });
+  b += text(up(s.footer), 58, H - 40, { font: F.bold, size: 20, fill: '#FFFFFF', tracking: 0.12, opacity: 0.75, maxWidth: 560 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 40, { font: F.bold, size: 20, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.75 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
 
 /* ---------- Power Ranking da pré-temporada: posição, escudo, clube, técnico, destaque, mercado e nota ---------- */
 function powerPreArt(s: Extract<ArtSpec, { kind: 'power_pre' }>): string {
@@ -3673,6 +3726,7 @@ export function artworkSvg(spec: ArtSpec): string {
   if (spec.kind === 'painel') return painelArt(spec);
   if (spec.kind === 'reforcos_clube') return reforcosClubeArt(spec);
   if (spec.kind === 'power_pre') return powerPreArt(spec);
+  if (spec.kind === 'gastos_rank') return gastosRankArt(spec);
   if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
@@ -3737,6 +3791,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return reforcosClubeArt(spec);
     case 'power_pre':
       return powerPreArt(spec);
+    case 'gastos_rank':
+      return gastosRankArt(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':
