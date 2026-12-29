@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { api, useAsync } from '../lib';
-import { atLeast, Empty, ErrorBox, Loading, UTabs, useApp, useToast } from '../ui';
+import { atLeast, Empty, ErrorBox, Icon, Loading, Sheet, UTabs, useApp, useToast } from '../ui';
+import { PublishPanel } from './Editorial';
+import type { ContentRow } from './Insider';
+
+type PostRes = { id: string; title: string; body: string; art: string | null; poll: { question: string; options: string[] } | null };
 
 type Match = { player: string; smClubId: string; club: string; by: 'nome' | 'sobrenome' };
 type Source = { id: string; name: string; url: string; active: boolean; last_status: string | null; last_error: string | null; last_checked_at: string | null; last_count: number | null };
@@ -40,6 +44,25 @@ export function Tendencias({ only = 'real' }: { only?: 'real' | 'fontes' }) {
   const [shot, setShot] = useState<string | null>(null);
   const [src, setSrc] = useState({ name: '', url: '' });
   const [fmt, setFmt] = useState<string>('todos');
+  // post da notícia: técnicos marcados, @todos, pergunta provocativa e enquete
+  const [postFor, setPostFor] = useState<string | null>(null);
+  const [opt, setOpt] = useState({ tags: true, all: true, questions: true, poll: true });
+  const [post, setPost] = useState<PostRes | null>(null);
+  const [postBody, setPostBody] = useState('');
+  const [publishing, setPublishing] = useState<ContentRow | null>(null);
+  const gerarPost = (itemId: string) =>
+    run('post:' + itemId, async () => {
+      const r = await api<PostRes>(`/leagues/${league.id}/uefa-news/${itemId}/post`, { method: 'POST', body: { tags: opt.tags ? 'tecnicos' : 'nenhum', questions: opt.questions, mentionAll: opt.all, poll: opt.poll } });
+      setPost(r);
+      setPostBody(r.body);
+    });
+  const enviarPost = () =>
+    run('send', async () => {
+      if (!post) return;
+      if (postBody.trim() !== post.body.trim()) await api(`/content/${post.id}`, { method: 'PATCH', body: { title: post.title, body: postBody.trim() } });
+      await api(`/content/${post.id}/approve`, { method: 'POST' });
+      setPublishing({ id: post.id, status: 'approved', title: post.title, body: postBody.trim(), tone: 'provocativo', created_at: new Date().toISOString(), approved_at: new Date().toISOString(), scope: {}, programs: { key: 'giro_europeu', name: 'Futebol Real × Liga' }, publications: [] });
+    });
 
   const run = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
     setBusy(key);
@@ -123,9 +146,38 @@ export function Tendencias({ only = 'real' }: { only?: 'real' | 'fontes' }) {
                     </div>
                   )}
                   {n.matches.length > 0 && (
-                    <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => { location.hash = `criar/giro_europeu:${n.id}`; }}>
-                      Gerar Futebol Real × Liga
-                    </button>
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <button className="btn sm pri" onClick={() => { setPostFor(postFor === n.id ? null : n.id); setPost(null); }}>📣 Post pro grupo</button>
+                      <button className="btn sm" onClick={() => { location.hash = `criar/giro_europeu:${n.id}`; }}>Gerar Futebol Real × Liga</button>
+                    </div>
+                  )}
+                  {postFor === n.id && (
+                    <div className="card" style={{ padding: 12, margin: '4px 0 0' }}>
+                      <label className="check sm"><input type="checkbox" checked={opt.tags} onChange={(e) => setOpt({ ...opt, tags: e.target.checked })} /> Marcar o técnico de cada clube citado</label>
+                      <label className="check sm"><input type="checkbox" checked={opt.all} onChange={(e) => setOpt({ ...opt, all: e.target.checked })} /> 📣 Marcar todos do grupo (@todos)</label>
+                      <label className="check sm"><input type="checkbox" checked={opt.questions} onChange={(e) => setOpt({ ...opt, questions: e.target.checked })} /> 🎙️ Pergunta provocativa para cada técnico</label>
+                      <label className="check sm"><input type="checkbox" checked={opt.poll} onChange={(e) => setOpt({ ...opt, poll: e.target.checked })} /> 🗳️ Enquete do WhatsApp sobre o assunto</label>
+                      <div className="row" style={{ gap: 6, marginTop: 8 }}>
+                        <button className="btn sm pri" disabled={busy === 'post:' + n.id} onClick={() => gerarPost(n.id)}>{busy === 'post:' + n.id ? <><span className="spin" /> Gerando…</> : post ? 'Gerar de novo' : 'Gerar post'}</button>
+                      </div>
+                      {post && (
+                        <div style={{ marginTop: 10 }}>
+                          {post.art ? <img src={post.art} alt="Arte da notícia" style={{ width: '100%', maxWidth: 420, borderRadius: 12, display: 'block', marginBottom: 8 }} /> : null}
+                          {opt.all ? <div className="sm" style={{ fontWeight: 700, marginBottom: 4 }}>📣 @todos (todo o grupo é notificado)</div> : null}
+                          <textarea className="in" style={{ minHeight: 220, width: '100%' }} value={postBody} maxLength={12000} onChange={(e) => setPostBody(e.target.value)} />
+                          {post.poll ? (
+                            <div className="sm" style={{ margin: '8px 0' }}>
+                              <b>🗳️ {post.poll.question}</b>
+                              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{post.poll.options.map((o) => <li key={o}>{o}</li>)}</ul>
+                            </div>
+                          ) : null}
+                          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                            <button className="btn sm pri" disabled={busy === 'send'} onClick={enviarPost}>{busy === 'send' ? <span className="spin" /> : 'Aprovar e enviar'}</button>
+                            <a className="btn sm" href="#fila">Deixar na Fila</a>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </article>
               ))}
@@ -226,6 +278,14 @@ export function Tendencias({ only = 'real' }: { only?: 'real' | 'fontes' }) {
           )}
         </section>
       )}
+      <Sheet open={!!publishing} onClose={() => setPublishing(null)}>
+        {publishing && (
+          <>
+            <h2 className="h2" style={{ fontSize: 28 }}><Icon k="send" s={22} /> Enviar notícia</h2>
+            <PublishPanel item={publishing} onDone={() => { setPublishing(null); setPost(null); setPostFor(null); toast('Enviado ao grupo.'); }} />
+          </>
+        )}
+      </Sheet>
     </div>
   );
 }

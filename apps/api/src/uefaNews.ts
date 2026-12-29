@@ -21,7 +21,7 @@ export const UEFA_SOURCES = [
   { comp: 'ucl', name: 'ESPN · Champions League', url: 'https://www.espn.com.br/futebol/liga/_/nome/uefa.champions', active: true },
   { comp: 'uel', name: 'ESPN · Europa League', url: 'https://www.espn.com.br/futebol/liga/_/nome/uefa.europa', active: true },
 ] as const;
-const COMP_NAME: Record<string, string> = { ucl: 'Champions League', uel: 'Europa League' };
+const COMP_NAME: Record<string, string> = { ucl: 'Champions League', uel: 'Europa League', real: 'Futebol real' };
 
 type ItemRow = { id: string; title: string; url: string | null; source_name?: string | null; published_at: string | null; created_at: string; comp: string | null; matches: Array<{ player: string; smClubId: string; club: string }> | null; clubs: Array<{ smClubId: string; club: string }> | null };
 export interface NewsLink { smClubId: string; club: string; coach: string | null; coachId: string | null; division: string | null; players: string[] }
@@ -105,6 +105,39 @@ export async function gptNewsQuestions(ctx: AppContext, leagueId: string, title:
   }
 }
 
+
+/** Enquete sobre o assunto da manchete, escrita pelo GPT (sem inventar fato). Falha → enquete padrão ligada ao clube citado. */
+export async function gptNewsPoll(ctx: AppContext, leagueId: string, title: string, links: NewsLink[]): Promise<{ question: string; options: string[] }> {
+  const main = links[0];
+  const fallback = {
+    question: main ? `Essa notícia muda o quê pro ${main.club} na nossa liga?` : 'E aí, qual é a sua leitura dessa notícia?',
+    options: ['🔥 Fortalece o time', '😬 Pode atrapalhar', '🤷 Não muda nada', '😂 Só resenha'],
+  };
+  if (!gptTextReady().ok) return fallback;
+  const facts = `Manchete: ${title}
+` + links.map((l) => `Clube na nossa liga: ${l.club}${l.coach ? ` (técnico ${l.coach})` : ''}${l.players.length ? `; elenco tem ${l.players.join(', ')}` : ''}`).join('\n');
+  try {
+    const r = await gptJson<{ pergunta?: string; opcoes?: string[] }>(ctx, leagueId, {
+      purpose: 'noticia_enquete',
+      maxTokens: 300,
+      instructions:
+        'Você cria enquetes de WhatsApp para um grupo de liga de Soccer Manager (clubes europeus, técnicos brasileiros). ' +
+        'A partir da manchete do futebol real, escreva UMA pergunta de enquete que puxe opinião do grupo todo sobre o assunto, ligando com a nossa liga quando fizer sentido. ' +
+        'De 3 a 4 opções curtas (até 40 caracteres cada), distintas, com um emoji no começo de cada uma, tom de resenha, sem palavrão, sem política, sem ofensa. ' +
+        'Use SOMENTE o que está na manchete e nos dados: não invente número, valor, placar nem fato. Pergunta com até 120 caracteres terminando com "?". ' +
+        'Responda só JSON: {"pergunta":"...","opcoes":["...","..."]}',
+      input: facts,
+    });
+    const q = (r.data.pergunta ?? '').replace(/@/g, '').replace(/\s+/g, ' ').trim();
+    const opts = [...new Set((r.data.opcoes ?? []).map((o) => String(o).replace(/\s+/g, ' ').trim()).filter((o) => o.length >= 2 && o.length <= 60))].slice(0, 4);
+    if (q.length < 10 || q.length > 140 || !q.endsWith('?') || opts.length < 3 || strayNumbers(facts, [q, ...opts].join(' ')).length) return fallback;
+    return { question: q, options: opts };
+  } catch (e) {
+    ctx.log.warn({ err: (e as Error).message }, 'GPT não escreveu a enquete da notícia');
+    return fallback;
+  }
+}
+
 /** Uma pergunta por técnico, sem repetir modelo no mesmo post. */
 export function newsQuestions(itemId: string, links: NewsLink[]) {
   const used = new Set<string>();
@@ -122,7 +155,7 @@ export function newsBody(comp: string, title: string, url: string | null, links:
   const at = (c: string | null) => (c ? (tags === 'tecnicos' ? `@${c}` : c) : null);
   const divLabel = (d: string | null) => (d === '2' ? '2ª divisão · Europa League' : d === '1' ? '1ª divisão · Champions League' : null);
   const lines = [
-    `🗞️ *${(COMP_NAME[comp] ?? comp).toLocaleUpperCase('pt-BR')} · VIDA REAL*`,
+    comp === 'real' ? '🗞️ *FUTEBOL REAL × NOSSA LIGA*' : `🗞️ *${(COMP_NAME[comp] ?? comp).toLocaleUpperCase('pt-BR')} · VIDA REAL*`,
     `*${title}*`,
     url ? `🔗 ${url}` : '',
     `_Fonte: ${source}_`,
@@ -182,7 +215,17 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
     const { id, itemId } = req.params as { id: string; itemId: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ coaches: z.array(z.string()).max(20).optional(), tags: z.enum(['tecnicos', 'nenhum']).default('tecnicos'), questions: z.boolean().default(true) }).parse(req.body ?? {});
+    const b = z
+      .object({
+        coaches: z.array(z.string()).max(20).optional(),
+        tags: z.enum(['tecnicos', 'nenhum']).default('tecnicos'),
+        questions: z.boolean().default(true),
+        mentionAll: z.boolean().default(false),
+        poll: z.boolean().default(false),
+        pollQuestion: z.string().min(5).max(255).optional(),
+        pollOptions: z.array(z.string().min(1).max(100)).min(2).max(12).optional(),
+      })
+      .parse(req.body ?? {});
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow;
     const it = must(await ctx.db.from('trend_items').select('id,title,url,source_name,published_at,created_at,comp,matches,clubs').eq('league_id', id).eq('id', itemId).single(), 'notícia') as ItemRow;
     const { coaches, divOf } = await context(ctx, id);
@@ -195,10 +238,12 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
       const nameOf = new Map(((cn ?? []) as Array<{ sm_club_id: number | string; name: string }>).map((c) => [String(c.sm_club_id), c.name]));
       links = [...links.filter((l) => pick.has(l.smClubId)), ...extra.map(([smId, c]) => ({ smClubId: smId, club: nameOf.get(smId) ?? smId, coach: c.name, coachId: c.id, division: divOf.get(smId) ?? null, players: [] }))];
     }
-    const comp = it.comp ?? 'ucl';
+    const comp = it.comp ?? 'real';
     const title = cleanHeadline(it.title);
     const qs = b.questions ? ((await gptNewsQuestions(ctx, id, title, links)) ?? newsQuestions(it.id, links)) : [];
-    const body = newsBody(comp, title, it.url, links, qs, b.tags, (it.source_name ?? 'Fonte externa').replace(/\s·.*$/, ''));
+    let body = newsBody(comp, title, it.url, links, qs, b.tags, (it.source_name ?? 'Fonte externa').replace(/\s·.*$/, ''));
+    const poll = b.poll ? (b.pollQuestion && b.pollOptions ? { question: b.pollQuestion, options: b.pollOptions } : await gptNewsPoll(ctx, id, title, links)) : null;
+    if (poll) body += `\n\n🗳️ *Enquete:* ${poll.question} Vota aí 👇`;
     const first = links[0];
     const saved = await saveContent(ctx, league, {
       program: 'giro_europeu',
@@ -206,7 +251,7 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
       tone: 'provocativo',
       title: `Futebol real: ${title}`.slice(0, 200),
       body,
-      data: { plain: true, clubs: links.map((l) => l.smClubId), division: first?.division ?? (comp === 'uel' ? '2' : '1'), uefa: { comp, itemId: it.id, url: it.url }, topic: { key: `uefa:${it.id}`, title, kind: 'futebol_real', coachIds: links.map((l) => l.coachId).filter(Boolean) } },
+      data: { plain: true, mentionAll: b.mentionAll, ...(poll ? { poll } : {}), clubs: links.map((l) => l.smClubId), division: first?.division ?? (comp === 'uel' ? '2' : '1'), uefa: { comp, itemId: it.id, url: it.url }, topic: { key: `uefa:${it.id}`, title, kind: 'futebol_real', coachIds: links.map((l) => l.coachId).filter(Boolean) } },
       missing: [],
       actorId: u.id,
     });
@@ -215,6 +260,6 @@ export function registerUefaNews(app: FastifyInstance, ctx: AppContext) {
       ctx.log.warn({ err: (e as Error).message }, 'arte da notícia falhou');
       return null;
     }))?.signedUrl ?? null;
-    return { id: saved.id, title: `Futebol real: ${title}`, body, art };
+    return { id: saved.id, title: `Futebol real: ${title}`, body, art, poll };
   });
 }
