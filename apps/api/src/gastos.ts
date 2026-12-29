@@ -59,7 +59,19 @@ const MEDAL = ['🥇', '🥈', '🥉'];
 const ddmm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
 const signed = (v: number) => (v > 0 ? `+${money(v)}` : v < 0 ? `−${money(-v)}` : '0');
 
-export function gastosBody(list: GastoRow[], o: { compName: string; tags: boolean; to: string | null; poll: boolean }) {
+/** Bloco que explica como ler o ranking (vai no post e na tela). */
+export function comoLer(division: 'all' | '1' | '2', compName: string) {
+  const recorte = division === 'all' ? `todos os 20 clubes da liga (as duas divisões juntas)` : `só os clubes da ${compName}`;
+  return [
+    'ℹ️ *Como ler o ranking*',
+    '💰 *Gasto*: tudo o que o clube pagou em transferências no jogo, somando as já concluídas e as ofertas aceitas que ainda faltam concluir. Trocas sem dinheiro não entram no valor.',
+    '📤 *Vendas*: o que o clube recebeu vendendo jogadores para outros clubes da liga.',
+    '⚖️ *Saldo*: vendas menos gasto. Negativo = investiu mais do que arrecadou.',
+    `🔎 *Recorte*: ${recorte}, com os valores do jogo na data indicada.`,
+  ].join('\n');
+}
+
+export function gastosBody(list: GastoRow[], o: { compName: string; tags: boolean; to: string | null; poll: boolean; division?: 'all' | '1' | '2'; explain?: boolean }) {
   const L = [`💰 *QUEM MAIS GASTOU · ${o.compName.toUpperCase()}*`, `_Janela de transferências${o.to ? ` até ${ddmm(o.to)}` : ''} · valores do jogo_`, ''];
   const spent = list.filter((x) => x.total > 0);
   const zero = list.filter((x) => x.total <= 0);
@@ -72,7 +84,8 @@ export function gastosBody(list: GastoRow[], o: { compName: string; tags: boolea
   if (zero.length) L.push(`🔒 Sem gastos na janela: ${zero.map((x) => x.name).join(' · ')}`, '');
   const total = list.reduce((s, x) => s + x.total, 0);
   if (total) L.push(`📊 Total movimentado: *${money(total)}*`);
-  if (o.poll && spent.length >= 2) L.push('', '🗳️ Gastar muito é gastar bem? Vota aí quem fez o melhor negócio 👇');
+  if (o.explain !== false) L.push('', comoLer(o.division ?? 'all', o.compName));
+  if (o.poll && spent.length >= 2) L.push('', '🗳️ Gastar muito é gastar bem? Todo mundo vota: quem fez o melhor negócio na janela? 👇');
   return L.join('\n').trim();
 }
 
@@ -87,7 +100,7 @@ export function registerGastos(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ division: z.enum(['all', '1', '2']).default('all'), tags: z.boolean().default(true), poll: z.boolean().default(true), mentionAll: z.boolean().default(false) }).parse(req.body ?? {});
+    const b = z.object({ division: z.enum(['all', '1', '2']).default('all'), tags: z.boolean().default(true), poll: z.boolean().default(true), mentionAll: z.boolean().default(true), explain: z.boolean().default(true) }).parse(req.body ?? {});
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow & { branding?: { theme?: string; title?: string; divisions?: Record<string, { title?: string }> } };
     const { rows, to } = await computeGastos(ctx, id);
     const list = rankGastos(rows, b.division);
@@ -95,7 +108,7 @@ export function registerGastos(app: FastifyInstance, ctx: AppContext) {
     const br = league.branding;
     const compName = b.division === 'all' ? br?.title ?? league.name : br?.divisions?.[b.division]?.title ?? br?.title ?? league.name;
     const style: 'ucl' | 'uel' = b.division === '2' && br?.theme === 'ucl' ? 'uel' : 'ucl';
-    const body = gastosBody(list, { compName, tags: b.tags, to, poll: b.poll });
+    const body = gastosBody(list, { compName, tags: b.tags, to, poll: b.poll, division: b.division, explain: b.explain });
     const spent = list.filter((x) => x.total > 0);
     const poll = b.poll && spent.length >= 2 ? { question: 'Quem fez o melhor negócio na janela?', options: spent.slice(0, 12).map((x) => x.name) } : null;
     const title = `Quem mais gastou · ${compName}${to ? ` · até ${ddmm(to)}` : ''}`;

@@ -21,7 +21,8 @@ export function Gastos() {
   const [div, setDiv] = useState<'all' | '1' | '2'>('all');
   const [tags, setTags] = useState(true);
   const [poll, setPoll] = useState(true);
-  const [mentionAll, setMentionAll] = useState(false);
+  const [mentionAll, setMentionAll] = useState(true);
+  const [explain, setExplain] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [res, setRes] = useState<Res | null>(null);
   const [body, setBody] = useState('');
@@ -35,7 +36,7 @@ export function Gastos() {
   const gerar = async () => {
     setBusy('gen');
     try {
-      const r = await api<Res>(`/leagues/${league.id}/gastos/post`, { method: 'POST', body: { division: div, tags, poll, mentionAll } });
+      const r = await api<Res>(`/leagues/${league.id}/gastos/post`, { method: 'POST', body: { division: div, tags, poll, mentionAll, explain } });
       setRes(r);
       setBody(r.body);
       setTimeout(() => document.getElementById('g-previa')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
@@ -86,8 +87,19 @@ export function Gastos() {
           </div>
         </div>
         <label className="check sm" style={{ marginTop: 8 }}><input type="checkbox" checked={poll} onChange={(e) => { setPoll(e.target.checked); setRes(null); }} /> 🗳️ Enquete "Quem fez o melhor negócio na janela?"</label>
-        <label className="check sm"><input type="checkbox" checked={mentionAll} onChange={(e) => { setMentionAll(e.target.checked); setRes(null); }} /> 📣 Marcar todos do grupo (@todos)</label>
+        <label className="check sm"><input type="checkbox" checked={mentionAll} onChange={(e) => { setMentionAll(e.target.checked); setRes(null); }} /> 📣 Marcar todos do grupo (@todos) para votarem na enquete</label>
+        <label className="check sm"><input type="checkbox" checked={explain} onChange={(e) => { setExplain(e.target.checked); setRes(null); }} /> ℹ️ Incluir no post o bloco "Como ler o ranking"</label>
         {total > 0 && <p className="sm faint" style={{ margin: '8px 0 0' }}>Total movimentado: <b>{money(total)}</b></p>}
+      </section>
+
+      <section className="card" style={{ background: 'var(--soft, rgba(127,127,127,.06))' }}>
+        <h3 style={{ margin: '0 0 6px' }}>ℹ️ Como ler o ranking</h3>
+        <ul className="sm" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
+          <li><b>💰 Gasto</b>: tudo o que o clube pagou em transferências no jogo, somando as já concluídas e as ofertas aceitas que ainda faltam concluir (⏳). Trocas sem dinheiro não entram no valor.</li>
+          <li><b>📤 Vendas</b>: o que o clube recebeu vendendo jogadores para outros clubes da liga.</li>
+          <li><b>⚖️ Saldo</b>: vendas menos gasto. Negativo = investiu mais do que arrecadou.</li>
+          <li><b>🔎 Recorte</b>: {div === 'all' ? 'todos os 20 clubes da liga (as duas divisões juntas)' : `só os clubes da ${label(div)}`}, com os valores do jogo{data.data?.to ? ` até ${data.data.to.slice(8, 10)}/${data.data.to.slice(5, 7)}` : ''}.</li>
+        </ul>
       </section>
 
       <section className="card">
