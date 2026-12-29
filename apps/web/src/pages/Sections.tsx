@@ -12,6 +12,7 @@ import { ArteJogo } from './ArteJogo';
 import { EnqueteClubes } from './EnqueteClubes';
 import { Amistosos } from './Amistosos';
 import { Reforcos } from './Reforcos';
+import { PowerPre } from './PowerPre';
 import { NoticiasUefa } from './NoticiasUefa';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
@@ -112,6 +113,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[]; themed?: boole
       { key: 'mercadobola', title: 'Mercado da Bola', text: 'O vai e vem do futebol mundial (fechados, negociando, melou) cruzado com a liga, com arte e os técnicos marcados.', hot: true },
       { key: 'mercado', title: 'Mercado do Dia', text: 'Os anúncios de negociação do grupo viram o resumo do mercado de hoje, com os técnicos marcados.', hot: true },
       { key: 'reforcos', title: 'Reforços dos clubes', text: 'Quem chegou em cada time, puxado do SM, separado por divisão e pronto pra votação do melhor mercado.', hot: true },
+      { key: 'power-pre', title: 'Power Ranking da pré-temporada', text: 'Os 20 clubes ranqueados por divisão: força do elenco, destaques e o que cada um gastou na janela.', hot: true },
       { key: 'central', title: 'Central de Enquetes', text: 'Notícia real ligada ao técnico dono do jogador, virando enquete pronta.', hot: true },
       { key: 'bolao', title: 'Bolão da Rodada', text: 'Uma enquete por jogo, 1 ponto por acerto, ranking da temporada.', hot: true },
       { key: 'tribunal', title: 'Tribunal da Bola', text: 'Negócio ou decisão polêmica a julgamento: acusação, defesa e veredito.' },
@@ -213,6 +215,7 @@ export function Criar() {
   if (k === 'clubes') return <>{back}<EnqueteClubes /></>;
   if (k === 'amistosos') return <>{back}<Amistosos /></>;
   if (k === 'reforcos') return <>{back}<Reforcos /></>;
+  if (k === 'power-pre') return <>{back}<PowerPre /></>;
   if (k === 'noticias-ucl') return <>{back}<NoticiasUefa comp="ucl" /></>;
   if (k === 'noticias-uel') return <>{back}<NoticiasUefa comp="uel" /></>;
   if (k === 'enquetes') return <>{back}<EnquetesRodada /></>;

@@ -418,6 +418,8 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'bolao', kicker: `Bolão · Rodada ${bl.round} · ${bl.division}`, title: bl.title, footer: `${bl.division} · Temporada ${season}`, games, cta: 'Placar exato 3 pts · resultado 1 pt' };
     }
     case 'power_ranking': {
+      const pp = c.data.powerPre as { style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: string; name: string; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }> } | undefined;
+      if (pp) return { kind: 'power_pre', style: pp.style, comp: pp.comp, date: pp.date, rows: await Promise.all(pp.rows.map(async (r) => ({ ...r, club: await ref(r.name, r.club) }))), footer: `Pré-temporada · Temporada ${season}` } as ArtSpec;
       if (!div) break;
       const pr = powerRankingWithDelta(div);
       return {

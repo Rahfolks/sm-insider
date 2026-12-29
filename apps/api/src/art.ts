@@ -286,6 +286,7 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
+  | { kind: 'power_pre'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: ClubRef; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }>; footer: string }
   | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; footer: string }
   | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] }
   | { kind: 'confronto'; style: 'ucl' | 'uel'; top: string; venue: string | null; home: ClubRef & { goals: string[]; coach: string | null }; away: ClubRef & { goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string };
@@ -662,6 +663,58 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
 }
 
 
+
+
+/* ---------- Power Ranking da pré-temporada: posição, escudo, clube, técnico, destaque, mercado e nota ---------- */
+function powerPreArt(s: Extract<ArtSpec, { kind: 'power_pre' }>): string {
+  const uel = s.style === 'uel';
+  const cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const acc = uel ? '#FF6A13' : '#3E8BFF';
+  const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
+  let b = '';
+  if (uel) {
+    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
+    for (let i = 0; i < 7; i++) {
+      const o = i * 46;
+      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
+      b += `<path d="M${-200 + o} ${H} L${120 + o} ${H - 420} L${140 + o} ${H - 420} L${-180 + o} ${H}Z" fill="#FF6A13" opacity="${0.4 - i * 0.05}"/>`;
+    }
+  } else {
+    b += `<defs><radialGradient id="ppg" cx="50%" cy="20%" r="85%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#ppg)"/>`;
+    for (let i = 0; i < 4; i++) b += `<circle cx="${cx}" cy="80" r="${220 + i * 140}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
+  }
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (icon) b += `<image href="${icon}" x="${cx - 36}" y="34" width="72" height="72" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text('POWER RANKING', cx, 168, { font: F.black, size: 76, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
+  const kw = width(up(s.comp), F.black, 26, 0.16) + 48;
+  b += `<rect x="${cx - kw / 2}" y="188" width="${kw}" height="42" rx="${uel ? 0 : 21}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
+  b += text(up(s.comp), cx, 218, { font: F.black, size: 26, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
+  b += text(`Pré-temporada · elenco, destaques e mercado${s.date ? ` · ${s.date.toLowerCase()}` : ''}`, cx, 264, { font: F.body, size: 22, anchor: 'middle', fill: ink2 });
+  const rows = s.rows.slice(0, 10);
+  const top = 292, bottom = H - 96, gap = 8;
+  const rh = Math.floor((bottom - top - gap * (rows.length - 1)) / Math.max(rows.length, 1));
+  rows.forEach((r, i) => {
+    const y = top + i * (rh + gap), mid = y + rh / 2;
+    const podium = r.rank <= 3;
+    b += `<rect x="40" y="${y}" width="${W - 80}" height="${rh}" rx="${uel ? 0 : 12}" fill="${uel ? '#1C1C1E' : '#0A1E5E'}" ${podium ? `stroke="${['#FFD23F', '#D8DEE9', '#E39B5B'][r.rank - 1]}" stroke-width="3"` : `stroke="${acc}" stroke-opacity="0.35" stroke-width="2"`}/>`;
+    b += text(String(r.rank), 92, mid + 20, { font: F.black, size: 56, anchor: 'middle', fill: podium ? ['#FFD23F', '#E6EAF0', '#F0A868'][r.rank - 1]! : '#FFFFFF' });
+    const cs = Math.min(64, rh * 0.72);
+    b += `<circle cx="${160 + cs / 2}" cy="${mid}" r="${cs / 2 + 4}" fill="#FFFFFF"/>` + crest(r.club.crest, r.club.name, 160 + cs / 2, mid, cs * 0.78);
+    const nx = 160 + cs + 22;
+    b += text(up(r.club.name), nx, mid - 4, { font: F.bold, size: Math.min(32, rh * 0.36), fill: '#FFFFFF', maxWidth: 430 });
+    const sub = [r.coach, r.star ? `${r.star.name} ${r.star.rating}` : null].filter(Boolean).join(' · ');
+    b += text(sub, nx, mid + Math.min(26, rh * 0.3), { font: F.body, size: Math.min(20, rh * 0.24), fill: ink2, maxWidth: 440 });
+    b += text(`${r.arrivals} REF.`, W - 250, mid - 4, { font: F.bold, size: Math.min(20, rh * 0.24), anchor: 'end', fill: '#FFFFFF', tracking: 0.06 });
+    b += text(r.spent === '0' ? 'SEM GASTOS' : r.spent, W - 250, mid + Math.min(24, rh * 0.28), { font: F.bold, size: Math.min(20, rh * 0.24), anchor: 'end', fill: uel ? '#FF8A3D' : '#7FB2FF', tracking: 0.04 });
+    const bw = 150, bx = W - 64 - bw;
+    b += `<rect x="${bx}" y="${mid + 14}" width="${bw}" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.12"/><rect x="${bx}" y="${mid + 14}" width="${(bw * Math.max(2, r.score)) / 100}" height="8" rx="4" fill="${acc}"/>`;
+    b += text(String(r.score), W - 64, mid + 4, { font: F.black, size: Math.min(44, rh * 0.5), anchor: 'end', fill: '#FFFFFF' });
+  });
+  b += text(up(s.footer), 58, H - 40, { font: F.bold, size: 20, fill: '#FFFFFF', tracking: 0.12, opacity: 0.75, maxWidth: 560 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 40, { font: F.bold, size: 20, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.75 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
 
 /* ---------- Reforços do clube: escudo, técnico, números do mercado e a lista de quem chegou ---------- */
 function reforcosClubeArt(s: Extract<ArtSpec, { kind: 'reforcos_clube' }>): string {
@@ -3619,6 +3672,7 @@ export function artworkSvg(spec: ArtSpec): string {
   }
   if (spec.kind === 'painel') return painelArt(spec);
   if (spec.kind === 'reforcos_clube') return reforcosClubeArt(spec);
+  if (spec.kind === 'power_pre') return powerPreArt(spec);
   if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
@@ -3681,6 +3735,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return painelArt(spec);
     case 'reforcos_clube':
       return reforcosClubeArt(spec);
+    case 'power_pre':
+      return powerPreArt(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':
