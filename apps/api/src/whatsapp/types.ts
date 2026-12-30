@@ -35,6 +35,8 @@ export interface IncomingMessage {
   quotedId: string | null;
   messageId: string;
   at: Date;
+  /** Mensagem com foto: baixa a imagem sob demanda (só quem precisa paga o download). */
+  image?: { mime: string; size: number; download: () => Promise<Buffer | null> } | null;
 }
 
 export interface RawPollVote {

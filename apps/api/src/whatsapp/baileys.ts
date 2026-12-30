@@ -1,4 +1,4 @@
-import makeWASocket, { Browsers, DisconnectReason, jidNormalizedUser, type WASocket } from '@whiskeysockets/baileys';
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, jidNormalizedUser, type WASocket } from '@whiskeysockets/baileys';
 import { randomBytes } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Logger } from 'pino';
@@ -160,7 +160,9 @@ export class BaileysDriver implements WhatsAppDriver {
         }
         if (msg.key.fromMe) continue;
         const text = m?.conversation ?? m?.extendedTextMessage?.text ?? m?.imageMessage?.caption ?? '';
-        if (!text.trim()) continue;
+        const img = m?.imageMessage;
+        // foto sem legenda também entra: o Mercado do Dia lê a arte (anúncio de reforço em imagem)
+        if (!text.trim() && !img) continue;
         const incoming: IncomingMessage = {
           groupJid: jid,
           // grupos em modo LID: participantAlt traz o número real (s.whatsapp.net)
@@ -170,6 +172,20 @@ export class BaileysDriver implements WhatsAppDriver {
           quotedId: m?.extendedTextMessage?.contextInfo?.stanzaId ?? null,
           messageId: msg.key.id ?? '',
           at: new Date(Number(msg.messageTimestamp ?? Date.now() / 1000) * 1000),
+          image: img
+            ? {
+                mime: img.mimetype ?? 'image/jpeg',
+                size: Number(img.fileLength ?? 0),
+                download: async () => {
+                  try {
+                    return (await downloadMediaMessage(msg, 'buffer', {}, { logger: this.log as never, reuploadRequest: sock.updateMediaMessage })) as Buffer;
+                  } catch (e) {
+                    this.log.warn({ err: (e as Error).message }, 'falha ao baixar imagem do grupo');
+                    return null;
+                  }
+                },
+              }
+            : null,
         };
         for (const h of this.handlers) {
           try {

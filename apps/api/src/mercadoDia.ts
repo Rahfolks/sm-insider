@@ -42,10 +42,45 @@ async function talkEnabled(ctx: AppContext, leagueId: string): Promise<boolean> 
   return on;
 }
 
+/** Texto das artes de anúncio (reforço, troca, lista de venda) lido pelo GPT. Meme, figurinha e print de jogo voltam vazios. */
+export async function readMarketImage(ctx: AppContext, leagueId: string, img: NonNullable<IncomingMessage['image']>, caption: string): Promise<string> {
+  if (!gptTextReady().ok || (img.size && img.size > 6_000_000)) return '';
+  const buf = await img.download();
+  if (!buf || buf.length > 6_000_000) return '';
+  const { data } = await gptJson<{ mercado?: boolean; texto?: string }>(ctx, leagueId, {
+    purpose: 'mercado-imagem',
+    maxTokens: 500,
+    instructions:
+      'Você lê imagens enviadas num grupo de WhatsApp de uma liga de Soccer Manager. Diga se a imagem é um anúncio de mercado (novo reforço, contratação, troca, pré-contrato, renovação, lista de jogadores à venda ou negociáveis) e transcreva só os fatos escritos nela, em português, numa ou duas frases: clube, jogadores (nome como está escrito), tipo do negócio, valores e datas que aparecem. Não invente nada que não esteja escrito na imagem. Se não for anúncio de mercado (meme, figurinha, print de resultado, foto qualquer), devolva mercado false e texto vazio. Formato: {"mercado": true|false, "texto": "..."}',
+    input: caption ? `Legenda da mensagem: ${caption.slice(0, 400)}` : 'Mensagem sem legenda.',
+    images: [`data:${img.mime.split(';')[0] || 'image/jpeg'};base64,${buf.toString('base64')}`],
+  });
+  return data.mercado && data.texto ? String(data.texto).replace(/\s+/g, ' ').trim().slice(0, 700) : '';
+}
+
 /** Chamado pela captura do grupo (resenha.ts) para cada mensagem de um grupo que o app escuta. */
 export async function captureMarketTalk(ctx: AppContext, group: { id: string; league_id: string }, m: IncomingMessage, who: { coachId: string; optOut: boolean } | undefined) {
-  if (who?.optOut || !m.messageId || !looksLikeMarket(m.text)) return;
+  if (who?.optOut || !m.messageId) return;
+  // arte de anúncio: só de técnico vinculado (é o anúncio oficial do clube) e em segundo plano, para não segurar o resto da captura
+  if (m.image && who?.coachId) {
+    if (!(await talkEnabled(ctx, group.league_id))) return;
+    void readMarketImage(ctx, group.league_id, m.image, m.text)
+      .then((t) => {
+        const full = t ? `${m.text ? `${m.text}\n\n` : ''}[texto da imagem] ${t}` : m.text;
+        return looksLikeMarket(full) ? saveTalk(ctx, group, m, who, full) : undefined;
+      })
+      .catch(async (e) => {
+        ctx.log.warn({ err: (e as Error).message }, 'falha ao ler imagem de anúncio');
+        if (looksLikeMarket(m.text)) await saveTalk(ctx, group, m, who, m.text);
+      });
+    return;
+  }
+  if (!looksLikeMarket(m.text)) return;
   if (!(await talkEnabled(ctx, group.league_id))) return;
+  await saveTalk(ctx, group, m, who, m.text);
+}
+
+async function saveTalk(ctx: AppContext, group: { id: string; league_id: string }, m: IncomingMessage, who: { coachId: string; optOut: boolean } | undefined, text: string) {
   const jid = m.senderJid.replace(/:\d+@/, '@');
   const { error } = await ctx.db.from('wa_market_talk').upsert(
     {
@@ -55,7 +90,7 @@ export async function captureMarketTalk(ctx: AppContext, group: { id: string; le
       sender_hash: createHash('sha256').update(jid).digest('hex').slice(0, 24),
       sender_name: (m.senderName ?? '').trim().slice(0, 60) || null,
       wa_message_id: m.messageId,
-      text: m.text.slice(0, 1500),
+      text: text.slice(0, 2200),
       received_at: m.at.toISOString(),
     },
     { onConflict: 'group_id,wa_message_id', ignoreDuplicates: true },
