@@ -14,6 +14,7 @@ import { Amistosos } from './Amistosos';
 import { Reforcos } from './Reforcos';
 import { PowerPre } from './PowerPre';
 import { Gastos } from './Gastos';
+import { Brilhar } from './Brilhar';
 import { NoticiasUefa } from './NoticiasUefa';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
@@ -105,6 +106,8 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[]; themed?: boole
     tiles: [
       { key: 'noticias-ucl', title: 'Notícias · Champions League', text: 'As notícias reais da UEFA Champions League ligadas aos clubes da liga e aos técnicos.', hot: true },
       { key: 'noticias-uel', title: 'Notícias · Europa League', text: 'As notícias reais da UEFA Europa League ligadas aos clubes da liga e aos técnicos.', hot: true },
+      { key: 'brilhar-ucl', title: 'Quem vai brilhar na Champions League?', text: 'Enquete com um craque por clube da 1ª divisão, arte e @todos.', hot: true },
+      { key: 'brilhar-uel', title: 'Quem vai brilhar na Europa League?', text: 'Enquete com um craque por clube da 2ª divisão, arte e @todos.', hot: true },
     ],
   },
   {
@@ -221,6 +224,8 @@ export function Criar() {
   if (k === 'gastos') return <>{back}<Gastos /></>;
   if (k === 'noticias-ucl') return <>{back}<NoticiasUefa comp="ucl" /></>;
   if (k === 'noticias-uel') return <>{back}<NoticiasUefa comp="uel" /></>;
+  if (k === 'brilhar-ucl') return <>{back}<Brilhar comp="ucl" /></>;
+  if (k === 'brilhar-uel') return <>{back}<Brilhar comp="uel" /></>;
   if (k === 'enquetes') return <>{back}<EnquetesRodada /></>;
   if (k === 'setorista_fake') return <>{back}<Setorista /></>;
   if (k === 'stats') return <>{back}<Stats /></>;

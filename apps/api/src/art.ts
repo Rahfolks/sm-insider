@@ -286,6 +286,7 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
+  | { kind: 'brilhar'; style: 'ucl' | 'uel'; comp: string; picks: Array<{ club: ClubRef; coach: string | null; player: string; pos: string; rating: number; isNew: boolean }>; footer: string }
   | { kind: 'gastos_rank'; style: 'ucl' | 'uel'; comp: string; date: string; max: number; rows: Array<{ rank: number; club: ClubRef; coach: string | null; total: number; totalTxt: string; arrivals: number; top: string | null; pending: boolean }>; footer: string }
   | { kind: 'power_pre'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: ClubRef; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }>; footer: string }
   | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; footer: string }
@@ -666,6 +667,70 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
 
 
 
+
+
+/* ---------- Quem vai brilhar: um craque por clube, em cartões (2 colunas) ---------- */
+function brilharArt(s: Extract<ArtSpec, { kind: 'brilhar' }>): string {
+  const uel = s.style === 'uel';
+  const cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const acc = uel ? '#FF6A13' : '#3E8BFF';
+  const gold = '#FFD23F';
+  const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
+  let b = '';
+  if (uel) {
+    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
+    for (let i = 0; i < 7; i++) {
+      const o = i * 46;
+      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
+      b += `<path d="M${-200 + o} ${H} L${120 + o} ${H - 420} L${140 + o} ${H - 420} L${-180 + o} ${H}Z" fill="#FF6A13" opacity="${0.35 - i * 0.045}"/>`;
+    }
+  } else {
+    b += `<defs><radialGradient id="brg" cx="50%" cy="16%" r="85%"><stop offset="0" stop-color="#2148C0"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#brg)"/>`;
+    for (let i = 0; i < 4; i++) b += `<circle cx="${cx}" cy="70" r="${220 + i * 140}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
+  }
+  // brilho / estrela no topo
+  const star = (x: number, y: number, r: number, f: string, op = 1) => {
+    let pts = '';
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r; pts += `${(x + rr * Math.cos(a)).toFixed(1)},${(y + rr * Math.sin(a)).toFixed(1)} `; }
+    return `<polygon points="${pts}" fill="${f}" opacity="${op}"/>`;
+  };
+  b += star(cx, 72, 40, gold) + star(cx - 92, 58, 14, '#FFFFFF', 0.85) + star(cx + 96, 84, 11, '#FFFFFF', 0.7) + star(cx + 70, 40, 8, gold, 0.9);
+  b += text('QUEM VAI BRILHAR?', cx, 172, { font: F.black, size: 74, anchor: 'middle', fill: '#FFFFFF', tracking: 0.02, maxWidth: W - 80 });
+  const kw = width(up(s.comp), F.black, 26, 0.16) + 48;
+  b += `<rect x="${cx - kw / 2}" y="192" width="${kw}" height="42" rx="${uel ? 0 : 21}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
+  b += text(up(s.comp), cx, 222, { font: F.black, size: 26, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
+  const picks = s.picks.slice(0, 12);
+  const cols = 2, rowsN = Math.ceil(picks.length / cols);
+  const top = 262, bottom = H - 120, gapX = 20, gapY = 14;
+  const cw = (W - 80 - gapX) / cols;
+  const ch = Math.floor((bottom - top - gapY * (rowsN - 1)) / Math.max(rowsN, 1));
+  picks.forEach((p, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    const x = 40 + col * (cw + gapX), y = top + row * (ch + gapY), mid = y + ch / 2;
+    b += `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="${uel ? 0 : 16}" fill="${uel ? '#1C1C1E' : '#0A1E5E'}" stroke="${acc}" stroke-opacity="0.55" stroke-width="2"/>`;
+    const cs = Math.min(78, ch * 0.62);
+    b += `<circle cx="${x + 22 + cs / 2}" cy="${mid}" r="${cs / 2 + 4}" fill="#FFFFFF"/>` + crest(p.club.crest, p.club.name, x + 22 + cs / 2, mid, cs * 0.8);
+    const nx = x + 22 + cs + 18;
+    const maxW = cw - (nx - x) - 76;
+    b += text(up(p.player), nx, mid - 8, { font: F.black, size: Math.min(32, ch * 0.27), fill: '#FFFFFF', maxWidth: maxW });
+    b += text(`${p.pos ? `${p.pos} · ` : ''}${p.club.name}`, nx, mid + Math.min(22, ch * 0.2), { font: F.bold, size: Math.min(19, ch * 0.17), fill: ink2, maxWidth: maxW });
+    if (p.coach) b += text(p.coach, nx, mid + Math.min(46, ch * 0.4), { font: F.body, size: Math.min(16, ch * 0.14), fill: ink2, maxWidth: maxW, opacity: 0.85 });
+    // nota
+    const rx = x + cw - 44;
+    b += `<circle cx="${rx}" cy="${mid}" r="28" fill="${gold}"/>`;
+    b += text(String(p.rating), rx, mid + 10, { font: F.black, size: 28, anchor: 'middle', fill: '#3A2A00' });
+    if (p.isNew) {
+      b += `<rect x="${x + cw - 96}" y="${y + 8}" width="52" height="22" rx="${uel ? 0 : 11}" fill="#2FCB45"/>`;
+      b += text('NOVO', x + cw - 70, y + 24, { font: F.black, size: 14, anchor: 'middle', fill: '#0B1F10', tracking: 0.08 });
+    }
+  });
+  b += `<rect x="${cx - 260}" y="${H - 104}" width="520" height="46" rx="${uel ? 0 : 23}" fill="${gold}"/>`;
+  b += text('VOTE NA ENQUETE DO GRUPO', cx, H - 72, { font: F.black, size: 24, anchor: 'middle', fill: '#3A2A00', tracking: 0.1 });
+  b += text(up(s.footer), 58, H - 22, { font: F.bold, size: 18, fill: '#FFFFFF', tracking: 0.12, opacity: 0.7, maxWidth: 560 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 22, { font: F.bold, size: 18, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
 
 /* ---------- Quem mais gastou: posição, escudo, clube, técnico, contratação mais cara, reforços e valor investido ---------- */
 function gastosRankArt(s: Extract<ArtSpec, { kind: 'gastos_rank' }>): string {
@@ -3727,6 +3792,7 @@ export function artworkSvg(spec: ArtSpec): string {
   if (spec.kind === 'reforcos_clube') return reforcosClubeArt(spec);
   if (spec.kind === 'power_pre') return powerPreArt(spec);
   if (spec.kind === 'gastos_rank') return gastosRankArt(spec);
+  if (spec.kind === 'brilhar') return brilharArt(spec);
   if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
@@ -3793,6 +3859,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return powerPreArt(spec);
     case 'gastos_rank':
       return gastosRankArt(spec);
+    case 'brilhar':
+      return brilharArt(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':

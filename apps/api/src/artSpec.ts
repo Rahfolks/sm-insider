@@ -277,6 +277,10 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   if (capa) return capa;
 
   // Post de estatística (card branco estilo página de futebol, texto com emoji + escudos)
+  if (c.data.brilhar) {
+    const bz = c.data.brilhar as { style: 'ucl' | 'uel'; comp: string; picks: Array<{ club: string; clubName: string; coach: string | null; player: string; pos: string; rating: number; isNew: boolean }> };
+    return { kind: 'brilhar', style: bz.style, comp: bz.comp, picks: await Promise.all(bz.picks.map(async (p) => ({ club: await ref(p.clubName, p.club), coach: p.coach, player: p.player, pos: p.pos, rating: p.rating, isNew: p.isNew }))), footer: `Pré-temporada · Temporada ${season}` } as ArtSpec;
+  }
   if (c.programKey === 'post_stat' && c.data.stat) {
     const st = c.data.stat as { text: string; clubs: string[]; photos?: string[] };
     const names = new Map(view.divisions.flatMap((d) => d.standings.map((r) => [r.smClubId, r.name] as const)));
