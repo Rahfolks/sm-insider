@@ -322,6 +322,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       player: { ...d.player, crest: (await ref(d.player.club, d.player.clubId)).crest ?? null },
       match: { home: d.match.home, away: d.match.away, homeCrest: (await ref(d.match.home, d.match.homeId)).crest ?? null, awayCrest: (await ref(d.match.away, d.match.awayId)).crest ?? null, score: d.match.score, pens: d.match.pens },
       colors: [kitHex(cc[0] ?? ''), kitHex(cc[1] ?? cc[0] ?? '')],
+      division: (c.data.division as string | undefined) ?? null,
     } as ArtSpec;
   }
 
@@ -404,14 +405,14 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
       return { kind: 'tecnicos', mode: t.mode, season: t.season, total: t.total, rows } as ArtSpec;
     }
     case 'time_rodada': {
-      const tr = c.data.timeRodada as { round: number; formation: string; craque: string; coachLine: string | null; players: Array<{ name: string; smClubId: string; club: string; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }> } | undefined;
+      const tr = c.data.timeRodada as { round: number; formation: string; craque: string; coachLine: string | null; division?: string | null; players: Array<{ name: string; smClubId: string; club: string; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }> } | undefined;
       if (!tr) break;
       const players = await Promise.all(tr.players.map(async (p) => {
         const cc = await crestColors(p.smClubId);
         const k1 = kitHex(cc[0] ?? ''), k2 = kitHex(cc[1] ?? (cc[0] === 'white' ? 'black' : 'white'));
         return { ...p, crest: (await ref(p.club, p.smClubId)).crest ?? null, colors: [k1, k2] as [string, string] };
       }));
-      return { kind: 'timeRodada', round: tr.round, formation: tr.formation, footer: `GOL · AST · MIN da partida · estrela = craque do jogo`, players, craque: tr.craque, coachLine: tr.coachLine };
+      return { kind: 'timeRodada', round: tr.round, formation: tr.formation, footer: `GOL · AST · MIN da partida · estrela = craque do jogo`, players, craque: tr.craque, coachLine: tr.coachLine, division: tr.division ?? ((c.data.division as string | undefined) ?? null) };
     }
     case 'bolao_rodada': {
       const bl = c.data.bolao as { division: string; round: number; title: string; matchIds: string[] } | undefined;

@@ -189,8 +189,8 @@ export function registerScout(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ round: z.number().int().min(1).max(60).optional(), player: z.number().int().optional(), audience: z.enum(['tecnicos', 'nenhum']).default('tecnicos') }).parse(req.body ?? {});
-    const a = await roundAwards(ctx, id, b.round);
+    const b = z.object({ round: z.number().int().min(1).max(60).optional(), player: z.number().int().optional(), audience: z.enum(['tecnicos', 'nenhum']).default('tecnicos'), division: z.enum(['1', '2']).optional() }).parse(req.body ?? {});
+    const a = await roundAwards(ctx, id, b.round, b.division);
     if (!a || !a.team.length) throw new HttpError(404, 'Sem notas suficientes para montar o Time dessa rodada. Sincronize o SM.');
     const pick = (b.player ? a.team.find((p) => p.sm_player_id === b.player) : null) ?? a.craque;
     const fix = Number((pick as unknown as { sm_fix_id: number }).sm_fix_id);
@@ -222,6 +222,7 @@ export function registerScout(app: FastifyInstance, ctx: AppContext) {
       program: 'craque_rodada_card', scope: {}, tone: 'provocativo', title: `Craque da Rodada ${a.round}: ${name}`.slice(0, 160), body,
       data: {
         plain: true,
+        ...(b.division ? { division: b.division } : {}),
         destaque: { kicker: `Craque da Rodada ${a.round}`, footer: `Time da Rodada ${a.round} · ${a.formation} · Temporada ${league.season}`, line, gold: true, player: { name, pos, rating: Number(pick.rating), goals: pick.goals, assists: pick.assists, minutes: pick.minutes, mom: pick.mom, club: nm(club), clubId: club, coach, donos: pick.nota }, match: { home: nm(homeId), away: nm(awayId), homeId, awayId, score: `${hs}×${as}`, pens: null } },
         topic: { key: `craque_card:${a.round}:${pick.sm_player_id}`, title: `Craque da Rodada · ${name}`, kind: 'craque', coachIds: [coaches.get(club)?.id].filter(Boolean) },
       },

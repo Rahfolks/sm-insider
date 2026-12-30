@@ -38,7 +38,11 @@ export function TimeRodada() {
   const { league } = useApp();
   const toast = useToast();
   const [round, setRound] = useState<number | undefined>(undefined);
-  const d = useAsync(() => api<Data>(`/leagues/${league.id}/rodada-awards${round ? `?round=${round}` : ''}`), [league.id, round]);
+  // ligas com Champions e Europa League: time e craque por divisão, cada um com a arte do seu tema
+  const themed = league.branding?.theme === 'ucl';
+  const [div, setDiv] = useState<'1' | '2' | ''>(themed ? '1' : '');
+  const qs = [round ? `round=${round}` : '', div ? `division=${div}` : ''].filter(Boolean).join('&');
+  const d = useAsync(() => api<Data>(`/leagues/${league.id}/rodada-awards${qs ? `?${qs}` : ''}`), [league.id, round, div]);
   const [bagre, setBagre] = useState(true);
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ id: string; body: string; art: string | null; edited?: boolean; label?: string } | null>(null);
@@ -49,7 +53,7 @@ export function TimeRodada() {
     if (!d.data) return;
     setBusy(true);
     try {
-      setOut(await api(`/leagues/${league.id}/rodada-awards/post`, { method: 'POST', body: { round: d.data.round, bagre, art: true } }));
+      setOut(await api(`/leagues/${league.id}/rodada-awards/post`, { method: 'POST', body: { round: d.data.round, bagre, art: true, ...(div ? { division: div } : {}) } }));
     } catch (e) {
       toast((e as Error).message, true);
     } finally {
@@ -60,7 +64,7 @@ export function TimeRodada() {
     if (!d.data) return;
     setBusyC(true);
     try {
-      const r = await api<{ id: string; body: string; art: string | null }>(`/leagues/${league.id}/rodada-awards/craque-card`, { method: 'POST', body: { round: d.data.round } });
+      const r = await api<{ id: string; body: string; art: string | null }>(`/leagues/${league.id}/rodada-awards/craque-card`, { method: 'POST', body: { round: d.data.round, ...(div ? { division: div } : {}) } });
       setOut({ ...r, label: 'Craque da Rodada' });
     } catch (e) {
       toast((e as Error).message, true);
@@ -87,6 +91,12 @@ export function TimeRodada() {
           <h1 className="sec-title">Os 11 que jogaram de verdade</h1>
           <p className="sm muted" style={{ margin: 0 }}>Fotos do Soccer Manager só aqui na tela; na arte do grupo cada um vira uma camisa nas cores do clube. Notas das partidas no Soccer Manager. Gol (zagueiro vale mais), assistência, craque da partida e jogo sem sofrer gol dão bônus; cartão tira. O app testa as formações e fica com a mais forte.</p>
         </div>
+        {themed && (
+          <div className="chips">
+            <button className={div === '1' ? 'on' : ''} onClick={() => { setDiv('1'); setOut(null); }}>🔵 Champions League</button>
+            <button className={div === '2' ? 'on' : ''} onClick={() => { setDiv('2'); setOut(null); }}>🟠 Europa League</button>
+          </div>
+        )}
         {d.data && d.data.rounds.length > 1 && (
           <div className="chips">{d.data.rounds.slice(0, 6).map((r) => <button key={r} className={d.data!.round === r ? 'on' : ''} onClick={() => setRound(r)}>R{r}</button>)}</div>
         )}

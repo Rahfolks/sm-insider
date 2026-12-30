@@ -151,7 +151,7 @@ export function bestEleven(stats: PStat[]) {
   return { best, scored };
 }
 
-export async function roundAwards(ctx: AppContext, leagueId: string, round?: number) {
+export async function roundAwards(ctx: AppContext, leagueId: string, round?: number, division?: string) {
   let r = round;
   if (!r) {
     const { data } = await ctx.db.from('match_player_stats').select('round_number').eq('league_id', leagueId).eq('comp', 'league').not('round_number', 'is', null).order('round_number', { ascending: false }).limit(1);
@@ -159,7 +159,13 @@ export async function roundAwards(ctx: AppContext, leagueId: string, round?: num
   }
   if (!r) return null;
   const { data } = await ctx.db.from('match_player_stats').select('*').eq('league_id', leagueId).eq('comp', 'league').eq('round_number', r);
-  const stats = ((data ?? []) as Any[]).map((x) => ({ ...x, rating: Number(x.rating), name: prettyName(String(x.name)) })) as PStat[];
+  let stats = ((data ?? []) as Any[]).map((x) => ({ ...x, rating: Number(x.rating), name: prettyName(String(x.name)) })) as PStat[];
+  // só os clubes de uma divisão (ligas com Champions e Europa League)
+  if (division) {
+    const { data: cl } = await ctx.db.from('clubs').select('sm_club_id,division').eq('league_id', leagueId);
+    const ids = new Set(((cl ?? []) as Array<{ sm_club_id: number; division: string | null }>).filter((c) => ((c.division ?? '').match(/\d+/)?.[0] ?? '1') === division).map((c) => String(c.sm_club_id)));
+    stats = stats.filter((x) => ids.has(String(x.sm_club_id)));
+  }
   if (!stats.length) return null;
   const { best, scored } = bestEleven(stats);
   const craque = scored[0]!;
@@ -181,8 +187,8 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
   app.get('/leagues/:id/rodada-awards', async (req) => {
     const { id } = req.params as { id: string };
     requireRole(await authenticate(ctx, req), id, 'editor');
-    const q = z.object({ round: z.coerce.number().int().min(1).max(60).optional() }).parse(req.query);
-    const a = await roundAwards(ctx, id, q.round);
+    const q = z.object({ round: z.coerce.number().int().min(1).max(60).optional(), division: z.enum(['1', '2']).optional() }).parse(req.query);
+    const a = await roundAwards(ctx, id, q.round, q.division);
     if (!a) throw new HttpError(404, 'Ainda não há notas de jogadores para essa rodada. Sincronize com o Soccer Manager (os relatórios das partidas vêm junto).');
     const { data: rounds } = await ctx.db.from('match_player_stats').select('round_number').eq('league_id', id).eq('comp', 'league').not('round_number', 'is', null);
     const view = await loadLeagueView(ctx, must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow);
@@ -202,8 +208,8 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
     const { id } = req.params as { id: string };
     const u = await authenticate(ctx, req);
     requireRole(u, id, 'editor');
-    const b = z.object({ round: z.number().int().min(1).max(60), bagre: z.boolean().default(true), art: z.boolean().default(true) }).parse(req.body);
-    const a = await roundAwards(ctx, id, b.round);
+    const b = z.object({ round: z.number().int().min(1).max(60), bagre: z.boolean().default(true), art: z.boolean().default(true), division: z.enum(['1', '2']).optional() }).parse(req.body);
+    const a = await roundAwards(ctx, id, b.round, b.division);
     if (!a || !a.team.length) throw new HttpError(404, 'Sem notas suficientes para montar o time dessa rodada.');
     const league = must(await ctx.db.from('leagues').select('*').eq('id', id).single(), 'liga') as LeagueRow & { season: number };
     const view = await loadLeagueView(ctx, league);
@@ -251,8 +257,8 @@ export function registerRodada(app: FastifyInstance, ctx: AppContext) {
       players: a.team.map((p) => ({ name: p.name, smClubId: p.sm_club_id, club: clubName(p.sm_club_id), nota: p.nota, rating: p.rating, goals: p.goals, assists: p.assists, mom: p.mom, minutes: p.minutes, pos: posLabel((p as PStat & { pos_code?: number }).pos_code ?? 0, p.pos_group), group: p.pos_group, craque: p.sm_player_id === c.sm_player_id })),
     };
     const saved = await saveContent(ctx, league, {
-      program: 'time_rodada', scope: {}, tone: 'provocativo', title: `Time da Rodada ${a.round}`, body,
-      data: { plain: true, timeRodada: tr, topic: { key: `time_rodada:${a.round}`, title: `Time da Rodada ${a.round}`, kind: 'time_rodada' } },
+      program: 'time_rodada', scope: {}, tone: 'provocativo', title: `Time da Rodada ${a.round}${b.division ? ` · ${(league as { branding?: { divisions?: Record<string, { title?: string }> } }).branding?.divisions?.[b.division]?.title ?? `Divisão ${b.division}`}` : ''}`, body,
+      data: { plain: true, timeRodada: { ...tr, division: b.division ?? null }, ...(b.division ? { division: b.division } : {}), topic: { key: `time_rodada:${a.round}:${b.division ?? 'all'}`, title: `Time da Rodada ${a.round}`, kind: 'time_rodada' } },
       missing: [], actorId: u.id, externalKey: `time_rodada:${id}:${a.round}:${Date.now()}`,
     });
     let art: string | null = null;
