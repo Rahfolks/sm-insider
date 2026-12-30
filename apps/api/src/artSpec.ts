@@ -277,6 +277,14 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
   if (capa) return capa;
 
   // Post de estatística (card branco estilo página de futebol, texto com emoji + escudos)
+  if (c.data.genioUnlock) {
+    const gu = c.data.genioUnlock as { style: 'ucl' | 'uel'; tier: number; tierName: string; rarity: string; holders: number; club: string; clubName: string; coach: string | null; pts: number; record: string; others: string[] };
+    return { kind: 'genio_unlock', ...gu, club: await ref(gu.clubName, gu.club), footer: `Pré-temporada · Temporada ${season}` } as ArtSpec;
+  }
+  if (c.data.genioMural) {
+    const gm = c.data.genioMural as { style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ club: string; name: string; coach: string | null; pts: number; tier: number; tierShort: string | null; rarity: string | null; next: string | null }> };
+    return { kind: 'genio_mural', style: gm.style, comp: gm.comp, date: gm.date, rows: await Promise.all(gm.rows.map(async (r) => ({ ...r, club: await ref(r.name, r.club) }))), footer: `Pré-temporada · Temporada ${season}` } as ArtSpec;
+  }
   if (c.data.brilhar) {
     const bz = c.data.brilhar as { style: 'ucl' | 'uel'; comp: string; picks: Array<{ club: string; clubName: string; coach: string | null; player: string; pos: string; rating: number; isNew: boolean }> };
     return { kind: 'brilhar', style: bz.style, comp: bz.comp, picks: await Promise.all(bz.picks.map(async (p) => ({ club: await ref(p.clubName, p.club), coach: p.coach, player: p.player, pos: p.pos, rating: p.rating, isNew: p.isNew }))), footer: `Pré-temporada · Temporada ${season}` } as ArtSpec;

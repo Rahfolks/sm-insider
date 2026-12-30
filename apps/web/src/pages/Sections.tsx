@@ -15,6 +15,7 @@ import { Reforcos } from './Reforcos';
 import { PowerPre } from './PowerPre';
 import { Gastos } from './Gastos';
 import { Brilhar } from './Brilhar';
+import { Genio } from './Genio';
 import { NoticiasUefa } from './NoticiasUefa';
 import { Craque } from './Craque';
 import { Enquete } from './Enquete';
@@ -108,6 +109,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[]; themed?: boole
       { key: 'noticias-uel', title: 'Notícias · Europa League', text: 'As notícias reais da UEFA Europa League ligadas aos clubes da liga e aos técnicos.', hot: true },
       { key: 'brilhar-ucl', title: 'Quem vai brilhar na Champions League?', text: 'Enquete com um craque por clube da 1ª divisão, arte e @todos.', hot: true },
       { key: 'brilhar-uel', title: 'Quem vai brilhar na Europa League?', text: 'Enquete com um craque por clube da 2ª divisão, arte e @todos.', hot: true },
+      { key: 'genio', title: 'Gênio Tático', text: 'Selos táticos por pontos (Liga de domingo até Lendário), anúncio de quem subiu de nível, mural por divisão e enquete.', hot: true },
     ],
   },
   {
@@ -226,6 +228,7 @@ export function Criar() {
   if (k === 'noticias-uel') return <>{back}<NoticiasUefa comp="uel" /></>;
   if (k === 'brilhar-ucl') return <>{back}<Brilhar comp="ucl" /></>;
   if (k === 'brilhar-uel') return <>{back}<Brilhar comp="uel" /></>;
+  if (k === 'genio') return <>{back}<Genio /></>;
   if (k === 'enquetes') return <>{back}<EnquetesRodada /></>;
   if (k === 'setorista_fake') return <>{back}<Setorista /></>;
   if (k === 'stats') return <>{back}<Stats /></>;

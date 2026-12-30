@@ -286,6 +286,8 @@ export type ArtSpec =
   | { kind: 'clubes'; style?: 'banner' | 'lista'; title: string; pick: number; polls: number; groups: Array<{ country: string; clubs: string[] }> }
   | { kind: 'partida'; mode: 'pre' | 'pos'; round: number; division: string; season: number; venue: string | null; crowd: string | null; poss?: [number, number] | null; date: string | null; headline: string; score: [number, number] | null; home: PartidaSide; away: PartidaSide }
   | { kind: 'scoreboard'; kicker: string; title: string; subtitle?: string; footer: string; comp: string; compRight?: string; games: ScoreGame[]; cta?: string }
+  | { kind: 'genio_unlock'; style: 'ucl' | 'uel'; tier: number; tierName: string; rarity: string; holders: number; club: ClubRef; coach: string | null; pts: number; record: string; others: string[]; footer: string }
+  | { kind: 'genio_mural'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ club: ClubRef; coach: string | null; pts: number; tier: number; tierShort: string | null; rarity: string | null; next: string | null }>; footer: string }
   | { kind: 'brilhar'; style: 'ucl' | 'uel'; comp: string; picks: Array<{ club: ClubRef; coach: string | null; player: string; pos: string; rating: number; isNew: boolean }>; footer: string }
   | { kind: 'gastos_rank'; style: 'ucl' | 'uel'; comp: string; date: string; max: number; rows: Array<{ rank: number; club: ClubRef; coach: string | null; total: number; totalTxt: string; arrivals: number; top: string | null; pending: boolean }>; footer: string }
   | { kind: 'power_pre'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: ClubRef; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }>; footer: string }
@@ -668,6 +670,123 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
 
 
 
+
+
+/* ---------- Gênio Tático: emblema (escudo + cavalo do xadrez), desbloqueio e mural ---------- */
+const GENIO_COL = ['#5B6478', '#B87333', '#AEB6C2', '#D4AF37', '#3E8BFF', '#9B5CFF', '#FF4D6D'];
+function genioEmblem(cx: number, cy: number, size: number, tier: number): string {
+  const k = size / 100;
+  const col = GENIO_COL[Math.max(0, Math.min(6, tier))]!;
+  const locked = tier <= 0;
+  const T = (d: string) => `<path transform="translate(${cx - 50 * k} ${cy - 50 * k}) scale(${k})" d="${d}"`;
+  let g = '';
+  g += T('M50 4 L88 16 L88 52 C88 76 70 90 50 98 C30 90 12 76 12 52 L12 16 Z') + ` fill="${locked ? '#2A3144' : col}" stroke="#FFFFFF" stroke-opacity="${locked ? 0.25 : 0.9}" stroke-width="3"/>`;
+  g += T('M50 12 L80 21 L80 52 C80 71 66 82 50 89 C34 82 20 71 20 52 L20 21 Z') + ` fill="#000000" fill-opacity="${locked ? 0.25 : 0.22}"/>`;
+  g += T('M33 78 L67 78 L67 72 L62 69 L60 57 C67 50 70 43 67 34 C63 23 53 17 41 19 L38 13 L34 20 C28 24 25 31 25 38 L21 45 C19 49 23 53 27 51 L36 47 C37 53 34 58 31 63 L33 70 Z') + ` fill="${locked ? '#5B6478' : '#FFFFFF'}"/>`;
+  g += `<circle cx="${cx - 7 * k}" cy="${cy - 18 * k}" r="${2.6 * k}" fill="${locked ? '#2A3144' : col}"/>`;
+  // crina (cortes no dorso) e base do peão de xadrez
+  for (const [x1, y1, x2, y2] of [[58, 22, 52, 30], [63, 30, 56, 37], [66, 40, 59, 45], [65, 50, 59, 54]] as const)
+    g += T(`M${x1} ${y1} L${x2} ${y2}`) + ` stroke="${locked ? '#2A3144' : col}" stroke-width="3" stroke-linecap="round"/>`;
+  g += T('M33 74 H67 V84 H33 Z') + ` fill="${locked ? '#5B6478' : '#FFFFFF'}"/>`;
+  // marcas do nível: 1–3 pontos (base), 1–3 estrelas (pro, classe mundial, lendário)
+  const marks = tier >= 4 ? tier - 3 : tier;
+  for (let i = 0; i < marks; i++) {
+    const mx = cx + (i - (marks - 1) / 2) * 9 * k, my = cy + 29 * k;
+    if (tier >= 4) {
+      let pts = '';
+      // (marcas ficam sobre a base branca do cavalo, na cor do nível)
+      for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + (j * Math.PI) / 5, rr = j % 2 ? 1.8 * k : 4.2 * k; pts += `${(mx + rr * Math.cos(a)).toFixed(1)},${(my + rr * Math.sin(a)).toFixed(1)} `; }
+      g += `<polygon points="${pts}" fill="${locked ? '#2A3144' : col}"/>`;
+    } else g += `<circle cx="${mx}" cy="${my}" r="${2.4 * k}" fill="${locked ? '#2A3144' : col}"/>`;
+  }
+  return g;
+}
+
+function genioBg(uel: boolean, id: string): string {
+  let b = '';
+  if (uel) {
+    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
+    for (let i = 0; i < 7; i++) {
+      const o = i * 46;
+      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
+    }
+  } else {
+    b += `<defs><radialGradient id="${id}" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#1A2F8A"/><stop offset="0.55" stop-color="#0B1A5C"/><stop offset="1" stop-color="#050C33"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`;
+  }
+  // tabuleiro de xadrez discreto no fundo
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 0) b += `<rect x="${W / 2 - 400 + c * 100}" y="${H - 520 + r * 100}" width="100" height="100" fill="#FFFFFF" opacity="0.025"/>`;
+  return b;
+}
+
+function genioUnlockArt(s: Extract<ArtSpec, { kind: 'genio_unlock' }>): string {
+  const uel = s.style === 'uel';
+  const cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const col = GENIO_COL[s.tier]!;
+  const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
+  let b = genioBg(uel, 'gug');
+  b += `<circle cx="${cx}" cy="470" r="250" fill="${col}" opacity="0.18"/><circle cx="${cx}" cy="470" r="190" fill="${col}" opacity="0.14"/>`;
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; if (Math.sin(a) > 0.35) continue; b += `<line x1="${cx + Math.cos(a) * 210}" y1="${470 + Math.sin(a) * 210}" x2="${cx + Math.cos(a) * 290}" y2="${470 + Math.sin(a) * 290}" stroke="${col}" stroke-width="6" stroke-linecap="round" opacity="0.5"/>`; }
+  b += text('GÊNIO TÁTICO', cx, 104, { font: F.black, size: 40, anchor: 'middle', fill: '#FFFFFF', tracking: 0.2 });
+  b += `<rect x="${cx - 190}" y="128" width="380" height="46" rx="23" fill="#2FCB45"/>`;
+  b += text('SELO DESBLOQUEADO', cx, 160, { font: F.black, size: 24, anchor: 'middle', fill: '#0B1F10', tracking: 0.14 });
+  b += genioEmblem(cx, 470, 330, s.tier);
+  b += text(up(s.tierName), cx, 720, { font: F.black, size: 58, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 100 });
+  const rw = width(up(s.rarity), F.black, 24, 0.14) + 44;
+  b += `<rect x="${cx - rw / 2}" y="744" width="${rw}" height="42" rx="21" fill="${col}"/>`;
+  b += text(up(s.rarity), cx, 774, { font: F.black, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.14 });
+  b += text(s.holders === 1 ? 'Só ele tem este selo na liga' : `${s.holders} técnicos da liga têm este selo`, cx, 822, { font: F.body, size: 24, anchor: 'middle', fill: ink2 });
+  // técnico + clube
+  b += `<rect x="90" y="862" width="${W - 180}" height="150" rx="${uel ? 0 : 20}" fill="${uel ? '#1C1C1E' : '#0A1E5E'}" stroke="${col}" stroke-width="3"/>`;
+  b += `<circle cx="180" cy="937" r="52" fill="#FFFFFF"/>` + crest(s.club.crest, s.club.name, 180, 937, 78);
+  b += text(s.coach ?? s.club.name, 256, 925, { font: F.black, size: 40, fill: '#FFFFFF', maxWidth: 520 });
+  b += text(`${s.club.name} · ${s.record}`, 256, 966, { font: F.bold, size: 24, fill: ink2, maxWidth: 520 });
+  b += text(String(s.pts), W - 130, 945, { font: F.black, size: 64, anchor: 'middle', fill: '#FFD23F' });
+  b += text('PONTOS', W - 130, 980, { font: F.bold, size: 18, anchor: 'middle', fill: ink2, tracking: 0.14 });
+  if (s.others.length) {
+    b += text('TAMBÉM SUBIRAM DE NÍVEL', cx, 1062, { font: F.bold, size: 20, anchor: 'middle', fill: ink2, tracking: 0.16 });
+    s.others.slice(0, 3).forEach((o, i) => (b += text(o, cx, 1100 + i * 36, { font: F.bold, size: 26, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 160 })));
+  }
+  b += text(up(s.footer), 58, H - 40, { font: F.bold, size: 20, fill: '#FFFFFF', tracking: 0.12, opacity: 0.7, maxWidth: 560 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 40, { font: F.bold, size: 20, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
+function genioMuralArt(s: Extract<ArtSpec, { kind: 'genio_mural' }>): string {
+  const uel = s.style === 'uel';
+  const cx = W / 2;
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const acc = uel ? '#FF6A13' : '#3E8BFF';
+  const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
+  let b = genioBg(uel, 'gmg');
+  b += genioEmblem(cx, 76, 92, 6);
+  b += text('GÊNIO TÁTICO', cx, 176, { font: F.black, size: 66, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
+  const kw = width(up(s.comp), F.black, 24, 0.16) + 44;
+  b += `<rect x="${cx - kw / 2}" y="194" width="${kw}" height="40" rx="${uel ? 0 : 20}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
+  b += text(up(s.comp), cx, 222, { font: F.black, size: 24, anchor: 'middle', fill: uel ? '#111111' : '#0B1A5C', tracking: 0.16 });
+  b += text(`Selos da pré-temporada${s.date ? ` · ${s.date.toLowerCase()}` : ''} · pontos nos amistosos`, cx, 264, { font: F.body, size: 21, anchor: 'middle', fill: ink2 });
+  const rows = s.rows.slice(0, 10);
+  const top = 290, bottom = H - 100, gap = 8;
+  const rh = Math.floor((bottom - top - gap * (Math.max(rows.length, 1) - 1)) / Math.max(rows.length, 1));
+  rows.forEach((r, i) => {
+    const y = top + i * (rh + gap), mid = y + rh / 2;
+    b += `<rect x="40" y="${y}" width="${W - 80}" height="${rh}" rx="${uel ? 0 : 12}" fill="${uel ? '#1C1C1E' : '#0A1E5E'}" stroke="${r.tier ? GENIO_COL[r.tier] : acc}" stroke-opacity="${r.tier ? 0.9 : 0.3}" stroke-width="2"/>`;
+    b += text(String(i + 1), 80, mid + 14, { font: F.black, size: 40, anchor: 'middle', fill: '#FFFFFF' });
+    const cs = Math.min(58, rh * 0.66);
+    b += `<circle cx="${130 + cs / 2}" cy="${mid}" r="${cs / 2 + 3}" fill="#FFFFFF"/>` + crest(r.club.crest, r.club.name, 130 + cs / 2, mid, cs * 0.78);
+    const nx = 130 + cs + 18;
+    b += text(up(r.club.name), nx, mid - 4, { font: F.bold, size: Math.min(28, rh * 0.32), fill: '#FFFFFF', maxWidth: 330 });
+    b += text(r.coach ?? '', nx, mid + Math.min(24, rh * 0.28), { font: F.body, size: Math.min(18, rh * 0.21), fill: ink2, maxWidth: 330 });
+    b += genioEmblem(W - 420, mid, rh * 0.86, r.tier);
+    b += text(r.tierShort ? up(r.tierShort) : 'SEM SELO', W - 380, mid - 2, { font: F.black, size: Math.min(20, rh * 0.24), fill: r.tier ? '#FFFFFF' : ink2, maxWidth: 210 });
+    b += text(r.rarity ? r.rarity : r.next ? `${r.next}` : '', W - 380, mid + Math.min(22, rh * 0.26), { font: F.bold, size: Math.min(16, rh * 0.19), fill: r.tier ? GENIO_COL[r.tier]! : ink2, maxWidth: 210 });
+    b += text(String(r.pts), W - 72, mid + 4, { font: F.black, size: Math.min(40, rh * 0.46), anchor: 'end', fill: '#FFD23F' });
+    b += text('PTS', W - 72, mid + Math.min(26, rh * 0.3), { font: F.bold, size: 14, anchor: 'end', fill: ink2, tracking: 0.14 });
+  });
+  b += text(up(s.footer), 58, H - 40, { font: F.bold, size: 20, fill: '#FFFFFF', tracking: 0.12, opacity: 0.7, maxWidth: 560 });
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 40, { font: F.bold, size: 20, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
 
 /* ---------- Quem vai brilhar: um craque por clube, em cartões (2 colunas) ---------- */
 function brilharArt(s: Extract<ArtSpec, { kind: 'brilhar' }>): string {
@@ -3793,6 +3912,8 @@ export function artworkSvg(spec: ArtSpec): string {
   if (spec.kind === 'power_pre') return powerPreArt(spec);
   if (spec.kind === 'gastos_rank') return gastosRankArt(spec);
   if (spec.kind === 'brilhar') return brilharArt(spec);
+  if (spec.kind === 'genio_unlock') return genioUnlockArt(spec);
+  if (spec.kind === 'genio_mural') return genioMuralArt(spec);
   if (spec.kind === 'confronto') return confrontoArt(spec);
   const b = (spec as { brand?: Brand }).brand;
   const svg = withBrand(b, () => artworkSvgInner(spec));
@@ -3861,6 +3982,10 @@ function artworkSvgInner(spec: ArtSpec): string {
       return gastosRankArt(spec);
     case 'brilhar':
       return brilharArt(spec);
+    case 'genio_unlock':
+      return genioUnlockArt(spec);
+    case 'genio_mural':
+      return genioMuralArt(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':
