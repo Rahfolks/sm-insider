@@ -1487,13 +1487,13 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
   const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
   if (logo) b += `<image href="${logo}" x="${cx - 60}" y="46" width="120" height="112" preserveAspectRatio="xMidYMid meet"/>`;
   else if (icon) b += `<image href="${icon}" x="${cx - 54}" y="50" width="108" height="108" preserveAspectRatio="xMidYMid meet"/>`;
-  b += text(up(s.kicker), cx, 208, { font: F.black, size: 32, anchor: 'middle', fill: acc, tracking: 0.16, maxWidth: W - 120 });
+  b += text(up(s.kicker), cx, 198, { font: F.black, size: 32, anchor: 'middle', fill: acc, tracking: 0.16, maxWidth: W - 120 });
   // 3) manchete provocativa entre colchetes
-  const hs = Math.min(80, (W - 230) / Math.max(1, width(s.headline, F.black, 1)));
+  const hs = Math.min(104, (W - 190) / Math.max(1, width(s.headline, F.black, 1)));
   const hw = width(s.headline, F.black, hs);
-  b += text(s.headline, cx, 292, { font: F.black, size: hs, anchor: 'middle', fill: '#FFFFFF' });
-  for (const sg of [-1, 1]) { const x = cx + sg * (hw / 2 + 38); b += `<rect x="${x - 6}" y="${292 - hs * 0.62}" width="12" height="${hs * 0.62}" fill="${acc}"/><rect x="${sg < 0 ? x - 6 : x - 18}" y="${292 - hs * 0.37}" width="24" height="12" fill="${acc}"/>`; }
-  if (s.sub) b += text(s.sub, cx, 348, { font: F.black, size: 36, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 160 });
+  b += text(s.headline, cx, 306, { font: F.black, size: hs, anchor: 'middle', fill: '#FFFFFF' });
+  for (const sg of [-1, 1]) { const x = cx + sg * (hw / 2 + 34); b += `<rect x="${x - 6}" y="${306 - hs * 0.62}" width="12" height="${hs * 0.62}" fill="${acc}"/><rect x="${sg < 0 ? x - 6 : x - 18}" y="${306 - hs * 0.37}" width="24" height="12" fill="${acc}"/>`; }
+  if (s.sub) b += text(s.sub, cx, 360, { font: F.black, size: 36, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 160 });
   // 4) cartão em escudo: escudos grandes com X no meio
   const x0 = 100, x1 = W - 100, y0 = 400, yB = 820;
   const card = `M${x0} ${y0} L${x1} ${y0} L${x1} ${yB - 60} Q ${x1 - 10} ${yB - 8} ${cx + 130} ${yB + 12} L${cx} ${yB + 44} L${cx - 130} ${yB + 12} Q ${x0 + 10} ${yB - 8} ${x0} ${yB - 60} Z`;
