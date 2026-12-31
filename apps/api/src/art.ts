@@ -624,18 +624,26 @@ function painelUclArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   b += giant(-60, 150, 330, 'url(#puSt)', 0.55, 0.15) + giant(W + 70, 330, 260, 'url(#puSt2)', 0.45, -0.25) + giant(-20, H - 60, 250, 'url(#puSt2)', 0.4, 0.6) + giant(W + 20, H + 40, 320, 'url(#puSt)', 0.45, 0.05);
   // leve escurecimento atrás da tabela para o texto respirar
   b += `<defs><radialGradient id="puV" cx="${cx}" cy="${H * 0.6}" r="${W * 0.6}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#040C3A" stop-opacity="0.55"/><stop offset="1" stop-color="#040C3A" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#puV)"/>`;
-  // selo da liga + nome
+  // logo da Champions no topo (arquivo enviado pelo dono da liga); sem ele, o selo próprio
+  const logo = brandAsset('ucl-logo.png', 'image/png');
   const icon = brandAsset('ucl-icon.png', 'image/png');
-  if (icon) b += `<image href="${icon}" x="${cx - 44}" y="30" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
-  else b += uclMark(cx, 74, 42);
-  b += text(up(s.title), cx, 150, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06, maxWidth: W - 300 });
+  let hy = 0;
+  if (logo) {
+    const lh = 150, lw = Math.round((lh * 386) / 360);
+    b += `<image href="${logo}" x="${cx - lw / 2}" y="26" width="${lw}" height="${lh}" preserveAspectRatio="xMidYMid meet"/>`;
+    hy = 46;
+  } else {
+    if (icon) b += `<image href="${icon}" x="${cx - 44}" y="30" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
+    else b += uclMark(cx, 74, 42);
+    b += text(up(s.title), cx, 150, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06, maxWidth: W - 300 });
+  }
   // título grande da fase e rótulo
   const heading = s.heading ?? up(s.kicker);
-  b += text(up(heading), cx, 232, { font: F.popBold, size: 52, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 140 });
-  if (s.label) b += text(up(s.label), cx, 276, { font: F.popMed, size: 24, anchor: 'middle', fill: '#E6ECFF', tracking: 0.22, maxWidth: W - 160 });
+  b += text(up(heading), cx, 232 + hy, { font: F.popBold, size: 52, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 140 });
+  if (s.label) b += text(up(s.label), cx, 276 + hy, { font: F.popMed, size: 24, anchor: 'middle', fill: '#E6ECFF', tracking: 0.22, maxWidth: W - 160 });
   // faixa da data
   const band = up(s.band ?? s.subtitle ?? '');
-  let top = 318;
+  let top = 318 + hy;
   if (band) {
     const bw = Math.min(W - 160, Math.max(560, width(band, F.popBold, 24, 0.06) + 140));
     b += `<defs><linearGradient id="puBand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1638C8"/><stop offset="0.5" stop-color="#2D5BFF"/><stop offset="1" stop-color="#1638C8"/></linearGradient></defs>`;
@@ -2582,6 +2590,11 @@ function brandLockup(cx: number, cy: number): string {
     }
   }
   if (BRAND.theme === 'ucl') {
+    const lg = brandAsset('ucl-logo.png', 'image/png');
+    if (lg) {
+      const h = 170, w = Math.round((h * 386) / 360);
+      return `<image href="${lg}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
+    }
     const wm = brandAsset('ucl-wordmark.jpg', 'image/jpeg');
     if (wm) {
       const w = 620, h = Math.round((w * 256) / 912);
