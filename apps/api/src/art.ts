@@ -1460,6 +1460,81 @@ function confrontoPreArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
+/* ---------- PROPOSTA: pré-jogo unificado (chamada de TV + arte do app) ---------- */
+export interface PreJogoUni {
+  uel: boolean; kicker: string; headline: string; sub?: string | null;
+  home: { name: string; crest: string | null; coach?: string | null }; away: { name: string; crest: string | null; coach?: string | null };
+  chips: Array<{ text: string; gold?: boolean }>; date: string[]; footerL: string; footerR: string; venue?: string | null;
+}
+export function preJogoUnificadoArt(s: PreJogoUni): string {
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const cx = W / 2, uel = s.uel, acc = uel ? '#FF8A3D' : '#5FE0F0';
+  // foto do estádio tingida de azul royal (laranja/preto na Europa)
+  let b = '';
+  if (!uel) {
+    const img = brandAsset('ucl-bg1.jpg', 'image/jpeg');
+    b += `<rect width="${W}" height="${H}" fill="#0E1CB0"/>`;
+    if (img) b += `<image href="${img}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`;
+    b += `<defs><linearGradient id="puT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E2FE6" stop-opacity="0.62"/><stop offset="0.5" stop-color="#1626D2" stop-opacity="0.7"/><stop offset="1" stop-color="#0A1478" stop-opacity="0.9"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#puT)"/>`;
+  } else b += uefaBackdrop(true, 'pun', { frame: false });
+  b += `<defs>
+    <linearGradient id="puC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1C1C1E' : '#2236F0'}" stop-opacity="0.92"/><stop offset="1" stop-color="${uel ? '#101011' : '#1424C8'}" stop-opacity="0.95"/></linearGradient>
+    <linearGradient id="puE" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#FF6A13' : '#7FB8FF'}" stop-opacity="0.2"/><stop offset="0.5" stop-color="${uel ? '#FFB347' : '#A9E4FF'}"/><stop offset="1" stop-color="${uel ? '#FF6A13' : '#FF6A9A'}"/></linearGradient>
+    <linearGradient id="puU" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#FF6A13' : '#3DA5FF'}"/><stop offset="1" stop-color="${uel ? '#FFB347' : '#FF5A7A'}"/></linearGradient>
+    <filter id="puSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/></filter></defs>`;
+  // 1) logo + 2) chapéu
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (logo) b += `<image href="${logo}" x="${cx - 60}" y="46" width="120" height="112" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (icon) b += `<image href="${icon}" x="${cx - 54}" y="50" width="108" height="108" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text(up(s.kicker), cx, 206, { font: F.semi, size: 28, anchor: 'middle', fill: acc, tracking: 0.2, maxWidth: W - 140 });
+  // 3) manchete provocativa entre colchetes
+  const hs = Math.min(80, (W - 230) / Math.max(1, width(s.headline, F.black, 1)));
+  const hw = width(s.headline, F.black, hs);
+  b += text(s.headline, cx, 292, { font: F.black, size: hs, anchor: 'middle', fill: '#FFFFFF' });
+  for (const sg of [-1, 1]) { const x = cx + sg * (hw / 2 + 38); b += `<rect x="${x - 6}" y="${292 - hs * 0.62}" width="12" height="${hs * 0.62}" fill="${acc}"/><rect x="${sg < 0 ? x - 6 : x - 18}" y="${292 - hs * 0.37}" width="24" height="12" fill="${acc}"/>`; }
+  if (s.sub) b += text(s.sub, cx, 344, { font: F.bold, size: 30, anchor: 'middle', fill: '#FFFFFF', opacity: 0.85, maxWidth: W - 200 });
+  // 4) cartão em escudo: escudos grandes com X no meio
+  const x0 = 100, x1 = W - 100, y0 = 400, yB = 820;
+  const card = `M${x0} ${y0} L${x1} ${y0} L${x1} ${yB - 60} Q ${x1 - 10} ${yB - 8} ${cx + 130} ${yB + 12} L${cx} ${yB + 44} L${cx - 130} ${yB + 12} Q ${x0 + 10} ${yB - 8} ${x0} ${yB - 60} Z`;
+  b += `<path d="${card}" fill="url(#puC)" stroke="${uel ? '#FF8A3D' : '#9FB6FF'}" stroke-opacity="0.5" stroke-width="2" filter="url(#puSh)"/><rect x="${x0}" y="${y0 - 2}" width="${x1 - x0}" height="4" fill="url(#puE)"/>`;
+  b += crest(s.home.crest, s.home.name, x0 + 190, 572, 220) + crest(s.away.crest, s.away.name, x1 - 190, 572, 220);
+  b += text('X', cx, 610, { font: F.black, size: 130, anchor: 'middle', fill: '#FFFFFF' });
+  b += text(up(s.home.name), cx, 742, { font: F.black, size: 44, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 140 });
+  b += text(`x ${up(s.away.name)}`, cx, 792, { font: F.black, size: 44, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 140 });
+  // 5) etiquetas (PRÉ-JOGO · RODADA / DUELO)
+  const cw = s.chips.map((c) => width(up(c.text), F.black, 24, 0.06) + 40);
+  let x = cx - (cw.reduce((a, c) => a + c, 0) + 14 * (cw.length - 1)) / 2;
+  s.chips.forEach((c, k) => {
+    b += `<rect x="${x}" y="888" width="${cw[k]}" height="42" rx="${c.gold ? 6 : 21}" fill="${c.gold ? '#FFD23F' : uel ? '#FF6A13' : '#2F5BFF'}" stroke="#FFFFFF" stroke-opacity="${c.gold ? 0 : 0.5}"/>`;
+    b += text(up(c.text), x + cw[k]! / 2, 917, { font: F.black, size: 24, anchor: 'middle', fill: c.gold ? '#1A1A1A' : '#FFFFFF', tracking: 0.06 });
+    x += cw[k]! + 14;
+  });
+  // 6) data com marcadores + sublinhado em degradê
+  const ds = 54, gw = 46, ws = s.date.map((t) => width(up(t), F.black, ds));
+  x = cx - (ws.reduce((a, c) => a + c, 0) + gw * (s.date.length - 1)) / 2;
+  s.date.forEach((t, k) => {
+    b += text(up(t), x, 1018, { font: F.black, size: ds, fill: '#FFFFFF' });
+    x += ws[k]!;
+    if (k < s.date.length - 1) { b += `<rect x="${x + gw / 2 - 3}" y="984" width="6" height="30" fill="${acc}"/><rect x="${x + gw / 2 - 3}" y="996" width="14" height="6" fill="${acc}"/>`; x += gw; }
+  });
+  b += `<rect x="${cx - 70}" y="1046" width="140" height="5" rx="2.5" fill="url(#puU)"/>`;
+  // 7) duelo dos técnicos
+  if (s.home.coach || s.away.coach) {
+    b += crest(s.home.crest, s.home.name, cx - 330, 1112, 52) + crest(s.away.crest, s.away.name, cx + 330, 1112, 52);
+    b += text(`@${s.home.coach ?? '—'}`, cx - 24, 1124, { font: F.black, size: 32, anchor: 'end', fill: '#FFFFFF', maxWidth: 260 });
+    b += `<rect x="${cx - 1}" y="1088" width="2" height="48" fill="#FFFFFF" opacity="0.6"/>`;
+    b += text(`@${s.away.coach ?? '—'}`, cx + 24, 1124, { font: F.black, size: 32, fill: '#FFFFFF', maxWidth: 260 });
+    b += text('QUEM VENCE O DUELO DOS TÉCNICOS?', cx, 1170, { font: F.semi, size: 22, anchor: 'middle', fill: acc, tracking: 0.12 });
+  }
+  // 8) rodapé do app
+  b += `<rect x="60" y="${H - 104}" width="${W - 120}" height="1.5" fill="#FFFFFF" opacity="0.3"/>`;
+  b += text(up(s.footerL), 60, H - 62, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.14, opacity: 0.8 });
+  b += text(up(s.footerR), W - 60, H - 62, { font: F.bold, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.08 });
+  if (s.venue) b += text(up(s.venue), cx, H - 62, { font: F.semi, size: 22, anchor: 'middle', fill: acc, tracking: 0.14, maxWidth: 300 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
 function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   return s.hs !== null ? confrontoPostArt(s) : confrontoPreArt(s);
 }
