@@ -164,6 +164,7 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         colors: scene === 'win' ? [winC[0] ?? '', loseC[0] ?? ''] : [hc[0] ?? '', ac[0] ?? ''],
         scene,
         sceneColors: scene === 'win' ? [winC, loseC] : [hc, ac],
+        preUni: played ? undefined : { date: m.date ?? null, round: m.round, division: d.name, uel: view.divisions.indexOf(d) === 1 },
       } as ArtSpec;
     }
     if ((c.programKey === 'copa_final' || c.programKey === 'copa_entrevista') && c.data.copa) {

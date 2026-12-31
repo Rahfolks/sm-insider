@@ -108,7 +108,8 @@ export function divisionBrand(branding: Brand & { divisions?: Record<string, Bra
     .find((v) => typeof v === 'string' && v.trim()) as string | undefined;
   if (!raw) return branding;
   const n = raw.match(/\d+/)?.[0] ?? (/segunda|europa/i.test(raw) ? '2' : /primeira|champions/i.test(raw) ? '1' : null);
-  return (n && divs[n]) || branding;
+  // a divisão herda o @ da liga quando não tem um próprio
+  return n && divs[n] ? { handle: branding.handle, ...divs[n] } : branding;
 }
 
 export async function createArtwork(ctx: AppContext, league: LeagueRow, contentId: string, view: LeagueView, opts: { ai?: boolean } = {}): Promise<{ path: string; signedUrl: string | null; ai?: string }> {
