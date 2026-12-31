@@ -1323,45 +1323,45 @@ function confrontoPostArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   const [l1, l2] = s.hs === null ? [`${up(s.home.name)} × ${up(s.away.name)}`, 'QUEM CHEGA MAIS PRONTO?'] : resultHeadline(s);
   b += text(l1, cx, 662, { font: F.black, size: 84, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 90 });
   b += text(l2, cx, 740, { font: F.black, size: 84, anchor: 'middle', fill: acc, maxWidth: W - 90 });
-  // scout da partida: posse de bola e público pagante
-  if (s.poss || s.crowd) {
-    const sy = 806;
-    if (s.poss) {
-      const [ph, pa] = s.poss, tot = ph + pa || 1, bw = s.crowd ? 420 : 640, bx = s.crowd ? 92 : cx - bw / 2, hw = (bw * ph) / tot;
-      b += text('POSSE DE BOLA', bx, sy - 16, { font: F.black, size: 22, fill: acc, tracking: 0.08 });
-      b += `<rect x="${bx}" y="${sy}" width="${bw}" height="14" rx="7" fill="#FFFFFF" opacity="0.18"/><rect x="${bx}" y="${sy}" width="${hw.toFixed(0)}" height="14" rx="7" fill="${acc}"/>`;
-      b += text(`${ph}%`, bx - 12, sy + 13, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF' }) + text(`${pa}%`, bx + bw + 12, sy + 13, { font: F.black, size: 26, fill: '#FFFFFF' });
-    }
-    if (s.crowd) {
-      const rx = s.poss ? W - 92 : cx, an = s.poss ? 'end' : 'middle';
-      b += text('PÚBLICO PAGANTE', rx, sy - 16, { font: F.black, size: 22, anchor: an as 'end' | 'middle', fill: acc, tracking: 0.08 });
-      b += text(`${s.crowd} torcedores`, rx, sy + 16, { font: F.black, size: 34, anchor: an as 'end' | 'middle', fill: '#FFFFFF' });
-    }
+  // público pagante acima do placar
+  if (s.crowd) {
+    b += text('PÚBLICO PAGANTE', cx, 790, { font: F.black, size: 22, anchor: 'middle', fill: acc, tracking: 0.1 });
+    b += text(`${s.crowd} torcedores`, cx, 826, { font: F.black, size: 34, anchor: 'middle', fill: '#FFFFFF' });
   }
   // arco luminoso e colchetes laterais
   b += `<path d="M30 ${H - 130} Q 30 870 150 852 L ${W - 150} 852 Q ${W - 30} 870 ${W - 30} ${H - 130}" fill="none" stroke="${uel ? '#FF6A13' : '#2F6BFF'}" stroke-width="6" opacity="0.55" filter="url(#cpGl)"/>`;
   b += `<path d="M30 ${H - 130} Q 30 870 150 852 L ${W - 150} 852 Q ${W - 30} 870 ${W - 30} ${H - 130}" fill="none" stroke="${uel ? '#FFB347' : '#6F9BFF'}" stroke-width="2" opacity="0.8"/>`;
   for (const x of [44, W - 44]) b += `<rect x="${x - 8}" y="900" width="16" height="70" fill="${acc}"/><rect x="${x === 44 ? x - 8 : x - 30}" y="927" width="38" height="16" fill="${acc}"/>`;
   // placar e escudos
-  const my = 936;
+  const my = 914;
   const score = s.hs === null ? 'VS' : `${s.hs} - ${s.as}`;
-  b += text(score, cx, my + 66, { font: F.black, size: 190, anchor: 'middle', fill: '#FFFFFF' });
+  b += text(score, cx, my + 60, { font: F.black, size: 172, anchor: 'middle', fill: '#FFFFFF' });
   b += crest(s.home.crest, s.home.name, 215, my, 150);
   b += crest(s.away.crest, s.away.name, W - 215, my, 150);
-  b += text(up(s.home.name), 215, my + 112, { font: F.black, size: 32, anchor: 'middle', fill: acc, maxWidth: 300 });
-  b += text(up(s.away.name), W - 215, my + 112, { font: F.black, size: 32, anchor: 'middle', fill: acc, maxWidth: 300 });
+  b += text(up(s.home.name), 215, my + 104, { font: F.black, size: 32, anchor: 'middle', fill: acc, maxWidth: 300 });
+  b += text(up(s.away.name), W - 215, my + 104, { font: F.black, size: 32, anchor: 'middle', fill: acc, maxWidth: 300 });
   // gols: minutos sob o escudo, nomes no centro
   const hg = s.home.goals.map(splitGoal), ag = s.away.goals.map(splitGoal);
   const hm = hg.flatMap((g) => g.mins), am = ag.flatMap((g) => g.mins);
-  const gy = my + 162, lh = 38;
-  hm.slice(0, 4).forEach((m, i) => { b += ballIcon(150, gy + i * lh - 10, 12, '#FFFFFF') + text(m, 178, gy + i * lh, { font: F.black, size: 30, fill: '#FFFFFF' }); });
-  am.slice(0, 4).forEach((m, i) => { b += text(m, W - 178, gy + i * lh, { font: F.black, size: 30, anchor: 'end', fill: '#FFFFFF' }) + ballIcon(W - 150, gy + i * lh - 10, 12, '#FFFFFF'); });
-  const hn = hg.map((g) => g.name), an = ag.map((g) => g.name);
+  // posse de bola logo abaixo do placar, em destaque
+  let gy = my + 162;
+  if (s.poss) {
+    const [ph, pa] = s.poss, tot = ph + pa || 1, bx = 250, bw = W - 500, hw = (bw * ph) / tot, py = my + 144;
+    b += text('POSSE DE BOLA', cx, py - 12, { font: F.black, size: 24, anchor: 'middle', fill: acc, tracking: 0.12 });
+    b += `<rect x="${bx}" y="${py}" width="${bw}" height="24" rx="12" fill="#FFFFFF" opacity="0.22"/><rect x="${bx}" y="${py}" width="${hw.toFixed(0)}" height="24" rx="12" fill="${acc}"/><rect x="${bx + hw - 2}" y="${py - 4}" width="4" height="32" fill="#FFFFFF"/>`;
+    b += text(`${ph}%`, bx - 18, py + 23, { font: F.black, size: 40, anchor: 'end', fill: '#FFFFFF' }) + text(`${pa}%`, bx + bw + 18, py + 23, { font: F.black, size: 40, fill: '#FFFFFF' });
+    gy = py + 74;
+  }
+  const lh = 34;
+  if (!s.poss) hm.slice(0, 4).forEach((m, i) => { b += ballIcon(150, gy + i * lh - 10, 12, '#FFFFFF') + text(m, 178, gy + i * lh, { font: F.black, size: 30, fill: '#FFFFFF' }); });
+  if (!s.poss) am.slice(0, 4).forEach((m, i) => { b += text(m, W - 178, gy + i * lh, { font: F.black, size: 30, anchor: 'end', fill: '#FFFFFF' }) + ballIcon(W - 150, gy + i * lh - 10, 12, '#FFFFFF'); });
+  // com a barra de posse, o minuto vai junto do nome (nenhum gol fica de fora)
+  const hn = hg.map((g) => (s.poss && g.mins.length ? `${g.name} ${g.mins.join(' ')}` : g.name)), an = ag.map((g) => (s.poss && g.mins.length ? `${g.name} ${g.mins.join(' ')}` : g.name));
   if (hn.length || an.length) {
-    const rows = Math.min(4, Math.max(hn.length, an.length));
+    const rows = Math.min(s.poss ? 3 : 4, Math.max(hn.length, an.length));
     b += `<rect x="${cx - 26 - 250}" y="${gy - 32}" width="552" height="${rows * lh + 12}" rx="8" fill="#000000" opacity="0.35"/><rect x="${cx - 2}" y="${gy - 28}" width="4" height="${rows * lh + 4}" fill="${acc}"/>`;
-    hn.slice(0, 4).forEach((n, i) => (b += text(up(n), cx - 20, gy + i * lh, { font: F.black, size: 32, anchor: 'end', fill: '#FFFFFF', maxWidth: 240 })));
-    an.slice(0, 4).forEach((n, i) => (b += text(up(n), cx + 20, gy + i * lh, { font: F.black, size: 32, fill: '#FFFFFF', maxWidth: 240 })));
+    hn.slice(0, s.poss ? 3 : 4).forEach((n, i) => (b += text(up(n), cx - 20, gy + i * lh, { font: F.black, size: 32, anchor: 'end', fill: '#FFFFFF', maxWidth: s.poss ? 300 : 240 })));
+    an.slice(0, s.poss ? 3 : 4).forEach((n, i) => (b += text(up(n), cx + 20, gy + i * lh, { font: F.black, size: 32, fill: '#FFFFFF', maxWidth: s.poss ? 300 : 240 })));
   } else if (s.hs === null && (s.home.coach || s.away.coach)) {
     b += text(`${s.home.coach ?? '—'}  ×  ${s.away.coach ?? '—'}`, cx, gy, { font: F.bold, size: 28, anchor: 'middle', fill: '#FFFFFF', maxWidth: 560 });
   }
