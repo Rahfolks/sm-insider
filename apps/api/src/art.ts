@@ -1588,7 +1588,17 @@ function chaveamentoArt(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
   const block = 2 * th + inner, gapB = (bot - top - 4 * block) / 3;
   const L = (d: string) => `<path d="${d}" fill="none" stroke="${lineC}" stroke-width="2.5" opacity="0.85"/>`;
   const winnerOf = (t: { home: ChaveSide; away: ChaveSide; winner: 'home' | 'away' | null }) => (t.winner === 'home' ? t.home : t.winner === 'away' ? t.away : null);
+  type TieX = { home: ChaveSide; away: ChaveSide; hs: number | null; as: number | null; hp: number | null; ap: number | null; played: boolean; winner: 'home' | 'away' | null };
+  // selo com o placar sobre a linha do confronto
+  const pill = (x: number, y: number, t: TieX) => {
+    if (!t.played || t.hs === null || t.as === null) return '';
+    const sc = `${t.hs}-${t.as}`, pen = t.hp !== null && t.ap !== null ? `pên. ${t.hp}-${t.ap}` : '';
+    const w = Math.max(70, width(sc, F.popBold, 24) + 24), h = pen ? 50 : 34;
+    return `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="8" fill="#FFFFFF" stroke="${edge}" stroke-width="2"/>` + text(sc, x, y + (pen ? -2 : 9), { font: F.popBold, size: 24, anchor: 'middle', fill: '#0A1A4F' }) + (pen ? text(pen, x, y + 18, { font: F.popBold, size: 13, anchor: 'middle', fill: '#C0392B' }) : '');
+  };
+  const findTie = (ph: typeof qf, a: ChaveSide | null, c: ChaveSide | null): TieX | null => (ph && a && c ? (ph.ties.find((t) => [t.home.id, t.away.id].includes(a.id) && [t.home.id, t.away.id].includes(c.id)) as TieX | undefined) ?? null : null);
   const sfJoin: Record<string, number[]> = { L: [], R: [] };
+  const semiTie: Record<string, TieX | null> = { L: null, R: null };
   for (const half of ['L', 'R'] as const) {
     const ties = r16.ties.slice(half === 'L' ? 0 : 4, half === 'L' ? 4 : 8);
     const xo = half === 'L' ? 30 : W - 30 - tw, xi = half === 'L' ? 260 : W - 260 - tw;
@@ -1599,6 +1609,7 @@ function chaveamentoArt(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
       const ex = half === 'L' ? xo + tw : xo, mx = half === 'L' ? xo + tw + 40 : xo - 40;
       const y1 = y + th / 2, y2 = y + th + inner + th / 2, ym = (y1 + y2) / 2;
       b += L(`M${ex} ${y1} H${mx} V${y2} H${ex} M${mx} ${ym} H${half === 'L' ? xi : xi + tw}`);
+      b += pill(mx, ym, t as TieX);
       // classificado para as quartas (ou "A ou B" se ainda não jogou)
       const w = winnerOf(t);
       const iy = ym - th / 2;
@@ -1615,12 +1626,28 @@ function chaveamentoArt(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
     b += L(`M${ex} ${qy[0]} H${mx} V${qy[1]} H${ex} M${ex} ${qy[2]} H${mx} V${qy[3]} H${ex}`);
     const mx2 = half === 'L' ? mx + 60 : mx - 60;
     b += L(`M${mx} ${a} H${mx2} V${c2} H${mx} M${mx2} ${(a + c2) / 2} H${cxL}`);
+    // quartas: confronto entre os vencedores de cada par de oitavas (só quando o SM sorteou esse cruzamento)
+    const w = ties.map((t) => winnerOf(t));
+    const q1 = findTie(qf, w[0] ?? null, w[1] ?? null), q2 = findTie(qf, w[2] ?? null, w[3] ?? null);
+    if (q1) b += pill(mx, a, q1);
+    if (q2) b += pill(mx, c2, q2);
+    const s1 = q1 ? winnerOf(q1) : null, s2 = q2 ? winnerOf(q2) : null;
+    const st = findTie(sf, s1, s2);
+    if (st) semiTie[half] = st;
     sfJoin[half] = [a, c2];
   }
   const fy = (sfJoin.L![0]! + sfJoin.L![1]!) / 2 - 42;
   const champ = fin && fin.ties[0] ? winnerOf(fin.ties[0]) : null;
   b += finalBox(fy, champ ? `CAMPEÃO: ${up(champ.name)}` : fin ? 'DECISÃO DEFINIDA' : sf ? 'SEMIFINAIS EM JOGO' : qf ? 'QUARTAS EM JOGO' : '');
-  if (champ) b += `<g>${crest(champ.crest, champ.name, cx, fy + 210, 120)}</g>`;
+  // semifinais: placar ao lado da caixa da final, cada um do seu lado
+  for (const half of ['L', 'R'] as const) { const st = semiTie[half]; if (st) { b += text('SEMI', cx + (half === 'L' ? -200 : 200), fy + 4, { font: F.popBold, size: 14, anchor: 'middle', fill: acc, tracking: 0.1 }) + pill(cx + (half === 'L' ? -200 : 200), fy + 34, st); } }
+  const ft = fin?.ties[0] as TieX | undefined;
+  if (ft && ft.played && ft.hs !== null) {
+    b += `<rect x="${cx - 150}" y="${fy + 140}" width="300" height="${ft.hp !== null ? 118 : 96}" rx="14" fill="${uel ? '#141414' : '#1430C0'}" stroke="url(#chFin)" stroke-width="3"/>`;
+    b += crest(ft.home.crest, ft.home.name, cx - 80, fy + 190, 70) + crest(ft.away.crest, ft.away.name, cx + 80, fy + 190, 70);
+    b += text(`${ft.hs} - ${ft.as}`, cx, fy + 204, { font: F.popBold, size: 40, anchor: 'middle', fill: '#FFFFFF' });
+    if (ft.hp !== null && ft.ap !== null) b += text(`pênaltis ${ft.hp}-${ft.ap}`, cx, fy + 240, { font: F.popBold, size: 18, anchor: 'middle', fill: acc });
+  } else if (champ) b += `<g>${crest(champ.crest, champ.name, cx, fy + 210, 120)}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
