@@ -860,55 +860,90 @@ function smallStar(x: number, y: number, r: number, fill: string) {
 
 function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boolean, comp: string): string {
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
-  const plate = uel ? '#FF6A13' : '#1F3CFF';
-  const plateInk = '#FFFFFF';
-  const sub = uel ? '#111111' : '#0A1F7A';
-  const gold = '#FFD23F';
-  let b = uefaBg(uel, 'trg');
-  b += text('SELEÇÃO DA RODADA', W / 2, 96, { font: F.black, size: 66, anchor: 'middle', fill: '#FFFFFF', tracking: 0.03 });
-  const kw = width(up(comp), F.black, 24, 0.16) + 44;
-  b += `<rect x="${W / 2 - kw / 2}" y="116" width="${kw}" height="40" rx="${uel ? 0 : 20}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
-  b += text(up(comp), W / 2, 144, { font: F.black, size: 24, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
-  b += text(`Rodada ${s.round} · ${s.formation} · nota do SM com bônus`, W / 2, 190, { font: F.bold, size: 22, anchor: 'middle', fill: '#DDE4F2' });
-  // campo
-  const x0 = 40, x1 = W - 40, top = 214, bot = H - 176;
-  b += `<clipPath id="trClip"><rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bot - top}" rx="26"/></clipPath><g clip-path="url(#trClip)">`;
-  for (let i = 0; i < 12; i++) b += `<rect x="${x0}" y="${top + ((bot - top) / 12) * i}" width="${x1 - x0}" height="${(bot - top) / 12 + 1}" fill="${i % 2 ? '#2FB08A' : '#36BE95'}"/>`;
-  const L = 'stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="3" fill="none"';
-  b += `<rect x="${x0 + 20}" y="${top + 20}" width="${x1 - x0 - 40}" height="${bot - top - 20}" ${L}/>`;
-  b += `<rect x="${W / 2 - 230}" y="${top + 20}" width="460" height="150" ${L}/><rect x="${W / 2 - 110}" y="${top + 20}" width="220" height="60" ${L}/>`;
-  b += `<path d="M${W / 2 - 90} ${top + 170} A100 100 0 0 0 ${W / 2 + 90} ${top + 170}" ${L}/>`;
-  b += `<line x1="${x0 + 20}" y1="${bot - 40}" x2="${x1 - 20}" y2="${bot - 40}" ${L}/><path d="M${W / 2 - 120} ${bot - 40} A120 120 0 0 1 ${W / 2 + 120} ${bot - 40}" ${L}/>`;
-  b += `</g>`;
-  const span = bot - top;
-  const rowsY: Record<string, number> = { ATT: top + span * 0.15, MID: top + span * 0.4, DEF: top + span * 0.65, GK: top + span * 0.88 };
+  const dec = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+  const gold = '#FFD23F', acc = uel ? '#FF8A3D' : '#5FE0F0', line = uel ? '#FF7A2A' : '#3D7BFF';
+  const cx = W / 2;
+  // fundo limpo com estrelas gigantes em contorno
+  let b = `<defs><radialGradient id="trBg" cx="${cx}" cy="${H * 0.45}" r="${H * 0.8}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${uel ? '#241206' : '#0E2590'}"/><stop offset="0.55" stop-color="${uel ? '#0E0905' : '#081A66'}"/><stop offset="1" stop-color="${uel ? '#050505' : '#030B36'}"/></radialGradient>
+    <filter id="trGl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="4"/></filter>
+    <linearGradient id="trUl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${line}" stop-opacity="0"/><stop offset="0.5" stop-color="${acc}"/><stop offset="1" stop-color="${line}" stop-opacity="0"/></linearGradient>
+    <linearGradient id="trPl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1E1E20' : '#13297E'}"/><stop offset="1" stop-color="${uel ? '#111112' : '#0A1A5C'}"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#trBg)"/>`;
+  const outline = (x: number, y: number, r: number, rot: number, op: number) => {
+    let d = '';
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.4 : r; d += `${k ? 'L' : 'M'}${(x + rr * Math.cos(a)).toFixed(1)} ${(y + rr * Math.sin(a)).toFixed(1)}`; }
+    return `<path d="${d}Z" fill="${uel ? '#FF6A13' : '#2A4FD0'}" fill-opacity="0.08" stroke="${uel ? '#FF6A13' : '#6F8FFF'}" stroke-width="2" opacity="0.5" stroke-linejoin="round"/>`;
+  };
+  b += outline(-60, 200, 320, 0.2, 1) + outline(W + 40, 120, 260, -0.2, 1) + outline(W + 80, H - 300, 300, 0.4, 1);
+  // logo e @ nos cantos
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (logo) b += `<image href="${logo}" x="40" y="34" width="118" height="110" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (icon) b += `<image href="${icon}" x="44" y="38" width="100" height="100" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 44, 66, { font: F.popBold, size: 15, anchor: 'end', fill: '#FFFFFF', tracking: 0.04 });
+  b += text(`RODADA ${s.round}`, W - 44, 102, { font: F.popBold, size: 30, anchor: 'end', fill: acc });
+  // título em duas linhas
+  b += text('SELEÇÃO DA', cx, 118, { font: F.popBold, size: 68, anchor: 'middle', fill: '#FFFFFF' });
+  b += text('RODADA', cx, 196, { font: F.popBold, size: 68, anchor: 'middle', fill: '#FFFFFF' });
+  b += `<rect x="${cx - 220}" y="226" width="440" height="3" fill="url(#trUl)"/>`;
+  const sub = `${up(comp)} · ${s.formation}`, sw2 = width(sub, F.popBold, 24, 0.22) / 2 + 26;
+  b += text(sub, cx, 266, { font: F.popBold, size: 24, anchor: 'middle', fill: acc, tracking: 0.22 });
+  b += `<path d="M${cx - sw2} 258 l12 -8 v16 z M${cx + sw2} 258 l-12 -8 v16 z" fill="${acc}"/>`;
+  // campo em leve perspectiva, linhas luminosas
+  const fT = 300, fB = H - 150, wT = 820, wB = 1010;
+  const xl = (y: number) => cx - (wT + ((wB - wT) * (y - fT)) / (fB - fT)) / 2;
+  const xr = (y: number) => W - xl(y);
+  const L = (d: string) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="7" opacity="0.45" filter="url(#trGl)"/><path d="${d}" fill="none" stroke="${uel ? '#FFB37A' : '#7FA8FF'}" stroke-width="2.5" opacity="0.9"/>`;
+  const mY = fT + (fB - fT) * 0.3;
+  let pitch = `M${xl(fT)} ${fT} L${xr(fT)} ${fT} L${xr(fB)} ${fB} L${xl(fB)} ${fB} Z`;
+  pitch += ` M${xl(mY)} ${mY} L${xr(mY)} ${mY}`;
+  pitch += ` M${cx - 120} ${mY} A120 70 0 1 0 ${cx + 120} ${mY} A120 70 0 1 0 ${cx - 120} ${mY}`;
+  const pbY = fB - 120, gaY = fB - 50;
+  pitch += ` M${cx - 270} ${fB} L${cx - 250} ${pbY} L${cx + 250} ${pbY} L${cx + 270} ${fB}`;
+  pitch += ` M${cx - 120} ${fB} L${cx - 114} ${gaY} L${cx + 114} ${gaY} L${cx + 120} ${fB}`;
+  pitch += ` M${cx - 90} ${pbY} A110 50 0 0 1 ${cx + 90} ${pbY}`;
+  b += L(pitch);
+  // jogadores: escudo no lugar da foto, placa com o nome, selo com a nota da partida
+  const span = fB - fT;
+  const rowsY: Record<string, number> = { ATT: fT + span * 0.05, MID: fT + span * 0.31, DEF: fT + span * 0.57, GK: fT + span * 0.76 };
+  const noteCol = (n: number) => (n >= 8.5 ? gold : n >= 7.5 ? '#3BE08A' : n >= 6.5 ? '#8FD3FF' : '#FF8A8A');
   for (const g of ['ATT', 'MID', 'DEF', 'GK'] as const) {
     const ps = s.players.filter((p) => p.group === g);
+    const y = rowsY[g]!, l = xl(y + 80) + 20, r = xr(y + 80) - 20;
     ps.forEach((p, i) => {
-      const cx = x0 + ((x1 - x0) / (ps.length + 1)) * (i + 1);
-      const cy = rowsY[g]!;
-      const [k1, k2] = p.colors ?? ['#1d2633', '#FFFFFF'];
-      const sw = 96;
-      b += kitShirt(cx, cy - 34, sw, k1, k2, p.crest, p.nota, false, true);
-      if (p.craque) {
-        b += `<circle cx="${cx + sw * 0.46}" cy="${cy - 34 - sw * 0.38}" r="17" fill="${gold}" stroke="#FFFFFF" stroke-width="2"/>` + smallStar(cx + sw * 0.46, cy - 34 - sw * 0.38, 11, '#3A2A00');
-      }
-      const pw = Math.min(196, (x1 - x0) / (ps.length + 0.4));
-      b += `<rect x="${cx - pw / 2}" y="${cy + 14}" width="${pw}" height="34" fill="${plate}"/>`;
-      b += text(p.name, cx, cy + 39, { font: F.bold, size: 21, anchor: 'middle', fill: plateInk, maxWidth: pw - 12 });
+      const px = ps.length === 1 ? cx : l + ((r - l) / ps.length) * (i + 0.5);
+      const pw = Math.min(210, (r - l) / ps.length - 12);
+      // escudo
+      b += `<circle cx="${px}" cy="${y + 40}" r="44" fill="${uel ? '#1A1A1C' : '#0B1D66'}" stroke="${p.craque ? gold : uel ? '#FF8A3D' : '#6F8FFF'}" stroke-width="${p.craque ? 4 : 2}"/>`;
+      b += crest(p.crest, p.club, px, y + 40, 66);
+      if (p.craque) b += `<circle cx="${px + 38}" cy="${y + 6}" r="16" fill="${gold}" stroke="#FFFFFF" stroke-width="2"/>` + smallStar(px + 38, y + 6, 10, '#3A2A00');
+      // placa com o nome
+      b += `<rect x="${px - pw / 2}" y="${y + 90}" width="${pw}" height="44" fill="url(#trPl)" stroke="${p.craque ? gold : uel ? '#FF8A3D' : '#6F8FFF'}" stroke-width="${p.craque ? 2.5 : 1.5}"/>`;
+      b += text(up(p.name), px, y + 120, { font: F.popBold, size: 20, anchor: 'middle', fill: '#FFFFFF', maxWidth: pw - 14 });
+      // nota da partida + gols/assistências
       const extra = [p.goals ? `${p.goals}G` : '', p.assists ? `${p.assists}A` : ''].filter(Boolean).join(' ');
-      b += `<rect x="${cx - pw / 2}" y="${cy + 48}" width="${pw}" height="30" fill="${sub}"/>`;
-      b += text(`NOTA ${p.rating}${extra ? ` · ${extra}` : ''}`, cx, cy + 70, { font: F.bold, size: 18, anchor: 'middle', fill: p.craque ? gold : '#FFFFFF', maxWidth: pw - 12, tracking: 0.04 });
+      const nw = 74, ew = extra ? width(extra, F.popBold, 18) + 18 : 0, tw = nw + (extra ? ew + 6 : 0);
+      const nx = px - tw / 2;
+      b += `<rect x="${nx}" y="${y + 140}" width="${nw}" height="32" rx="16" fill="${noteCol(p.rating)}"/>`;
+      b += text(dec(p.rating), nx + nw / 2, y + 163, { font: F.popBold, size: 21, anchor: 'middle', fill: '#08133F' });
+      if (extra) {
+        b += `<rect x="${nx + nw + 6}" y="${y + 140}" width="${ew}" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.4"/>`;
+        b += text(extra, nx + nw + 6 + ew / 2, y + 162, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' });
+      }
     });
   }
-  // craque e técnico da rodada
-  b += `<rect x="40" y="${bot + 18}" width="${W - 80}" height="${s.coachLine ? 104 : 66}" rx="${uel ? 0 : 16}" fill="${uel ? '#141414' : '#0A1F7A'}" stroke="${uel ? '#FF6A13' : '#3E8BFF'}" stroke-width="2"/>`;
-  b += smallStar(80, bot + 52, 16, gold);
-  b += text(`CRAQUE DA RODADA: ${up(s.craque)}`, 108, bot + 62, { font: F.black, size: 30, fill: gold, maxWidth: W - 170 });
-  if (s.coachLine) b += text(s.coachLine, 108, bot + 100, { font: F.bold, size: 22, fill: '#DDE4F2', maxWidth: W - 170 });
-  b += text(up(s.footer), 58, H - 22, { font: F.bold, size: 17, fill: '#FFFFFF', tracking: 0.08, opacity: 0.7, maxWidth: 640 });
-  b += text(up((s as { brand?: Brand }).brand?.handle ?? BRAND.handle), W - 58, H - 22, { font: F.bold, size: 18, anchor: 'end', fill: '#FFFFFF', tracking: 0.08, opacity: 0.7 });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+  // rodapé: craque, soma e média das notas, técnico da rodada
+  const notas = s.players.map((p) => p.rating).filter((n) => Number.isFinite(n) && n > 0);
+  const soma = notas.reduce((a, c) => a + c, 0), media = notas.length ? soma / notas.length : 0;
+  const cr = s.players.find((p) => p.craque);
+  b += `<rect x="0" y="${H - 132}" width="${W}" height="132" fill="#000000" opacity="0.4"/><rect x="0" y="${H - 132}" width="${W}" height="3" fill="url(#trUl)"/>`;
+  b += smallStar(62, H - 92, 15, gold);
+  b += text(`CRAQUE: ${up(s.craque)}${cr ? ` · NOTA ${dec(cr.rating)}` : ''}`, 88, H - 82, { font: F.popBold, size: 26, fill: gold, maxWidth: 620 });
+  if (s.coachLine) b += text(s.coachLine, 44, H - 36, { font: F.popMed, size: 20, fill: '#FFFFFF', maxWidth: 640 });
+  b += text('SOMA DAS NOTAS', W - 44, H - 98, { font: F.popBold, size: 16, anchor: 'end', fill: acc, tracking: 0.14 });
+  b += text(dec(soma), W - 44, H - 52, { font: F.popBold, size: 44, anchor: 'end', fill: '#FFFFFF' });
+  b += text(`MÉDIA ${dec(media)}`, W - 44, H - 22, { font: F.popBold, size: 18, anchor: 'end', fill: '#FFFFFF', tracking: 0.08 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
 function destaqueUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boolean, comp: string): string {
