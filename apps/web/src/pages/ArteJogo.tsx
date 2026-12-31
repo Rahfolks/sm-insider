@@ -20,7 +20,15 @@ export function ArteJogo() {
   const [caption, setCaption] = useState('');
   const [publishing, setPublishing] = useState<ContentRow | null>(null);
 
-  const matches = (view?.divisions ?? []).flatMap((d) => {
+  // ligas com mais de uma divisão (Champions × Europa League): um botão por divisão, sem misturar os confrontos
+  const divs = view?.divisions ?? [];
+  const [divIdx, setDivIdx] = useState(0);
+  const divTitle = (i: number) => {
+    const br = (league as { branding?: { theme?: string; divisions?: Record<string, { title?: string }> } | null }).branding;
+    return br?.divisions?.[String(i + 1)]?.title ?? (br?.theme === 'ucl' ? (i === 0 ? 'Champions League' : 'Europa League') : divs[i]?.name ?? `Divisão ${i + 1}`);
+  };
+  const divIcon = (i: number) => ((league as { branding?: { theme?: string } | null }).branding?.theme === 'ucl' ? (i === 0 ? '🔵 ' : '🟠 ') : '');
+  const matches = divs.filter((_, i) => divs.length < 2 || i === divIdx).flatMap((d) => {
     const r = mode === 'pre' ? nextRound(d) : lastPlayedRound(d);
     return r === null ? [] : d.matches.filter((m) => m.round === r && (mode === 'pre' ? !m.played : m.played)).map((m) => ({ ...m, div: d.name }));
   });
@@ -66,13 +74,20 @@ export function ArteJogo() {
           <button className={style === 'partida' ? 'on' : ''} onClick={() => { setStyle('partida'); setRes(null); }}>🏟️ Placar do jogo</button>
           <button className={style === 'capa' ? 'on' : ''} onClick={() => { setStyle('capa'); setRes(null); }}>📰 Capa com manchete</button>
         </div>
+        {divs.length > 1 && (
+          <div className="chips" style={{ marginBottom: 12 }}>
+            {divs.map((_, i) => (
+              <button key={i} className={divIdx === i ? 'on' : ''} onClick={() => { setDivIdx(i); setMatchId(''); setRes(null); }}>{divIcon(i)}{divTitle(i)}</button>
+            ))}
+          </div>
+        )}
         <div className="aj-list">
           {matches.length ? matches.map((m) => (
             <button key={m.smId} className={`aj-m${matchId === m.smId ? ' on' : ''}`} onClick={() => { setMatchId(m.smId); setRes(null); }}>
               <span>{m.home}</span>
               <b>{m.played ? `${m.homeGoals}×${m.awayGoals}` : '×'}</b>
               <span>{m.away}</span>
-              <small>{m.div} · R{m.round}</small>
+              <small>{divs.length > 1 ? divTitle(divIdx) : m.div} · R{m.round}</small>
             </button>
           )) : <p className="sm faint">{mode === 'pre' ? 'Nenhum jogo da próxima rodada capturado.' : 'Nenhum resultado da última rodada.'}</p>}
         </div>

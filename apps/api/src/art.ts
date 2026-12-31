@@ -4354,6 +4354,25 @@ export function artworkSvg(spec: ArtSpec): string {
   }
   if (spec.kind === 'painel') return painelArt(spec);
   // pré-jogo da rodada nas ligas Champions/Europa: arte unificada (chamada de TV + arte do app)
+  if (spec.kind === 'partida' && spec.mode === 'pre') {
+    const br = (spec as { brand?: Brand }).brand;
+    if (br?.theme === 'ucl' || br?.theme === 'uel') {
+      const uel = br.theme === 'uel' || /2|europa/i.test(spec.division);
+      return preJogoUnificadoArt({
+        uel,
+        kicker: `${uel ? 'Europa League' : 'Champions League'} · Pré-jogo · Rodada ${spec.round}`,
+        headline: preCall(spec.home.name, spec.away.name, String(spec.round)),
+        sub: spec.headline && !/×/.test(spec.headline) ? spec.headline : `${spec.home.name} e ${spec.away.name} abrem a rodada ${spec.round}`,
+        home: { name: spec.home.name, crest: spec.home.crest, coach: spec.home.coach },
+        away: { name: spec.away.name, crest: spec.away.crest, coach: spec.away.coach },
+        chips: [{ text: `Pré-jogo · Rodada ${spec.round}` }, { text: 'Duelo', gold: true }],
+        date: [...dateSegs(spec.date), `Rodada ${spec.round}`],
+        footerL: `${spec.division} · Temporada ${spec.season}`,
+        footerR: br.handle ?? '',
+        venue: spec.venue,
+      });
+    }
+  }
   if (spec.kind === 'capa' && spec.scene === 'pre' && spec.preUni && spec.home && spec.away) {
     const br = (spec as { brand?: Brand }).brand;
     if (br?.theme === 'ucl' || br?.theme === 'uel') {
