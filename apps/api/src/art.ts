@@ -292,7 +292,7 @@ export type ArtSpec =
   | { kind: 'gastos_rank'; style: 'ucl' | 'uel'; comp: string; date: string; max: number; rows: Array<{ rank: number; club: ClubRef; coach: string | null; total: number; totalTxt: string; arrivals: number; top: string | null; pending: boolean }>; footer: string }
   | { kind: 'power_pre'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: ClubRef; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }>; footer: string }
   | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; footer: string }
-  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[]; heading?: string; label?: string; band?: string }
+  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[]; heading?: string; label?: string; band?: string; banner?: string }
   | { kind: 'confronto'; style: 'ucl' | 'uel'; top: string; venue: string | null; home: ClubRef & { goals: string[]; coach: string | null }; away: ClubRef & { goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string };
 
 export interface SorteioRow { pot: number; club: string; coach: string; crest: string | null }
@@ -621,7 +621,7 @@ function painelUclArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
     }
     return `<path d="${d}Z" fill="${fill}" opacity="${op}" stroke="#4A74F0" stroke-opacity="0.25" stroke-width="2" stroke-linejoin="round"/>`;
   };
-  const ph = uclPhoto('pu', W, H, 3, 0.3);
+  const ph = uclPhoto('pu', W, H, 1, 0.4);
   if (ph) b += ph;
   else b += giant(-60, 150, 330, 'url(#puSt)', 0.55, 0.15) + giant(W + 70, 330, 260, 'url(#puSt2)', 0.45, -0.25) + giant(-20, H - 60, 250, 'url(#puSt2)', 0.4, 0.6) + giant(W + 20, H + 40, 320, 'url(#puSt)', 0.45, 0.05);
   // leve escurecimento atrás da tabela para o texto respirar
@@ -631,7 +631,7 @@ function painelUclArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   const icon = brandAsset('ucl-icon.png', 'image/png');
   let hy = 0;
   if (logo) {
-    const lh = 150, lw = Math.round((lh * 386) / 360);
+    const lh = 140, lw = Math.round((lh * 386) / 360);
     b += `<image href="${logo}" x="${cx - lw / 2}" y="26" width="${lw}" height="${lh}" preserveAspectRatio="xMidYMid meet"/>`;
     hy = 46;
   } else {
@@ -639,39 +639,38 @@ function painelUclArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
     else b += uclMark(cx, 74, 42);
     b += text(up(s.title), cx, 150, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06, maxWidth: W - 300 });
   }
-  // título grande da fase e rótulo
-  const heading = s.heading ?? up(s.kicker);
-  b += text(up(heading), cx, 232 + hy, { font: F.popBold, size: 52, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 140 });
-  if (s.label) b += text(up(s.label), cx, 276 + hy, { font: F.popMed, size: 24, anchor: 'middle', fill: '#E6ECFF', tracking: 0.22, maxWidth: W - 160 });
-  // faixa da data
+  // faixa do título inclinada, com borda prateada (ex.: RESULTADOS DOS AMISTOSOS)
+  const banner = up(s.banner ?? s.heading ?? s.kicker);
+  const tw = Math.min(W - 180, Math.max(620, width(banner, F.popBold, 46) + 140)), th = 78, ty = 196 + hy, sk2 = 22;
+  b += `<defs><linearGradient id="puBn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16308F"/><stop offset="1" stop-color="#081650"/></linearGradient><linearGradient id="puSv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#AFC0EA"/><stop offset="1" stop-color="#E9EEFF"/></linearGradient></defs>`;
+  b += `<path d="M${cx - tw / 2 + sk2} ${ty} L${cx + tw / 2 + sk2} ${ty} L${cx + tw / 2 - sk2} ${ty + th} L${cx - tw / 2 - sk2} ${ty + th} Z" fill="url(#puBn)" stroke="url(#puSv)" stroke-width="3"/>`;
+  // texto em itálico (inclinado como a faixa)
+  b += `<g transform="translate(${cx} ${ty + th / 2 + 16}) skewX(-12)">${text(banner, 0, 0, { font: F.popBold, size: 46, anchor: 'middle', fill: '#FFFFFF', maxWidth: tw - 90 })}</g>`;
+  // data e total de gols logo abaixo
   const band = up(s.band ?? s.subtitle ?? '');
-  let top = 318 + hy;
-  if (band) {
-    const bw = Math.min(W - 160, Math.max(560, width(band, F.popBold, 24, 0.06) + 140));
-    b += `<defs><linearGradient id="puBand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1638C8"/><stop offset="0.5" stop-color="#2D5BFF"/><stop offset="1" stop-color="#1638C8"/></linearGradient></defs>`;
-    b += `<rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="54" rx="14" fill="url(#puBand)" stroke="#6F93FF" stroke-opacity="0.6" stroke-width="1.5"/>`;
-    b += text(band, cx, top + 35, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06, maxWidth: bw - 60 });
-    top += 86;
-  }
-  const bottom = H - 78, gap = n > 8 ? 9 : 12;
-  const rowH = Math.min(106, Math.floor((bottom - top - gap * (n - 1)) / n));
-  const blockH = n * rowH + (n - 1) * gap, y0 = top + Math.min(36, Math.max(0, (bottom - top - blockH) / 2 - 10));
-  b += `<defs><linearGradient id="puRow" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0A1D63" stop-opacity="0.9"/><stop offset="0.5" stop-color="#0C2373" stop-opacity="0.9"/><stop offset="1" stop-color="#0A1D63" stop-opacity="0.9"/></linearGradient><linearGradient id="puSc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2E5DF5"/><stop offset="1" stop-color="#1A41D6"/></linearGradient></defs>`;
-  const ns = Math.min(27, rowH * 0.3), cs = Math.min(62, rowH * 0.68), sw = 156, sk = 12;
+  if (band) b += text(band, cx, ty + th + 40, { font: F.popMed, size: 22, anchor: 'middle', fill: '#DCE5FF', tracking: 0.12, maxWidth: W - 200 });
+  const top = ty + th + (band ? 70 : 36);
+  const bottom = H - 70, gap = n > 8 ? 9 : 13;
+  const rowH = Math.min(100, Math.floor((bottom - top - gap * (n - 1)) / n));
+  const blockH = n * rowH + (n - 1) * gap, y0 = top + Math.min(30, Math.max(0, (bottom - top - blockH) / 2 - 10));
+  b += `<defs><linearGradient id="puRow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#13297E" stop-opacity="0.95"/><stop offset="1" stop-color="#06134A" stop-opacity="0.95"/></linearGradient><linearGradient id="puEd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8FA6E8"/><stop offset="0.5" stop-color="#F2F5FF"/><stop offset="1" stop-color="#8FA6E8"/></linearGradient><linearGradient id="puSc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#E3E9F8"/><stop offset="1" stop-color="#B9C6E6"/></linearGradient></defs>`;
+  const ns = Math.min(28, rowH * 0.3), cs = Math.min(66, rowH * 0.72), sw = 168;
   games.forEach((g, i) => {
     const y = y0 + i * (rowH + gap), mid = y + rowH / 2;
     const played = g.hg !== null && g.ag !== null;
-    b += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" rx="6" fill="url(#puRow)" stroke="#5F86FF" stroke-opacity="0.7" stroke-width="1.5"/>`;
-    b += crest(g.home.crest, g.home.name, x0 + 18 + cs / 2, mid, cs);
-    b += crest(g.away.crest, g.away.name, x1 - 18 - cs / 2, mid, cs);
-    const nameMax = cx - sw / 2 - x0 - cs - 50;
-    b += text(g.home.name, x0 + 34 + cs, mid + ns * 0.36, { font: F.popMed, size: ns, fill: '#FFFFFF', maxWidth: nameMax });
-    b += text(g.away.name, x1 - 34 - cs, mid + ns * 0.36, { font: F.popMed, size: ns, anchor: 'end', fill: '#FFFFFF', maxWidth: nameMax });
-    // placar no paralelogramo azul com borda branca
-    const sy = y + 6, sh = rowH - 12;
-    b += `<path d="M${cx - sw / 2 + sk} ${sy} L${cx + sw / 2 + sk} ${sy} L${cx + sw / 2 - sk} ${sy + sh} L${cx - sw / 2 - sk} ${sy + sh} Z" fill="url(#puSc)" stroke="#FFFFFF" stroke-width="2.5"/>`;
-    const fs = Math.min(38, rowH * 0.42);
-    b += text(played ? `${g.hg} - ${g.ag}` : 'VS', cx, mid + fs * 0.36, { font: F.popBold, size: fs, anchor: 'middle', fill: '#FFFFFF' });
+    // linha com contorno metálico e brilho no topo
+    b += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" rx="10" fill="url(#puRow)" stroke="url(#puEd)" stroke-width="2.5"/><rect x="${x0 + 14}" y="${y + 3}" width="${x1 - x0 - 28}" height="2" rx="1" fill="#FFFFFF" opacity="0.28"/>`;
+    b += crest(g.home.crest, g.home.name, x0 + 16 + cs / 2, mid, cs);
+    b += crest(g.away.crest, g.away.name, x1 - 16 - cs / 2, mid, cs);
+    // nomes em caixa alta, centralizados em cada metade
+    const lA = x0 + 26 + cs, lB = cx - sw / 2 - 12, rA = cx + sw / 2 + 12, rB = x1 - 26 - cs;
+    b += text(up(g.home.name), (lA + lB) / 2, mid + ns * 0.36, { font: F.popBold, size: ns, anchor: 'middle', fill: '#FFFFFF', maxWidth: lB - lA - 10 });
+    b += text(up(g.away.name), (rA + rB) / 2, mid + ns * 0.36, { font: F.popBold, size: ns, anchor: 'middle', fill: '#FFFFFF', maxWidth: rB - rA - 10 });
+    // placar em caixa prateada
+    const sh = rowH - 18;
+    b += `<rect x="${cx - sw / 2}" y="${mid - sh / 2}" width="${sw}" height="${sh}" rx="7" fill="url(#puSc)" stroke="#7F93C9" stroke-width="1.5"/>`;
+    const fs = Math.min(42, rowH * 0.46);
+    b += text(played ? `${g.hg} - ${g.ag}` : 'VS', cx, mid + fs * 0.36, { font: F.popBold, size: fs, anchor: 'middle', fill: '#0A1A4F' });
   });
   b += text(up(s.footer), cx, H - 40, { font: F.popMed, size: 17, anchor: 'middle', fill: '#AFC2E8', tracking: 0.18, maxWidth: W - 200 });
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
