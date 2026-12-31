@@ -1487,30 +1487,31 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
   const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
   if (logo) b += `<image href="${logo}" x="${cx - 60}" y="46" width="120" height="112" preserveAspectRatio="xMidYMid meet"/>`;
   else if (icon) b += `<image href="${icon}" x="${cx - 54}" y="50" width="108" height="108" preserveAspectRatio="xMidYMid meet"/>`;
-  b += text(up(s.kicker), cx, 206, { font: F.semi, size: 28, anchor: 'middle', fill: acc, tracking: 0.2, maxWidth: W - 140 });
+  b += text(up(s.kicker), cx, 208, { font: F.black, size: 32, anchor: 'middle', fill: acc, tracking: 0.16, maxWidth: W - 120 });
   // 3) manchete provocativa entre colchetes
   const hs = Math.min(80, (W - 230) / Math.max(1, width(s.headline, F.black, 1)));
   const hw = width(s.headline, F.black, hs);
   b += text(s.headline, cx, 292, { font: F.black, size: hs, anchor: 'middle', fill: '#FFFFFF' });
   for (const sg of [-1, 1]) { const x = cx + sg * (hw / 2 + 38); b += `<rect x="${x - 6}" y="${292 - hs * 0.62}" width="12" height="${hs * 0.62}" fill="${acc}"/><rect x="${sg < 0 ? x - 6 : x - 18}" y="${292 - hs * 0.37}" width="24" height="12" fill="${acc}"/>`; }
-  if (s.sub) b += text(s.sub, cx, 344, { font: F.bold, size: 30, anchor: 'middle', fill: '#FFFFFF', opacity: 0.85, maxWidth: W - 200 });
+  if (s.sub) b += text(s.sub, cx, 348, { font: F.black, size: 36, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 160 });
   // 4) cartão em escudo: escudos grandes com X no meio
   const x0 = 100, x1 = W - 100, y0 = 400, yB = 820;
   const card = `M${x0} ${y0} L${x1} ${y0} L${x1} ${yB - 60} Q ${x1 - 10} ${yB - 8} ${cx + 130} ${yB + 12} L${cx} ${yB + 44} L${cx - 130} ${yB + 12} Q ${x0 + 10} ${yB - 8} ${x0} ${yB - 60} Z`;
   b += `<path d="${card}" fill="url(#puC)" stroke="${uel ? '#FF8A3D' : '#9FB6FF'}" stroke-opacity="0.5" stroke-width="2" filter="url(#puSh)"/><rect x="${x0}" y="${y0 - 2}" width="${x1 - x0}" height="4" fill="url(#puE)"/>`;
   b += crest(s.home.crest, s.home.name, x0 + 190, 572, 220) + crest(s.away.crest, s.away.name, x1 - 190, 572, 220);
   b += text('X', cx, 610, { font: F.black, size: 130, anchor: 'middle', fill: '#FFFFFF' });
-  b += text(up(s.home.name), cx, 742, { font: F.black, size: 44, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 140 });
-  b += text(`x ${up(s.away.name)}`, cx, 792, { font: F.black, size: 44, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 140 });
+  b += text(up(s.home.name), cx, 742, { font: F.black, size: 50, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 120 });
+  b += text(`x ${up(s.away.name)}`, cx, 796, { font: F.black, size: 50, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 140 });
   // 5) etiquetas (PRÉ-JOGO · RODADA / DUELO)
-  const cw = s.chips.map((c) => width(up(c.text), F.black, 24, 0.06) + 40);
+  const cw = s.chips.map((c) => width(up(c.text), F.black, 30, 0.06) + 48);
   let x = cx - (cw.reduce((a, c) => a + c, 0) + 14 * (cw.length - 1)) / 2;
   s.chips.forEach((c, k) => {
-    b += `<rect x="${x}" y="888" width="${cw[k]}" height="42" rx="${c.gold ? 6 : 21}" fill="${c.gold ? '#FFD23F' : uel ? '#FF6A13' : '#2F5BFF'}" stroke="#FFFFFF" stroke-opacity="${c.gold ? 0 : 0.5}"/>`;
-    b += text(up(c.text), x + cw[k]! / 2, 917, { font: F.black, size: 24, anchor: 'middle', fill: c.gold ? '#1A1A1A' : '#FFFFFF', tracking: 0.06 });
+    b += `<rect x="${x}" y="880" width="${cw[k]}" height="52" rx="${c.gold ? 8 : 26}" fill="${c.gold ? '#FFD23F' : uel ? '#FF6A13' : '#2F5BFF'}" stroke="#FFFFFF" stroke-opacity="${c.gold ? 0 : 0.5}"/>`;
+    b += text(up(c.text), x + cw[k]! / 2, 917, { font: F.black, size: 30, anchor: 'middle', fill: c.gold ? '#1A1A1A' : '#FFFFFF', tracking: 0.06 });
     x += cw[k]! + 14;
   });
-  // 6) data com marcadores + sublinhado em degradê
+  // 6) data com marcadores, num painel escuro em destaque
+  b += `<rect x="90" y="958" width="${W - 180}" height="100" rx="16" fill="#000000" opacity="0.38"/><rect x="90" y="958" width="8" height="100" rx="4" fill="${acc}"/><rect x="${W - 98}" y="958" width="8" height="100" rx="4" fill="${acc}"/>`;
   const ds = 54, gw = 46, ws = s.date.map((t) => width(up(t), F.black, ds));
   x = cx - (ws.reduce((a, c) => a + c, 0) + gw * (s.date.length - 1)) / 2;
   s.date.forEach((t, k) => {
@@ -1518,20 +1519,21 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
     x += ws[k]!;
     if (k < s.date.length - 1) { b += `<rect x="${x + gw / 2 - 3}" y="984" width="6" height="30" fill="${acc}"/><rect x="${x + gw / 2 - 3}" y="996" width="14" height="6" fill="${acc}"/>`; x += gw; }
   });
-  b += `<rect x="${cx - 70}" y="1046" width="140" height="5" rx="2.5" fill="url(#puU)"/>`;
-  // 7) duelo dos técnicos
+  b += `<rect x="${cx - 90}" y="1050" width="180" height="6" rx="3" fill="url(#puU)"/>`;
+  // 7) duelo dos técnicos, em painel
   if (s.home.coach || s.away.coach) {
-    b += crest(s.home.crest, s.home.name, cx - 330, 1112, 52) + crest(s.away.crest, s.away.name, cx + 330, 1112, 52);
-    b += text(`@${s.home.coach ?? '—'}`, cx - 24, 1124, { font: F.black, size: 32, anchor: 'end', fill: '#FFFFFF', maxWidth: 260 });
-    b += `<rect x="${cx - 1}" y="1088" width="2" height="48" fill="#FFFFFF" opacity="0.6"/>`;
-    b += text(`@${s.away.coach ?? '—'}`, cx + 24, 1124, { font: F.black, size: 32, fill: '#FFFFFF', maxWidth: 260 });
-    b += text('QUEM VENCE O DUELO DOS TÉCNICOS?', cx, 1170, { font: F.semi, size: 22, anchor: 'middle', fill: acc, tracking: 0.12 });
+    b += `<rect x="90" y="1078" width="${W - 180}" height="132" rx="16" fill="#000000" opacity="0.38"/>`;
+    b += crest(s.home.crest, s.home.name, 160, 1124, 62) + crest(s.away.crest, s.away.name, W - 160, 1124, 62);
+    b += text(`@${s.home.coach ?? '—'}`, cx - 26, 1138, { font: F.black, size: 40, anchor: 'end', fill: '#FFFFFF', maxWidth: 290 });
+    b += `<rect x="${cx - 2}" y="1098" width="4" height="52" fill="${acc}"/>`;
+    b += text(`@${s.away.coach ?? '—'}`, cx + 26, 1138, { font: F.black, size: 40, fill: '#FFFFFF', maxWidth: 290 });
+    b += text('QUEM VENCE O DUELO DOS TÉCNICOS?', cx, 1188, { font: F.black, size: 30, anchor: 'middle', fill: acc, tracking: 0.06 });
   }
   // 8) rodapé do app
-  b += `<rect x="60" y="${H - 104}" width="${W - 120}" height="1.5" fill="#FFFFFF" opacity="0.3"/>`;
-  b += text(up(s.footerL), 60, H - 62, { font: F.bold, size: 22, fill: '#FFFFFF', tracking: 0.14, opacity: 0.8 });
-  b += text(up(s.footerR), W - 60, H - 62, { font: F.bold, size: 22, anchor: 'end', fill: '#FFFFFF', tracking: 0.08 });
-  if (s.venue) b += text(up(s.venue), cx, H - 62, { font: F.semi, size: 22, anchor: 'middle', fill: acc, tracking: 0.14, maxWidth: 300 });
+  b += `<rect x="0" y="${H - 96}" width="${W}" height="96" fill="#000000" opacity="0.45"/><rect x="0" y="${H - 96}" width="${W}" height="3" fill="url(#puE)"/>`;
+  b += text(up(s.footerL), 60, H - 38, { font: F.black, size: 28, fill: '#FFFFFF', tracking: 0.08 });
+  b += text(up(s.footerR), W - 60, H - 38, { font: F.black, size: 28, anchor: 'end', fill: '#FFFFFF', tracking: 0.04 });
+  if (s.venue) b += text(up(s.venue), cx, H - 38, { font: F.black, size: 26, anchor: 'middle', fill: acc, tracking: 0.08, maxWidth: 300 });
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
