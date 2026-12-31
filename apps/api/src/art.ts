@@ -867,12 +867,12 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
   let b = `<defs><radialGradient id="trBg" cx="${cx}" cy="${H * 0.45}" r="${H * 0.8}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${uel ? '#241206' : '#0E2590'}"/><stop offset="0.55" stop-color="${uel ? '#0E0905' : '#081A66'}"/><stop offset="1" stop-color="${uel ? '#050505' : '#030B36'}"/></radialGradient>
     <filter id="trGl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="4"/></filter>
     <linearGradient id="trUl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${line}" stop-opacity="0"/><stop offset="0.5" stop-color="${acc}"/><stop offset="1" stop-color="${line}" stop-opacity="0"/></linearGradient>
-    <linearGradient id="trPl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1E1E20' : '#13297E'}"/><stop offset="1" stop-color="${uel ? '#111112' : '#0A1A5C'}"/></linearGradient></defs>
+    <linearGradient id="trPl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#242426' : '#1A3AB8'}"/><stop offset="1" stop-color="${uel ? '#141415' : '#0F2580'}"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="url(#trBg)"/>`;
   const outline = (x: number, y: number, r: number, rot: number, op: number) => {
     let d = '';
     for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.4 : r; d += `${k ? 'L' : 'M'}${(x + rr * Math.cos(a)).toFixed(1)} ${(y + rr * Math.sin(a)).toFixed(1)}`; }
-    return `<path d="${d}Z" fill="${uel ? '#FF6A13' : '#2A4FD0'}" fill-opacity="0.08" stroke="${uel ? '#FF6A13' : '#6F8FFF'}" stroke-width="2" opacity="0.5" stroke-linejoin="round"/>`;
+    return `<path d="${d}Z" fill="${uel ? '#FF6A13' : '#2A4FD0'}" fill-opacity="0.08" stroke="${uel ? '#FF6A13' : '#6F8FFF'}" stroke-width="2" opacity="0.25" stroke-linejoin="round"/>`;
   };
   b += outline(-60, 200, 320, 0.2, 1) + outline(W + 40, 120, 260, -0.2, 1) + outline(W + 80, H - 300, 300, 0.4, 1);
   // logo e @ nos cantos
@@ -893,7 +893,7 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
   const fT = 300, fB = H - 150, wT = 820, wB = 1010;
   const xl = (y: number) => cx - (wT + ((wB - wT) * (y - fT)) / (fB - fT)) / 2;
   const xr = (y: number) => W - xl(y);
-  const L = (d: string) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="7" opacity="0.45" filter="url(#trGl)"/><path d="${d}" fill="none" stroke="${uel ? '#FFB37A' : '#7FA8FF'}" stroke-width="2.5" opacity="0.9"/>`;
+  const L = (d: string) => `<path d="${d}" fill="none" stroke="${line}" stroke-width="6" opacity="0.3" filter="url(#trGl)"/><path d="${d}" fill="none" stroke="${uel ? '#FFB37A' : '#7FA8FF'}" stroke-width="2" opacity="0.6"/>`;
   const mY = fT + (fB - fT) * 0.3;
   let pitch = `M${xl(fT)} ${fT} L${xr(fT)} ${fT} L${xr(fB)} ${fB} L${xl(fB)} ${fB} Z`;
   pitch += ` M${xl(mY)} ${mY} L${xr(mY)} ${mY}`;
@@ -914,9 +914,12 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
       const px = ps.length === 1 ? cx : l + ((r - l) / ps.length) * (i + 0.5);
       const pw = Math.min(214, (r - l) / ps.length - 10);
       const ring = p.craque ? gold : uel ? '#FF8A3D' : '#7F9CFF';
-      // escudo do time em destaque
-      b += `<circle cx="${px}" cy="${y + 40}" r="52" fill="#FFFFFF" fill-opacity="0.08"/><circle cx="${px}" cy="${y + 40}" r="47" fill="${uel ? '#1A1A1C' : '#0B1D66'}" stroke="${ring}" stroke-width="${p.craque ? 5 : 3}"/>`;
-      b += crest(p.crest, p.club, px, y + 40, 76);
+      // escudo do time sobre círculo branco (qualquer escudo aparece) + selo de posição
+      b += `<circle cx="${px}" cy="${y + 40}" r="54" fill="#000000" opacity="0.25"/><circle cx="${px}" cy="${y + 40}" r="48" fill="#FFFFFF" stroke="${ring}" stroke-width="${p.craque ? 6 : 4}"/>`;
+      b += crest(p.crest, p.club, px, y + 40, 72);
+      const posTag = p.group === 'GK' ? 'GOL' : p.group === 'DEF' ? 'ZAG' : p.group === 'MID' ? 'MEI' : 'ATA';
+      b += `<rect x="${px - 76}" y="${y + 58}" width="50" height="26" rx="6" fill="${uel ? '#FF6A13' : '#2A5CFF'}" stroke="#FFFFFF" stroke-width="2"/>`;
+      b += text(posTag, px - 51, y + 77, { font: F.popBold, size: 15, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
       if (p.craque) {
         // faixa "MELHOR DA RODADA" acima do craque
         const rw = 214;
@@ -924,9 +927,9 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
         b += text('MELHOR DA RODADA', px + 12, y - 13, { font: F.popBold, size: 15, anchor: 'middle', fill: '#2A1F00', tracking: 0.04 });
       }
       // placa: nome + clube
-      b += `<rect x="${px - pw / 2}" y="${y + 92}" width="${pw}" height="58" fill="url(#trPl)" stroke="${ring}" stroke-width="${p.craque ? 3 : 1.5}"/>`;
-      b += text(up(p.name), px, y + 118, { font: F.popBold, size: 21, anchor: 'middle', fill: '#FFFFFF', maxWidth: pw - 14 });
-      b += text(up(p.club), px, y + 140, { font: F.popBold, size: 14, anchor: 'middle', fill: p.craque ? gold : acc, tracking: 0.06, maxWidth: pw - 14 });
+      b += `<rect x="${px - pw / 2}" y="${y + 92}" width="${pw}" height="58" fill="url(#trPl)" stroke="${ring}" stroke-width="${p.craque ? 3 : 2}"/>`;
+      b += text(up(p.name), px, y + 120, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF', maxWidth: pw - 12 });
+      b += text(up(p.club), px, y + 142, { font: F.popBold, size: 15, anchor: 'middle', fill: p.craque ? gold : uel ? '#FFC08A' : '#9FE9FF', tracking: 0.04, maxWidth: pw - 12 });
       // nota da partida (selo grande) + gols/assistências (selo branco)
       const extra = [p.goals ? `${p.goals}G` : '', p.assists ? `${p.assists}A` : ''].filter(Boolean).join(' ');
       const nw = 82, ew = extra ? width(extra, F.popBold, 20) + (p.goals ? 42 : 24) : 0, tw = nw + (extra ? ew + 6 : 0);
