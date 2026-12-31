@@ -268,7 +268,10 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
     const compName = br?.divisions?.[division]?.title ?? br?.title ?? league.name;
     // estádio: do relatório do jogo; antes do jogo, o último em que o mandante jogou em casa
     const { data: rep } = await ctx.db.from('match_reports').select('data').eq('league_id', id).eq('sm_fix_id', g.fix).maybeSingle();
-    let venue = (rep?.data as { stadium?: string } | null)?.stadium ?? null;
+    const rd = (rep?.data ?? null) as { stadium?: string; poss?: [number, number]; crowd?: string | number | null } | null;
+    let venue = rd?.stadium ?? null;
+    const poss = Array.isArray(rd?.poss) && rd!.poss.every((x) => Number.isFinite(Number(x))) && Number(rd!.poss[0]) + Number(rd!.poss[1]) > 0 ? ([Number(rd!.poss[0]), Number(rd!.poss[1])] as [number, number]) : null;
+    const crowd = rd?.crowd ? String(rd.crowd).replace(/,/g, '.') : null;
     if (!venue) {
       const { data: last } = await ctx.db.from('match_reports').select('data').eq('league_id', id).eq('home_club', g.home.id).order('match_date', { ascending: false }).limit(1).maybeSingle();
       venue = (last?.data as { stadium?: string } | null)?.stadium ?? null;
@@ -307,6 +310,8 @@ export function registerFriendlies(app: FastifyInstance, ctx: AppContext) {
           hs: g.played ? g.hs : null,
           as: g.played ? g.as : null,
           mom: g.mom ? `${shortScorer(g.mom.name)}${g.mom.rating ? ` (${String(g.mom.rating).replace('.', ',')})` : ''}` : null,
+          poss: g.played ? poss : null,
+          crowd: g.played ? crowd : null,
           footer: `${compName} · Pré-temporada`,
         },
         topic: { key: `amistoso:${g.fix}`, title, kind: 'amistosos', coachIds: [coaches.get(g.home.id)?.id, coaches.get(g.away.id)?.id].filter(Boolean) },
