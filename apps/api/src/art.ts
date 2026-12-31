@@ -621,7 +621,9 @@ function painelUclArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
     }
     return `<path d="${d}Z" fill="${fill}" opacity="${op}" stroke="#4A74F0" stroke-opacity="0.25" stroke-width="2" stroke-linejoin="round"/>`;
   };
-  b += giant(-60, 150, 330, 'url(#puSt)', 0.55, 0.15) + giant(W + 70, 330, 260, 'url(#puSt2)', 0.45, -0.25) + giant(-20, H - 60, 250, 'url(#puSt2)', 0.4, 0.6) + giant(W + 20, H + 40, 320, 'url(#puSt)', 0.45, 0.05);
+  const ph = uclPhoto('pu', W, H, 3, 0.3);
+  if (ph) b += ph;
+  else b += giant(-60, 150, 330, 'url(#puSt)', 0.55, 0.15) + giant(W + 70, 330, 260, 'url(#puSt2)', 0.45, -0.25) + giant(-20, H - 60, 250, 'url(#puSt2)', 0.4, 0.6) + giant(W + 20, H + 40, 320, 'url(#puSt)', 0.45, 0.05);
   // leve escurecimento atrás da tabela para o texto respirar
   b += `<defs><radialGradient id="puV" cx="${cx}" cy="${H * 0.6}" r="${W * 0.6}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#040C3A" stop-opacity="0.55"/><stop offset="1" stop-color="#040C3A" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#puV)"/>`;
   // logo da Champions no topo (arquivo enviado pelo dono da liga); sem ele, o selo próprio
@@ -756,11 +758,22 @@ function star5(x: number, y: number, r: number, fill: string, op = 1, rot = 0): 
   }
   return `<path d="${d}Z" fill="${fill}" opacity="${op}"/>`;
 }
+/** Fundos fotográficos da Champions (imagens enviadas pelo dono da liga) com véu azul para o texto ficar legível.
+ * 1: bola de estrelas em neon sobre o estádio · 2: estádio iluminado visto do alto · 3: céu limpo com o estádio no horizonte. */
+function uclPhoto(id: string, w: number, h: number, pick?: 1 | 2 | 3, veil = 0.5): string | null {
+  const n = pick ?? ((([...id].reduce((t, c) => t + c.charCodeAt(0), 0)) % 3) + 1) as 1 | 2 | 3;
+  const img = brandAsset(`ucl-bg${n}.jpg`, 'image/jpeg');
+  if (!img) return null;
+  const align = n === 1 ? 'xMidYMid' : 'xMidYMax';
+  return `<defs><linearGradient id="${id}ph" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030B33" stop-opacity="${Math.min(0.9, veil + 0.15).toFixed(2)}"/><stop offset="0.6" stop-color="#030B33" stop-opacity="${veil.toFixed(2)}"/><stop offset="1" stop-color="#030B33" stop-opacity="${Math.max(0.05, veil - 0.35).toFixed(2)}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="#030B33"/><image href="${img}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="${align} slice"/><rect width="${w}" height="${h}" fill="url(#${id}ph)"/>`;
+}
 /** Fundo temático completo (BW×BH). `focus` é onde fica o brilho principal (normalmente atrás do título). */
-function uefaBackdrop(uel: boolean, id: string, o: { w?: number; h?: number; focusY?: number; frame?: boolean; crown?: boolean } = {}): string {
+function uefaBackdrop(uel: boolean, id: string, o: { w?: number; h?: number; focusY?: number; frame?: boolean; crown?: boolean; photo?: boolean; pick?: 1 | 2 | 3; veil?: number } = {}): string {
   const w = o.w ?? W, h = o.h ?? H, fy = o.focusY ?? Math.min(220, h * 0.18), cx = w / 2;
   const rnd = prand(uel ? 7331 : 4242);
   let b = '';
+  const photo = !uel && o.photo !== false ? uclPhoto(id, w, h, o.pick, o.veil ?? 0.5) : null;
+  if (photo) return photo + (o.frame !== false ? uefaFrame(false, id, w, h) : '');
   if (!uel) {
     b += `<defs>
       <linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030A2E"/><stop offset="0.45" stop-color="#071C6B"/><stop offset="1" stop-color="#020718"/></linearGradient>
@@ -833,7 +846,7 @@ function uefaFrame(uel: boolean, id: string, w = W, h = H): string {
   for (const [x, y, sx, sy] of [[m, m, 1, 1], [w - m, m, -1, 1], [m, h - m, 1, -1], [w - m, h - m, -1, -1]] as Array<[number, number, number, number]>)
     f += `<path d="M${x} ${y + sy * c} L${x} ${y} L${x + sx * c} ${y}" fill="none" stroke="${col}" stroke-width="4" opacity="0.9"/>`;
   // filete luminoso no topo
-  f += `<rect x="${w * 0.25}" y="${m - 1}" width="${w * 0.5}" height="3" fill="url(#${id}ag)"/>`;
+  f += `<defs><linearGradient id="${id}fl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${col}" stop-opacity="0"/><stop offset="0.5" stop-color="#FFFFFF"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><rect x="${w * 0.25}" y="${m - 1}" width="${w * 0.5}" height="3" fill="url(#${id}fl)"/>`;
   return f;
 }
 
@@ -1264,7 +1277,7 @@ function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   const uel = s.style === 'uel';
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   let b = '';
-  b += uefaBackdrop(uel, 'cfb2', { w: BW, h: BH, focusY: BH * 0.45, crown: false });
+  b += uefaBackdrop(uel, 'cfb2', { w: BW, h: BH, focusY: BH * 0.45, crown: false, pick: 1, veil: 0.55 });
   const muted = uel ? '#BDBDBD' : '#B9C8FF';
   const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
   if (icon) b += `<image href="${icon}" x="${BW - 150}" y="44" width="92" height="92" preserveAspectRatio="xMidYMid meet"/>`;
