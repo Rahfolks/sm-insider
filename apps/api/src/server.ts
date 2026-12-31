@@ -4,6 +4,7 @@ import { registerFriendlies } from './friendlies.js';
 import { registerReforcos } from './reforcos.js';
 import { registerPowerPre } from './powerPre.js';
 import { registerGastos } from './gastos.js';
+import { registerChaveamento } from './chaveamento.js';
 import { registerBrilhar } from './brilhar.js';
 import { registerGenio } from './genio.js';
 import { registerUefaNews } from './uefaNews.js';
@@ -81,6 +82,7 @@ export async function buildApp(ctx: AppContext) {
   registerReforcos(app, ctx);
   registerPowerPre(app, ctx);
   registerGastos(app, ctx);
+  registerChaveamento(app, ctx);
   registerBrilhar(app, ctx);
   registerGenio(app, ctx);
   registerUefaNews(app, ctx);

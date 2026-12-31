@@ -341,6 +341,15 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
     } as ArtSpec;
   }
 
+  const ch = c.data.chave as { style: 'ucl' | 'uel'; comp: string; phases: Array<{ label: string; kind: string; date: string | null; ties: Array<{ home: { id: string; name: string; coach: string | null }; away: { id: string; name: string; coach: string | null }; hs: number | null; as: number | null; hp: number | null; ap: number | null; played: boolean; winner: 'home' | 'away' | null }> }>; byes: Array<{ id: string; name: string; coach: string | null }> } | undefined;
+  if (ch) {
+    const sd = async (x: { id: string; name: string; coach: string | null }) => ({ ...x, crest: await crestDataUri(x.id) });
+    return {
+      kind: 'chaveamento', style: ch.style, comp: ch.comp, footer: `${leagueName} · Temporada ${season}`,
+      phases: await Promise.all(ch.phases.map(async (p) => ({ ...p, ties: await Promise.all(p.ties.map(async (t) => ({ ...t, home: await sd(t.home), away: await sd(t.away) }))) }))),
+      byes: await Promise.all(ch.byes.map(sd)),
+    } as ArtSpec;
+  }
   switch (c.programKey) {
     case 'atualizacoes': {
       const a = c.data.atualizacoes as { mode?: 'nota' | 'valor'; up: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }>; down: Array<{ name: string; club: string; smClubId: string | null; coach: string | null; old: number | null; new: number | null }> } | undefined;

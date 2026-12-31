@@ -249,6 +249,7 @@ export interface Side extends ClubRef {
   coach?: string | null;
 }
 
+export interface ChaveSide { id: string; name: string; coach: string | null; crest: string | null }
 export type ArtSpec =
   | { kind: 'ranking'; kicker: string; title: string; subtitle?: string; footer: string; rows: RankRow[] }
   | { kind: 'match'; kicker: string; footer: string; when?: string; home: Side; away: Side; score?: string | null; headline?: string; quotes?: Array<{ to: string; text: string }> }
@@ -274,6 +275,7 @@ export type ArtSpec =
   | { kind: 'destaque'; kicker: string; footer: string; gold?: boolean; player: { name: string; pos: string; rating: number; goals: number; assists: number; minutes: number; mom: boolean; crest: string | null; club: string; coach: string | null; donos?: number }; match: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; pens: string | null }; line: string | null; colors: [string, string]; division?: string | null }
   | { kind: 'mercadoBola'; date: string; source: string; rows: Array<{ player: string; from: string | null; to: string | null; fromCrest: string | null; toCrest: string | null; status: string; league: string | null }> }
   | { kind: 'tabloid'; division: string; round: number; lead: { home: string; away: string; homeCrest: string | null; awayCrest: string | null; homeColors: [string, string]; awayColors: [string, string]; manchete: string; boato: string; tag: string; cred: number }; others: Array<{ home: string; away: string; homeCrest: string | null; awayCrest: string | null; manchete: string; tag: string }> }
+  | { kind: 'chaveamento'; style: 'ucl' | 'uel'; comp: string; footer: string; phases: Array<{ label: string; kind: string; date: string | null; ties: Array<{ home: ChaveSide; away: ChaveSide; hs: number | null; as: number | null; hp: number | null; ap: number | null; played: boolean; winner: 'home' | 'away' | null }> }>; byes: ChaveSide[] }
   | { kind: 'timeRodada'; round: number; formation: string; footer: string; players: Array<{ name: string; club: string; crest: string | null; colors?: [string, string]; nota: number; rating: number; goals: number; assists: number; mom?: boolean; minutes?: number; pos?: string; group: 'GK' | 'DEF' | 'MID' | 'ATT'; craque: boolean }>; craque: string; coachLine: string | null; division?: string | null }
   | { kind: 'enquete'; round: number; division: string; items: Array<{ home: string; away: string; homeCrest: string | null; awayCrest: string | null; score: string; context: string; question: string }> }
   | { kind: 'tecnicos'; mode: 'ranking' | 'top' | 'bottom'; season: number; total: number; rows: TecRow[] }
@@ -1517,6 +1519,108 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
   const roomL = cx - 60 - width(up(s.footerL), F.black, 28, 0.08), roomR = cx - 60 - width(up(s.footerR), F.black, 28, 0.04);
   const vw = s.venue ? width(up(s.venue), F.black, 26, 0.08) / 2 + 24 : 0;
   if (s.venue && vw < Math.min(roomL, roomR)) b += text(up(s.venue), cx, H - 38, { font: F.black, size: 26, anchor: 'middle', fill: acc, tracking: 0.08 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
+/* ---------- Chaveamento da copa (estilo chave de mata-mata: escudos em placas de escudo, linhas e a final no centro) ---------- */
+function chaveamentoArt(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
+  const uel = s.style === 'uel';
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const cx = W / 2, acc = uel ? '#FF8A3D' : '#5FE0F0', edge = uel ? '#FF9A4D' : '#6FC3FF', tileF = uel ? '#1C1C1E' : '#1638C8', lineC = uel ? '#FFC9A0' : '#DDE8FF';
+  let b = `<defs><linearGradient id="chBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#141414' : '#1A36D6'}"/><stop offset="1" stop-color="${uel ? '#070707' : '#0B1C9A'}"/></linearGradient>
+    <linearGradient id="chFin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${uel ? '#FF6A13' : '#3D7BFF'}"/><stop offset="0.5" stop-color="${uel ? '#FFB347' : '#B04DFF'}"/><stop offset="1" stop-color="${uel ? '#FF6A13' : '#FFB020'}"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#chBg)"/>`;
+  for (let i = 0; i < 4; i++) b += `<path d="M-40 ${300 + i * 260} C ${W * 0.3} ${220 + i * 240}, ${W * 0.7} ${420 + i * 220}, ${W + 40} ${260 + i * 250}" fill="none" stroke="${uel ? '#FF6A13' : '#5C86FF'}" stroke-width="${i % 2 ? 40 : 14}" opacity="0.08"/>`;
+  const tile = (x: number, y: number, w: number, h: number, side: ChaveSide | null, dim = false) => {
+    const d = `M${x} ${y} H${x + w} V${y + h * 0.74} L${x + w / 2} ${y + h} L${x} ${y + h * 0.74} Z`;
+    let t = `<path d="${d}" fill="${tileF}" stroke="${edge}" stroke-width="2.5" opacity="${dim ? 0.45 : 1}"/>`;
+    if (side) t += `<g opacity="${dim ? 0.35 : 1}">${crest(side.crest, side.name, x + w / 2, y + h * 0.44, Math.min(w, h) * 0.66)}</g>`;
+    else t += text('?', x + w / 2, y + h * 0.56, { font: F.popBold, size: h * 0.36, anchor: 'middle', fill: '#FFFFFF', opacity: 0.6 });
+    return t;
+  };
+  const logo = !uel ? brandAsset('ucl-icon.png', 'image/png') : brandAsset('uel-icon.png', 'image/png');
+  b += text('CHAVEAMENTO', cx, 112, { font: F.popBold, size: 82, anchor: 'middle', fill: '#FFFFFF' });
+  b += text(up(s.comp), cx, 160, { font: F.popBold, size: 26, anchor: 'middle', fill: acc, tracking: 0.18 });
+  const finalBox = (y: number, sub: string) => {
+    let f = '';
+    if (logo) f += `<image href="${logo}" x="${cx - 70}" y="${y - 170}" width="140" height="140" preserveAspectRatio="xMidYMid meet"/>`;
+    f += `<rect x="${cx - 130}" y="${y}" width="260" height="84" fill="${uel ? '#141414' : '#1430C0'}" stroke="url(#chFin)" stroke-width="5"/>`;
+    f += text('FINAL', cx, y + 60, { font: F.popBold, size: 54, anchor: 'middle', fill: '#FFFFFF' });
+    if (sub) f += text(sub, cx, y + 120, { font: F.popBold, size: 20, anchor: 'middle', fill: acc, tracking: 0.08, maxWidth: 300 });
+    return f;
+  };
+  const r16 = s.phases.find((p) => p.kind === 'r16');
+  if (!r16) {
+    // ---- antes do sorteio das oitavas: fase preliminar + classificados direto ----
+    const pre = s.phases.find((p) => p.kind === 'pre') ?? s.phases[0];
+    if (pre) {
+      b += text(`${up(pre.label)}${pre.date ? ` · ${pre.date.slice(8, 10)}/${pre.date.slice(5, 7)}` : ''}`, cx, 230, { font: F.popBold, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06 });
+      const ties = pre.ties.slice(0, 6), cols = 2, cw = 470, ch = 210;
+      ties.forEach((t, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        const x = (col === 0 ? cx - 20 - cw : cx + 20), y = 262 + row * (ch + 22);
+        b += `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="14" fill="#000000" opacity="0.22"/>`;
+        const tw = 120, th = 140;
+        b += tile(x + 30, y + 16, tw, th, t.home, t.played && t.winner === 'away') + tile(x + cw - 30 - tw, y + 16, tw, th, t.away, t.played && t.winner === 'home');
+        const mid = t.played ? `${t.hs} × ${t.as}` : 'OU';
+        b += text(mid, x + cw / 2, y + 100, { font: F.popBold, size: t.played ? 44 : 36, anchor: 'middle', fill: '#FFFFFF' });
+        if (t.played && t.hp !== null && t.ap !== null) b += text(`pên. ${t.hp}-${t.ap}`, x + cw / 2, y + 132, { font: F.popBold, size: 18, anchor: 'middle', fill: acc });
+        b += text(up(t.home.name), x + 30 + tw / 2, y + 180, { font: F.popBold, size: 17, anchor: 'middle', fill: '#FFFFFF', maxWidth: 190 });
+        b += text(up(t.away.name), x + cw - 30 - tw / 2, y + 180, { font: F.popBold, size: 17, anchor: 'middle', fill: '#FFFFFF', maxWidth: 190 });
+        if (t.home.coach || t.away.coach) b += text(`${t.home.coach ? '@' + t.home.coach : ''}  ×  ${t.away.coach ? '@' + t.away.coach : ''}`, x + cw / 2, y + 202, { font: F.popMed, size: 14, anchor: 'middle', fill: acc, maxWidth: cw - 30 });
+      });
+      const rows = Math.ceil(ties.length / cols), yb = 262 + rows * (ch + 22) + 26;
+      if (s.byes.length) {
+        b += text(`JÁ NAS OITAVAS SEM JOGAR (${s.byes.length})`, cx, yb, { font: F.popBold, size: 26, anchor: 'middle', fill: acc, tracking: 0.08 });
+        const per = Math.min(8, Math.ceil(s.byes.length / 2)), bw = 96, bh = 112, gap = 16, x0 = cx - (per * bw + (per - 1) * gap) / 2;
+        s.byes.slice(0, per * 2).forEach((sd, i) => { const r = Math.floor(i / per), c = i % per; b += tile(x0 + c * (bw + gap), yb + 20 + r * (bh + 14), bw, bh, sd); });
+      }
+      const byRows = s.byes.length ? Math.ceil(Math.min(s.byes.length, 16) / Math.min(8, Math.ceil(s.byes.length / 2))) : 0;
+      const fy2 = yb + 20 + byRows * 126 + 162;
+      if (fy2 + 84 <= H - 54) b += finalBox(fy2, "");
+      b += text("As oitavas são sorteadas pelo SM depois da fase preliminar", cx, H - 22, { font: F.popMed, size: 18, anchor: 'middle', fill: '#FFFFFF', opacity: 0.85 });
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+  }
+  // ---- árvore: oitavas nas pontas, classificados para as quartas por dentro, final no centro ----
+  const qf = s.phases.find((p) => p.kind === 'qf'), sf = s.phases.find((p) => p.kind === 'sf'), fin = s.phases.find((p) => p.kind === 'final');
+  const top = 210, bot = H - 40, th = 100, tw = 120, inner = 18;
+  const block = 2 * th + inner, gapB = (bot - top - 4 * block) / 3;
+  const L = (d: string) => `<path d="${d}" fill="none" stroke="${lineC}" stroke-width="2.5" opacity="0.85"/>`;
+  const winnerOf = (t: { home: ChaveSide; away: ChaveSide; winner: 'home' | 'away' | null }) => (t.winner === 'home' ? t.home : t.winner === 'away' ? t.away : null);
+  const sfJoin: Record<string, number[]> = { L: [], R: [] };
+  for (const half of ['L', 'R'] as const) {
+    const ties = r16.ties.slice(half === 'L' ? 0 : 4, half === 'L' ? 4 : 8);
+    const xo = half === 'L' ? 30 : W - 30 - tw, xi = half === 'L' ? 260 : W - 260 - tw;
+    const qy: number[] = [];
+    ties.forEach((t, i) => {
+      const y = top + i * (block + gapB);
+      b += tile(xo, y, tw, th, t.home, t.played && t.winner === 'away') + tile(xo, y + th + inner, tw, th, t.away, t.played && t.winner === 'home');
+      const ex = half === 'L' ? xo + tw : xo, mx = half === 'L' ? xo + tw + 40 : xo - 40;
+      const y1 = y + th / 2, y2 = y + th + inner + th / 2, ym = (y1 + y2) / 2;
+      b += L(`M${ex} ${y1} H${mx} V${y2} H${ex} M${mx} ${ym} H${half === 'L' ? xi : xi + tw}`);
+      // classificado para as quartas (ou "A ou B" se ainda não jogou)
+      const w = winnerOf(t);
+      const iy = ym - th / 2;
+      if (w) b += tile(xi, iy, tw, th, w);
+      else {
+        const sw = 62, sh = 74;
+        b += tile(xi - 34, iy + 14, sw, sh, t.home) + tile(xi + tw - sw + 34, iy + 14, sw, sh, t.away) + text('OU', xi + tw / 2, iy + 56, { font: F.popBold, size: 19, anchor: 'middle', fill: '#FFFFFF' });
+      }
+      qy.push(ym);
+    });
+    // linhas até a semifinal e o centro
+    const ex = half === 'L' ? xi + tw : xi, mx = half === 'L' ? xi + tw + 48 : xi - 48, cxL = half === 'L' ? cx - 150 : cx + 150;
+    const a = (qy[0]! + qy[1]!) / 2, c2 = (qy[2]! + qy[3]!) / 2;
+    b += L(`M${ex} ${qy[0]} H${mx} V${qy[1]} H${ex} M${ex} ${qy[2]} H${mx} V${qy[3]} H${ex}`);
+    const mx2 = half === 'L' ? mx + 60 : mx - 60;
+    b += L(`M${mx} ${a} H${mx2} V${c2} H${mx} M${mx2} ${(a + c2) / 2} H${cxL}`);
+    sfJoin[half] = [a, c2];
+  }
+  const fy = (sfJoin.L![0]! + sfJoin.L![1]!) / 2 - 42;
+  const champ = fin && fin.ties[0] ? winnerOf(fin.ties[0]) : null;
+  b += finalBox(fy, champ ? `CAMPEÃO: ${up(champ.name)}` : fin ? 'DECISÃO DEFINIDA' : sf ? 'SEMIFINAIS EM JOGO' : qf ? 'QUARTAS EM JOGO' : '');
+  if (champ) b += `<g>${crest(champ.crest, champ.name, cx, fy + 210, 120)}</g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
@@ -4400,6 +4504,7 @@ export function artworkSvg(spec: ArtSpec): string {
     return mercadoSplitArt(spec);
   }
   if (spec.kind === 'painel') return painelArt(spec);
+  if (spec.kind === 'chaveamento') return chaveamentoArt(spec);
   // pré-jogo da rodada nas ligas Champions/Europa: arte unificada (chamada de TV + arte do app)
   if (spec.kind === 'partida' && spec.mode === 'pre') {
     const br = (spec as { brand?: Brand }).brand;
@@ -4526,6 +4631,8 @@ function artworkSvgInner(spec: ArtSpec): string {
       return genioUnlockArt(spec);
     case 'genio_mural':
       return genioMuralArt(spec);
+    case 'chaveamento':
+      return chaveamentoArt(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':

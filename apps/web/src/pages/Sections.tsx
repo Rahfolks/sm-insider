@@ -14,6 +14,7 @@ import { Amistosos } from './Amistosos';
 import { Reforcos } from './Reforcos';
 import { PowerPre } from './PowerPre';
 import { Gastos } from './Gastos';
+import { Chaveamento } from './Chaveamento';
 import { Brilhar } from './Brilhar';
 import { Genio } from './Genio';
 import { NoticiasUefa } from './NoticiasUefa';
@@ -120,6 +121,7 @@ const GROUPS: Array<{ name: string; hint: string; tiles: TileT[]; themed?: boole
       { key: 'mercado', title: 'Mercado do Dia', text: 'Os anúncios de negociação do grupo viram o resumo do mercado de hoje, com os técnicos marcados.', hot: true },
       { key: 'reforcos', title: 'Reforços dos clubes', text: 'Quem chegou em cada time, puxado do SM, separado por divisão e pronto pra votação do melhor mercado.', hot: true },
       { key: 'power-pre', title: 'Power Ranking da pré-temporada', text: 'Os 20 clubes ranqueados por divisão: força do elenco, destaques e o que cada um gastou na janela.', hot: true },
+      { key: 'chaveamento', title: 'Chaveamento da copa', text: 'Os confrontos de cada fase da copa com os técnicos, quem já está classificado e o chaveamento em arte, pronto pra enquete.', hot: true },
       { key: 'gastos', title: 'Quem mais gastou', text: 'Ranking dos clubes que mais investiram na janela: gastos, vendas, saldo e a contratação mais cara.', hot: true },
       { key: 'central', title: 'Central de Enquetes', text: 'Notícia real ligada ao técnico dono do jogador, virando enquete pronta.', hot: true },
       { key: 'bolao', title: 'Bolão da Rodada', text: 'Uma enquete por jogo, 1 ponto por acerto, ranking da temporada.', hot: true },
@@ -224,6 +226,7 @@ export function Criar() {
   if (k === 'reforcos') return <>{back}<Reforcos /></>;
   if (k === 'power-pre') return <>{back}<PowerPre /></>;
   if (k === 'gastos') return <>{back}<Gastos /></>;
+  if (k === 'chaveamento') return <>{back}<Chaveamento /></>;
   if (k === 'noticias-ucl') return <>{back}<NoticiasUefa comp="ucl" /></>;
   if (k === 'noticias-uel') return <>{back}<NoticiasUefa comp="uel" /></>;
   if (k === 'brilhar-ucl') return <>{back}<Brilhar comp="ucl" /></>;
