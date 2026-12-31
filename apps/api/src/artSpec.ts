@@ -380,6 +380,9 @@ export async function buildArtSpec(view: LeagueView, c: ContentForArt, leagueNam
         title: a.comp ?? leagueName,
         subtitle: res ? `Resultados dos amistosos · ${wd} ${dm} · ${gols} gols` : `Amistosos do dia · ${wd} ${dm} · os times ainda se ajustando`,
         footer: `Amistosos · Temporada ${season}`,
+        heading: 'Amistosos da pré-temporada',
+        label: res ? 'Resultados finais' : 'Jogos do dia',
+        band: `${['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'][new Date(`${a.date}T12:00:00Z`).getUTCDay()] ?? ''} ${Number(a.date.slice(8, 10))} de ${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(a.date.slice(5, 7)) - 1]}${res ? ` · ${gols} gols` : ''}`,
         games: await Promise.all(
           a.games.map(async (g) => ({ home: await ref(g.home, g.homeId), away: await ref(g.away, g.awayId), hg: res && g.played ? g.hs : null, ag: res && g.played ? g.as : null, status: res ? 'Fim' : '' })),
         ),

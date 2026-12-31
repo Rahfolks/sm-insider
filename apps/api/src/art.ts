@@ -292,7 +292,7 @@ export type ArtSpec =
   | { kind: 'gastos_rank'; style: 'ucl' | 'uel'; comp: string; date: string; max: number; rows: Array<{ rank: number; club: ClubRef; coach: string | null; total: number; totalTxt: string; arrivals: number; top: string | null; pending: boolean }>; footer: string }
   | { kind: 'power_pre'; style: 'ucl' | 'uel'; comp: string; date: string; rows: Array<{ rank: number; club: ClubRef; coach: string | null; score: number; star: { name: string; rating: number } | null; arrivals: number; spent: string }>; footer: string }
   | { kind: 'reforcos_clube'; style: 'ucl' | 'uel'; club: ClubRef; coach: string | null; kicker: string; date: string; count: number; spent: string; departures: number; rows: Array<{ name: string; pos: string; rating: number | null; from: string; price: string; pending: boolean; announced?: boolean; star?: boolean }>; more: number; footer: string }
-  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[] }
+  | { kind: 'painel'; style: 'ucl' | 'uel'; kicker: string; title: string; subtitle?: string; footer: string; games: ScoreGame[]; heading?: string; label?: string; band?: string }
   | { kind: 'confronto'; style: 'ucl' | 'uel'; top: string; venue: string | null; home: ClubRef & { goals: string[]; coach: string | null }; away: ClubRef & { goals: string[]; coach: string | null }; hs: number | null; as: number | null; mom: string | null; footer: string };
 
 export interface SorteioRow { pot: number; club: string; coach: string; crest: string | null }
@@ -602,7 +602,60 @@ function scoreboard(s: Extract<ArtSpec, { kind: 'scoreboard' }>): string {
 
 
 /* ---------- Painel de resultados/jogos (amistosos): azul estilo noite de Champions ou preto e laranja estilo Europa ---------- */
+/* ---------- Painel de placares no layout de transmissão da Champions (cabeçalho, faixa da data, placar em paralelogramo) ---------- */
+function painelUclArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const games = s.games.slice(0, 10);
+  const n = Math.max(games.length, 1), cx = W / 2, x0 = 52, x1 = W - 52;
+  let b = uefaBackdrop(false, 'pu', { crown: false, focusY: 120 });
+  // estrelas grandes e translúcidas cortadas nas bordas (assinatura das artes de resultados)
+  const bigStar = (x: number, y: number, r: number, op: number, rot: number) => star5(x, y, r, '#BFD0FF', op, rot) + star5(x, y, r * 0.92, '#0A1E6E', op * 0.35, rot);
+  b += bigStar(-40, 170, 270, 0.16, 0.2) + bigStar(W + 30, 560, 210, 0.13, -0.15) + bigStar(70, H - 140, 190, 0.12, 0.5) + bigStar(W - 40, H - 60, 260, 0.14, 0.1);
+  // selo da liga + nome
+  const icon = brandAsset('ucl-icon.png', 'image/png');
+  if (icon) b += `<image href="${icon}" x="${cx - 44}" y="30" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`;
+  else b += uclMark(cx, 74, 42);
+  b += text(up(s.title), cx, 154, { font: F.black, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.08, maxWidth: W - 300 });
+  // título grande da fase e rótulo
+  const heading = s.heading ?? up(s.kicker);
+  b += text(up(heading), cx, 238, { font: F.black, size: 66, anchor: 'middle', fill: '#FFFFFF', tracking: 0.02, maxWidth: W - 140 });
+  if (s.label) b += text(up(s.label), cx, 282, { font: F.semi, size: 28, anchor: 'middle', fill: '#DCE6FF', tracking: 0.24, maxWidth: W - 160 });
+  // faixa da data
+  const band = up(s.band ?? s.subtitle ?? '');
+  let top = 318;
+  if (band) {
+    const bw = Math.min(W - 200, Math.max(520, width(band, F.black, 28, 0.08) + 120));
+    b += `<defs><linearGradient id="puBand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1A3FD9" stop-opacity="0.2"/><stop offset="0.15" stop-color="#2D5BFF"/><stop offset="0.85" stop-color="#2D5BFF"/><stop offset="1" stop-color="#1A3FD9" stop-opacity="0.2"/></linearGradient></defs>`;
+    b += `<rect x="${cx - bw / 2}" y="${top}" width="${bw}" height="54" rx="27" fill="url(#puBand)"/><rect x="${cx - bw / 2 + 30}" y="${top}" width="${bw - 60}" height="1.5" fill="#FFFFFF" opacity="0.45"/>`;
+    b += text(band, cx, top + 37, { font: F.black, size: 28, anchor: 'middle', fill: '#FFFFFF', tracking: 0.08, maxWidth: bw - 60 });
+    top += 86;
+  }
+  const bottom = H - 78, gap = n > 8 ? 9 : 12;
+  const rowH = Math.min(106, Math.floor((bottom - top - gap * (n - 1)) / n));
+  const blockH = n * rowH + (n - 1) * gap, y0 = top + Math.min(36, Math.max(0, (bottom - top - blockH) / 2 - 10));
+  b += `<defs><linearGradient id="puRow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10308F" stop-opacity="0.92"/><stop offset="1" stop-color="#0A1F66" stop-opacity="0.92"/></linearGradient><linearGradient id="puSc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3D6BFF"/><stop offset="1" stop-color="#1636D0"/></linearGradient></defs>`;
+  const ns = Math.min(32, rowH * 0.36), cs = Math.min(62, rowH * 0.68), sw = 180, sk = 16;
+  games.forEach((g, i) => {
+    const y = y0 + i * (rowH + gap), mid = y + rowH / 2;
+    const played = g.hg !== null && g.ag !== null;
+    b += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" rx="10" fill="url(#puRow)" stroke="#7F9EFF" stroke-opacity="0.55" stroke-width="1.5"/>`;
+    b += crest(g.home.crest, g.home.name, x0 + 18 + cs / 2, mid, cs);
+    b += crest(g.away.crest, g.away.name, x1 - 18 - cs / 2, mid, cs);
+    const nameMax = cx - sw / 2 - x0 - cs - 50;
+    b += text(g.home.name, x0 + 34 + cs, mid + ns * 0.36, { font: F.bold, size: ns, fill: '#FFFFFF', maxWidth: nameMax });
+    b += text(g.away.name, x1 - 34 - cs, mid + ns * 0.36, { font: F.bold, size: ns, anchor: 'end', fill: '#FFFFFF', maxWidth: nameMax });
+    // placar no paralelogramo azul com borda branca
+    const sy = y + 6, sh = rowH - 12;
+    b += `<path d="M${cx - sw / 2 + sk} ${sy} L${cx + sw / 2 + sk} ${sy} L${cx + sw / 2 - sk} ${sy + sh} L${cx - sw / 2 - sk} ${sy + sh} Z" fill="url(#puSc)" stroke="#FFFFFF" stroke-width="2.5"/>`;
+    const fs = Math.min(46, rowH * 0.5);
+    b += text(played ? `${g.hg} - ${g.ag}` : 'VS', cx, mid + fs * 0.36, { font: F.black, size: fs, anchor: 'middle', fill: '#FFFFFF' });
+  });
+  b += text(up(s.footer), cx, H - 40, { font: F.bold, size: 20, anchor: 'middle', fill: '#AFC2E8', tracking: 0.18, maxWidth: W - 200 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
 function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
+  if (s.style !== 'uel') return painelUclArt(s);
   const uel = s.style === 'uel';
   const games = s.games.slice(0, 10);
   const n = Math.max(games.length, 1);
