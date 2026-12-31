@@ -613,19 +613,7 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
   let bg = '';
-  if (uel) {
-    bg += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
-    // faixas diagonais laranja nos cantos
-    for (let i = 0; i < 7; i++) {
-      const o = i * 46;
-      bg += `<path d="M${-200 + o} ${H} L${120 + o} ${H - 420} L${140 + o} ${H - 420} L${-180 + o} ${H}Z" fill="#FF6A13" opacity="${0.55 - i * 0.06}"/>`;
-      bg += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
-    }
-  } else {
-    bg += `<defs><radialGradient id="pg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#pg)"/>`;
-    // arcos de luz ao fundo
-    for (let i = 0; i < 4; i++) bg += `<circle cx="${cx}" cy="${H * 0.62}" r="${360 + i * 150}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
-  }
+  bg += uefaBackdrop(uel, 'pnb');
   let body = bg;
   // cabeçalho
   if (icon) body += `<image href="${icon}" x="${cx - 40}" y="30" width="80" height="80" preserveAspectRatio="xMidYMid meet"/>`;
@@ -637,26 +625,31 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
   body += text(up(s.kicker), cx, 244, { font: F.black, size: 30, anchor: 'middle', fill: uel ? '#111111' : '#0E2775', tracking: 0.16 });
   if (s.subtitle) body += text(s.subtitle, cx, 294, { font: F.body, size: 24, anchor: 'middle', fill: uel ? '#B9B9B9' : '#C9D6FF', maxWidth: W - 160 });
   const nameW = cx - x0 - 190;
+  body += `<defs><linearGradient id="pnRowC" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0A2273" stop-opacity="0.92"/><stop offset="0.5" stop-color="#1A45D6" stop-opacity="0.92"/><stop offset="1" stop-color="#0A2273" stop-opacity="0.92"/></linearGradient><linearGradient id="pnRowU" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1B1B1D" stop-opacity="0.95"/><stop offset="0.5" stop-color="#262628" stop-opacity="0.95"/><stop offset="1" stop-color="#1B1B1D" stop-opacity="0.95"/></linearGradient><linearGradient id="pnScoreU" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9A3C"/><stop offset="1" stop-color="#E5500C"/></linearGradient></defs>`;
+  // poucos jogos: o bloco fica centralizado no espaço livre
+  const blockH = n * rowH + (n - 1) * gap, top2 = top + Math.max(0, (bottom - top - blockH) / 2 - 20);
   games.forEach((g, i) => {
-    const y = top + i * (rowH + gap), mid = y + rowH / 2;
+    const y = top2 + i * (rowH + gap), mid = y + rowH / 2;
     const played = g.hg !== null && g.ag !== null;
     const ns = Math.min(34, rowH * 0.36);
     const cs = Math.min(66, rowH * 0.66);
     if (uel) {
-      body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" fill="#232325"/>`;
-      body += `<rect x="${cx - 74}" y="${y + 6}" width="148" height="${rowH - 12}" fill="#FF6A13"/>`;
+      body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" fill="url(#pnRowU)"/><rect x="${x0}" y="${y}" width="6" height="${rowH}" fill="#FF6A13"/><rect x="${x1 - 6}" y="${y}" width="6" height="${rowH}" fill="#FF6A13"/>`;
+      // placar num paralelogramo laranja (corte diagonal, como os chevrons da marca)
+      body += `<path d="M${cx - 62} ${y + 6} L${cx + 82} ${y + 6} L${cx + 62} ${y + rowH - 6} L${cx - 82} ${y + rowH - 6} Z" fill="url(#pnScoreU)"/>`;
       body += text(up(g.home.name), cx - 150, mid + ns * 0.36, { font: F.black, size: ns, anchor: 'end', fill: '#FFFFFF', maxWidth: nameW });
       body += crest(g.home.crest, g.home.name, cx - 112, mid, cs * 0.82);
       body += crest(g.away.crest, g.away.name, cx + 112, mid, cs * 0.82);
       body += text(up(g.away.name), cx + 150, mid + ns * 0.36, { font: F.black, size: ns, fill: '#FFFFFF', maxWidth: nameW });
       body += text(played ? `${g.hg}-${g.ag}` : 'VS', cx, mid + Math.min(50, rowH * 0.5) * 0.36, { font: F.black, size: Math.min(50, rowH * 0.5), anchor: 'middle', fill: '#111111' });
     } else {
-      body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" rx="6" fill="#123392" stroke="#3E68E6" stroke-opacity="0.55" stroke-width="2"/>`;
+      body += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${rowH}" rx="${rowH / 2}" fill="url(#pnRowC)" stroke="#8FA9FF" stroke-opacity="0.45" stroke-width="1.5"/><rect x="${x0 + rowH / 2}" y="${y + 1}" width="${x1 - x0 - rowH}" height="1.5" fill="#FFFFFF" opacity="0.35"/>`;
+      body += `<rect x="${cx - 78}" y="${y + rowH * 0.18}" width="156" height="${rowH * 0.64}" rx="${rowH * 0.32}" fill="#FFFFFF"/>`;
       body += `<circle cx="${x0 + 18 + cs / 2}" cy="${mid}" r="${cs / 2}" fill="#FFFFFF"/>` + crest(g.home.crest, g.home.name, x0 + 18 + cs / 2, mid, cs * 0.72);
       body += `<circle cx="${x1 - 18 - cs / 2}" cy="${mid}" r="${cs / 2}" fill="#FFFFFF"/>` + crest(g.away.crest, g.away.name, x1 - 18 - cs / 2, mid, cs * 0.72);
       body += text(up(g.home.name), x0 + 36 + cs, mid + ns * 0.36, { font: F.semi, size: ns, fill: '#FFFFFF', maxWidth: cx - x0 - cs - 120 });
       body += text(up(g.away.name), x1 - 36 - cs, mid + ns * 0.36, { font: F.semi, size: ns, anchor: 'end', fill: '#FFFFFF', maxWidth: cx - x0 - cs - 120 });
-      body += text(played ? `${g.hg}-${g.ag}` : 'VS', cx, mid + Math.min(58, rowH * 0.56) * 0.36, { font: F.black, size: Math.min(58, rowH * 0.56), anchor: 'middle', fill: '#FFFFFF' });
+      body += text(played ? `${g.hg} - ${g.ag}` : 'VS', cx, mid + Math.min(44, rowH * 0.42) * 0.36, { font: F.black, size: Math.min(44, rowH * 0.42), anchor: 'middle', fill: '#071C6B' });
     }
   });
   // rodapé
@@ -674,20 +667,104 @@ function painelArt(s: Extract<ArtSpec, { kind: 'painel' }>): string {
 
 
 /* ---------- Tema Champions/Europa League para Time da Rodada e Craque da Rodada (estilo campo de fantasy) ---------- */
-function uefaBg(uel: boolean, id: string): string {
-  let b = '';
-  if (uel) {
-    b += `<defs><linearGradient id="${id}o" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A1A"/><stop offset="1" stop-color="#9E2F05"/></linearGradient></defs><rect width="${W}" height="${H}" fill="#050505"/>`;
-    // chevrons laranja vindos da direita
-    for (let i = 0; i < 12; i++) {
-      const o = i * 38;
-      b += `<path d="M${W + 260 - o} -60 L${W - 330 - o * 0.4} ${H * 0.36} L${W + 260 - o} ${H * 0.72}" fill="none" stroke="url(#${id}o)" stroke-width="${i % 3 === 0 ? 14 : 6}" opacity="${(0.85 - i * 0.065).toFixed(2)}"/>`;
-    }
-  } else {
-    b += `<defs><radialGradient id="${id}" cx="50%" cy="12%" r="90%"><stop offset="0" stop-color="#2148C0"/><stop offset="0.5" stop-color="#0E2775"/><stop offset="1" stop-color="#050C33"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`;
-    for (let i = 0; i < 5; i++) b += `<circle cx="${W / 2}" cy="60" r="${200 + i * 150}" fill="none" stroke="#5C8BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.025}"/>`;
+
+/* ---------- Kit visual próprio: Champions (noite de gala) e Europa League (noite laranja) ----------
+ * Desenho original da liga, inspirado nas transmissões europeias, sem logotipos de terceiros. */
+function prand(seed: number) {
+  let x = seed % 2147483647 || 1;
+  return () => ((x = (x * 16807) % 2147483647) / 2147483647);
+}
+function star5(x: number, y: number, r: number, fill: string, op = 1, rot = 0): string {
+  let d = '';
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r;
+    d += `${k ? 'L' : 'M'}${(x + rr * Math.cos(a)).toFixed(1)} ${(y + rr * Math.sin(a)).toFixed(1)}`;
   }
+  return `<path d="${d}Z" fill="${fill}" opacity="${op}"/>`;
+}
+/** Fundo temático completo (BW×BH). `focus` é onde fica o brilho principal (normalmente atrás do título). */
+function uefaBackdrop(uel: boolean, id: string, o: { w?: number; h?: number; focusY?: number; frame?: boolean; crown?: boolean } = {}): string {
+  const w = o.w ?? W, h = o.h ?? H, fy = o.focusY ?? Math.min(220, h * 0.18), cx = w / 2;
+  const rnd = prand(uel ? 7331 : 4242);
+  let b = '';
+  if (!uel) {
+    b += `<defs>
+      <linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030A2E"/><stop offset="0.45" stop-color="#071C6B"/><stop offset="1" stop-color="#020718"/></linearGradient>
+      <radialGradient id="${id}s" cx="${cx}" cy="${fy}" r="${w * 0.75}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3D6BFF" stop-opacity="0.55"/><stop offset="0.35" stop-color="#1A3BB8" stop-opacity="0.28"/><stop offset="1" stop-color="#1A3BB8" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${id}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DDE7FF" stop-opacity="0.26"/><stop offset="1" stop-color="#DDE7FF" stop-opacity="0"/></linearGradient>
+      <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#020718" stop-opacity="0"/><stop offset="1" stop-color="#020718" stop-opacity="0.85"/></linearGradient>
+      <linearGradient id="${id}ag" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9FB6FF" stop-opacity="0"/><stop offset="0.5" stop-color="#FFFFFF"/><stop offset="1" stop-color="#9FB6FF" stop-opacity="0"/></linearGradient>
+    </defs>`;
+    b += `<rect width="${w}" height="${h}" fill="url(#${id}b)"/><rect width="${w}" height="${h}" fill="url(#${id}s)"/>`;
+    // feixes de luz do estádio saindo do alto
+    for (const [x0, sk] of [[cx - w * 0.36, -1], [cx + w * 0.36, 1], [cx - w * 0.12, -0.4], [cx + w * 0.12, 0.4]] as Array<[number, number]>) {
+      b += `<path d="M${x0 - 18} -10 L${x0 + 18} -10 L${x0 + sk * w * 0.22 + 120} ${h * 0.72} L${x0 + sk * w * 0.22 - 120} ${h * 0.72} Z" fill="url(#${id}r)" opacity="0.55"/>`;
+    }
+    // anéis concêntricos atrás do título
+    for (let i = 0; i < 6; i++) b += `<ellipse cx="${cx}" cy="${fy}" rx="${170 + i * 125}" ry="${(170 + i * 125) * 0.92}" fill="none" stroke="#8FA9FF" stroke-width="${i === 1 ? 2.5 : 1.2}" opacity="${(0.24 - i * 0.032).toFixed(3)}"/>`;
+    // coroa de estrelas em arco (8 grandes + poeira de estrelas)
+    const R = Math.min(w * 0.42, 470);
+    for (let i = 0; i < (o.crown === false ? 0 : 9); i++) {
+      const a = Math.PI + (i / 8) * Math.PI, x = cx + Math.cos(a) * R, y = fy + 40 + Math.sin(a) * R * 0.38;
+      if (y < -20) continue;
+      b += star5(x, y, i % 2 ? 9 : 13, '#FFFFFF', i % 2 ? 0.55 : 0.85);
+    }
+    for (let i = 0; i < 130; i++) {
+      const x = rnd() * w, y = rnd() * h * 0.62, r = 0.6 + rnd() * 1.8;
+      b += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#E6EEFF" opacity="${(0.15 + rnd() * 0.5).toFixed(2)}"/>`;
+    }
+    for (let i = 0; i < 7; i++) b += star5(rnd() * w, 40 + rnd() * h * 0.5, 3 + rnd() * 4, '#FFFFFF', 0.35 + rnd() * 0.4, rnd());
+    // ondas prateadas na base (assinatura da noite de gala)
+    for (let i = 0; i < 4; i++) {
+      const y0 = h - 170 + i * 26;
+      b += `<path d="M-20 ${y0} C ${w * 0.25} ${y0 - 60 - i * 8}, ${w * 0.55} ${y0 + 50}, ${w + 20} ${y0 - 40 + i * 6}" fill="none" stroke="#8FA9FF" stroke-width="${i === 0 ? 2.5 : 1.3}" opacity="${(0.32 - i * 0.06).toFixed(2)}"/>`;
+    }
+    b += `<rect y="${h * 0.55}" width="${w}" height="${h * 0.45}" fill="url(#${id}f)"/>`;
+  } else {
+    b += `<defs>
+      <radialGradient id="${id}g" cx="${cx}" cy="${fy}" r="${w * 0.8}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3A1A06"/><stop offset="0.45" stop-color="#140A04"/><stop offset="1" stop-color="#050505"/></radialGradient>
+      <linearGradient id="${id}o" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FFB347"/><stop offset="0.5" stop-color="#FF6A13"/><stop offset="1" stop-color="#B8320A"/></linearGradient>
+      <linearGradient id="${id}o2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF6A13" stop-opacity="0"/><stop offset="0.6" stop-color="#FF6A13" stop-opacity="0.9"/><stop offset="1" stop-color="#FFB347"/></linearGradient>
+      <pattern id="${id}h" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="2" height="14" fill="#FFFFFF" opacity="0.035"/></pattern>
+      <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050505" stop-opacity="0"/><stop offset="1" stop-color="#050505" stop-opacity="0.9"/></linearGradient>
+      <linearGradient id="${id}ag" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF6A13" stop-opacity="0"/><stop offset="0.5" stop-color="#FFB347"/><stop offset="1" stop-color="#FF6A13" stop-opacity="0"/></linearGradient>
+    </defs>`;
+    b += `<rect width="${w}" height="${h}" fill="url(#${id}g)"/><rect width="${w}" height="${h}" fill="url(#${id}h)"/>`;
+    // arcos laranja varrendo do canto inferior esquerdo ao superior direito (movimento)
+    for (let i = 0; i < 9; i++) {
+      const k = i * 30, sw = i % 3 === 0 ? 22 : i % 3 === 1 ? 9 : 4;
+      b += `<path d="M${-120 + k} ${h + 40} C ${w * 0.15 + k} ${h * 0.55}, ${w * 0.55 + k * 0.6} ${h * 0.18 - k * 0.3}, ${w + 160} ${-60 + k * 0.5}" fill="none" stroke="url(#${id}o)" stroke-width="${sw}" opacity="${(0.9 - i * 0.085).toFixed(2)}" stroke-linecap="round" transform="translate(${w * 0.52} 0)"/>`;
+    }
+    // cunha de chevrons no canto superior esquerdo
+    for (let i = 0; i < 5; i++) {
+      const o2 = i * 30;
+      b += `<path d="M${-40} ${60 + o2} L${110 + o2 * 0.4} ${-20} " fill="none" stroke="url(#${id}o2)" stroke-width="${i === 0 ? 10 : 4}" opacity="${(0.75 - i * 0.12).toFixed(2)}"/>`;
+    }
+    // centro mais escuro para o texto respirar sobre os arcos
+    b += `<defs><radialGradient id="${id}v" cx="${cx}" cy="${h * 0.5}" r="${Math.min(w, h) * 0.55}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#050505" stop-opacity="0.7"/><stop offset="1" stop-color="#050505" stop-opacity="0"/></radialGradient></defs><rect width="${w}" height="${h}" fill="url(#${id}v)"/>`;
+    // brasas
+    for (let i = 0; i < 60; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 0.8 + rnd() * 2.2;
+      b += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="#FFB347" opacity="${(0.08 + rnd() * 0.35).toFixed(2)}"/>`;
+    }
+    b += `<rect y="${h * 0.6}" width="${w}" height="${h * 0.4}" fill="url(#${id}f)"/>`;
+  }
+  if (o.frame !== false) b += uefaFrame(uel, id, w, h);
   return b;
+}
+/** Moldura fina com cantos marcados, como a vinheta das transmissões. */
+function uefaFrame(uel: boolean, id: string, w = W, h = H): string {
+  const m = 22, c = 46, col = uel ? '#FF8A3D' : '#C9D6FF';
+  let f = `<rect x="${m}" y="${m}" width="${w - m * 2}" height="${h - m * 2}" fill="none" stroke="${col}" stroke-width="1.2" opacity="0.35"/>`;
+  for (const [x, y, sx, sy] of [[m, m, 1, 1], [w - m, m, -1, 1], [m, h - m, 1, -1], [w - m, h - m, -1, -1]] as Array<[number, number, number, number]>)
+    f += `<path d="M${x} ${y + sy * c} L${x} ${y} L${x + sx * c} ${y}" fill="none" stroke="${col}" stroke-width="4" opacity="0.9"/>`;
+  // filete luminoso no topo
+  f += `<rect x="${w * 0.25}" y="${m - 1}" width="${w * 0.5}" height="3" fill="url(#${id}ag)"/>`;
+  return f;
+}
+
+function uefaBg(uel: boolean, id: string): string {
+  return uefaBackdrop(uel, id);
 }
 function smallStar(x: number, y: number, r: number, fill: string) {
   let pts = '';
@@ -821,16 +898,7 @@ function genioEmblem(cx: number, cy: number, size: number, tier: number): string
 }
 
 function genioBg(uel: boolean, id: string): string {
-  let b = '';
-  if (uel) {
-    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
-    for (let i = 0; i < 7; i++) {
-      const o = i * 46;
-      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
-    }
-  } else {
-    b += `<defs><radialGradient id="${id}" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#1A2F8A"/><stop offset="0.55" stop-color="#0B1A5C"/><stop offset="1" stop-color="#050C33"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`;
-  }
+  let b = uefaBackdrop(uel, id);
   // tabuleiro de xadrez discreto no fundo
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 0) b += `<rect x="${W / 2 - 400 + c * 100}" y="${H - 520 + r * 100}" width="100" height="100" fill="#FFFFFF" opacity="0.025"/>`;
   return b;
@@ -915,17 +983,7 @@ function brilharArt(s: Extract<ArtSpec, { kind: 'brilhar' }>): string {
   const gold = '#FFD23F';
   const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
   let b = '';
-  if (uel) {
-    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
-    for (let i = 0; i < 7; i++) {
-      const o = i * 46;
-      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
-      b += `<path d="M${-200 + o} ${H} L${120 + o} ${H - 420} L${140 + o} ${H - 420} L${-180 + o} ${H}Z" fill="#FF6A13" opacity="${0.35 - i * 0.045}"/>`;
-    }
-  } else {
-    b += `<defs><radialGradient id="brg" cx="50%" cy="16%" r="85%"><stop offset="0" stop-color="#2148C0"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#brg)"/>`;
-    for (let i = 0; i < 4; i++) b += `<circle cx="${cx}" cy="70" r="${220 + i * 140}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
-  }
+  b += uefaBackdrop(uel, 'blb');
   // brilho / estrela no topo
   const star = (x: number, y: number, r: number, f: string, op = 1) => {
     let pts = '';
@@ -978,16 +1036,7 @@ function gastosRankArt(s: Extract<ArtSpec, { kind: 'gastos_rank' }>): string {
   const gold = '#FFD23F';
   const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
   let b = '';
-  if (uel) {
-    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
-    for (let i = 0; i < 7; i++) {
-      const o = i * 46;
-      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
-    }
-  } else {
-    b += `<defs><radialGradient id="grg" cx="50%" cy="18%" r="85%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#grg)"/>`;
-    for (let i = 0; i < 4; i++) b += `<circle cx="${cx}" cy="80" r="${220 + i * 140}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
-  }
+  b += uefaBackdrop(uel, 'grb');
   // moedas/cifrão estilizado no topo
   b += `<circle cx="${cx}" cy="70" r="38" fill="${gold}"/><circle cx="${cx}" cy="70" r="30" fill="none" stroke="#B8860B" stroke-width="3"/>`;
   b += text('$', cx, 88, { font: F.black, size: 48, anchor: 'middle', fill: '#6B4E00' });
@@ -1028,17 +1077,7 @@ function powerPreArt(s: Extract<ArtSpec, { kind: 'power_pre' }>): string {
   const acc = uel ? '#FF6A13' : '#3E8BFF';
   const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
   let b = '';
-  if (uel) {
-    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
-    for (let i = 0; i < 7; i++) {
-      const o = i * 46;
-      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
-      b += `<path d="M${-200 + o} ${H} L${120 + o} ${H - 420} L${140 + o} ${H - 420} L${-180 + o} ${H}Z" fill="#FF6A13" opacity="${0.4 - i * 0.05}"/>`;
-    }
-  } else {
-    b += `<defs><radialGradient id="ppg" cx="50%" cy="20%" r="85%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#ppg)"/>`;
-    for (let i = 0; i < 4; i++) b += `<circle cx="${cx}" cy="80" r="${220 + i * 140}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.16 - i * 0.03}"/>`;
-  }
+  b += uefaBackdrop(uel, 'ppb');
   const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
   if (icon) b += `<image href="${icon}" x="${cx - 36}" y="34" width="72" height="72" preserveAspectRatio="xMidYMid meet"/>`;
   b += text('POWER RANKING', cx, 168, { font: F.black, size: 76, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
@@ -1079,16 +1118,7 @@ function reforcosClubeArt(s: Extract<ArtSpec, { kind: 'reforcos_clube' }>): stri
   const acc = uel ? '#FF6A13' : '#3E8BFF';
   const ink2 = uel ? '#C9C9C9' : '#C9D6FF';
   let b = '';
-  if (uel) {
-    b += `<rect width="${W}" height="${H}" fill="#0B0B0C"/>`;
-    for (let i = 0; i < 7; i++) {
-      const o = i * 46;
-      b += `<path d="M${W + 200 - o} 0 L${W - 120 - o} 380 L${W - 140 - o} 380 L${W + 180 - o} 0Z" fill="#FF6A13" opacity="${0.5 - i * 0.06}"/>`;
-    }
-  } else {
-    b += `<defs><radialGradient id="rfg" cx="30%" cy="18%" r="85%"><stop offset="0" stop-color="#1C3FA8"/><stop offset="0.55" stop-color="#0E2775"/><stop offset="1" stop-color="#061445"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#rfg)"/>`;
-    for (let i = 0; i < 4; i++) b += `<circle cx="${W - 120}" cy="120" r="${180 + i * 120}" fill="none" stroke="#4F7BFF" stroke-width="${2 + i}" opacity="${0.18 - i * 0.035}"/>`;
-  }
+  b += uefaBackdrop(uel, 'rfb');
   // selo e data
   const kw = width(up(s.kicker), F.black, 26, 0.16) + 48;
   b += `<rect x="58" y="56" width="${kw}" height="44" rx="${uel ? 0 : 22}" fill="${uel ? '#FF6A13' : '#FFFFFF'}"/>`;
@@ -1160,25 +1190,7 @@ function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   const uel = s.style === 'uel';
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   let b = '';
-  if (uel) {
-    b += `<defs><linearGradient id="cfo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A1A"/><stop offset="1" stop-color="#B82E05"/></linearGradient><radialGradient id="cfv" cx="50%" cy="55%" r="55%"><stop offset="0" stop-color="#000" stop-opacity="0.92"/><stop offset="0.6" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`;
-    b += `<rect width="${BW}" height="${BH}" fill="#070707"/>`;
-    for (let i = 0; i < 12; i++) {
-      const o = i * 34, op = (0.95 - i * 0.07).toFixed(2), w = i % 3 === 0 ? 9 : 4;
-      b += `<path d="M${-260 + o} -40 L${330 + o * 0.6} ${BH * 0.42} L${-260 + o} ${BH + 40}" fill="none" stroke="url(#cfo)" stroke-width="${w}" opacity="${op}"/>`;
-      b += `<path d="M${BW + 260 - o} -40 L${BW - 330 - o * 0.6} ${BH * 0.42} L${BW + 260 - o} ${BH + 40}" fill="none" stroke="url(#cfo)" stroke-width="${w}" opacity="${op}"/>`;
-    }
-    b += `<rect width="${BW}" height="${BH}" fill="url(#cfv)"/>`;
-  } else {
-    b += `<defs><linearGradient id="cfb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1238F0"/><stop offset="0.55" stop-color="#0A22C8"/><stop offset="1" stop-color="#04107A"/></linearGradient>
-      <linearGradient id="cs1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FFD12A"/><stop offset="0.35" stop-color="#B43CFF"/><stop offset="1" stop-color="#2E6BFF" stop-opacity="0.2"/></linearGradient>
-      <linearGradient id="cs2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2E6BFF" stop-opacity="0"/><stop offset="0.5" stop-color="#FF7A45"/><stop offset="1" stop-color="#1FE0FF"/></linearGradient></defs>`;
-    b += `<rect width="${BW}" height="${BH}" fill="url(#cfb)"/>`;
-    b += `<path d="M40 ${BH} C 160 520, 420 300, 900 250 S 1500 140, 1660 60" fill="none" stroke="url(#cs1)" stroke-width="16" stroke-linecap="round" opacity="0.9"/>`;
-    b += `<path d="M300 210 C 700 70, 1150 110, 1600 420" fill="none" stroke="url(#cs2)" stroke-width="14" stroke-linecap="round" opacity="0.85"/>`;
-    b += `<path d="M-80 520 C 300 360, 700 330, 1000 420" fill="none" stroke="#3F7BFF" stroke-width="10" opacity="0.35"/>`;
-    b += `<path d="M1180 900 C 1300 700, 1450 620, 1700 600" fill="none" stroke="#3F7BFF" stroke-width="12" opacity="0.4"/>`;    b += `<defs><radialGradient id="cfc" cx="50%" cy="52%" r="48%"><stop offset="0" stop-color="#0A24CC" stop-opacity="0.85"/><stop offset="0.7" stop-color="#0A24CC" stop-opacity="0.45"/><stop offset="1" stop-color="#0A24CC" stop-opacity="0"/></radialGradient></defs><rect width="${BW}" height="${BH}" fill="url(#cfc)"/>`;
-  }
+  b += uefaBackdrop(uel, 'cfb2', { w: BW, h: BH, focusY: BH * 0.45, crown: false });
   const muted = uel ? '#BDBDBD' : '#B9C8FF';
   const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
   if (icon) b += `<image href="${icon}" x="${BW - 150}" y="44" width="92" height="92" preserveAspectRatio="xMidYMid meet"/>`;
@@ -2435,6 +2447,7 @@ function heroDuel(a: string | null, b: string | null, an: string, bn: string, c1
 
 /** Estádio desenhado (vetor, sem foto): céu roxo, refletores, arquibancada em bokeh, gramado listrado e linha do meio. */
 function stadiumBg(): string {
+  if (BRAND.theme === 'uel' || BRAND.theme === 'ucl') return uefaBackdrop(BRAND.theme === 'uel', `sb${BRAND.theme}`, { frame: false });
   if (BRAND.theme === 'uel') {
     // preto com cortes laranja (identidade da Europa League da liga)
     let lights = '';
