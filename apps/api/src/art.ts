@@ -1381,8 +1381,90 @@ function confrontoPostArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
+/* ---------- Pré-jogo no estilo de chamada de TV: fundo azul royal, manchete provocativa entre colchetes,
+ * cartão central com os escudos e a bola de estrelas, data e técnicos. ---------- */
+function preJogoHeadline(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
+  const opts = ['AQUI NÃO TEM AMISTOSO', 'QUEM CHEGA MAIS PRONTO?', 'TESTE DE FOGO', 'VALE O ORGULHO', 'ZOEIRA GARANTIDA', 'QUEM PERDER, OUVE'];
+  const h = [...`${s.home.name}${s.away.name}${s.top}`].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return opts[h % opts.length]!;
+}
+function confrontoPreArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
+  const uel = s.style === 'uel';
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const cx = W / 2, acc = uel ? '#FF8A3D' : '#5FE0F0';
+  let b = `<defs>
+    <linearGradient id="pjBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#121212' : '#1E2FE6'}"/><stop offset="0.6" stop-color="${uel ? '#0A0A0A' : '#1424CF'}"/><stop offset="1" stop-color="${uel ? '#060606' : '#0E1CB0'}"/></linearGradient>
+    <linearGradient id="pjCard" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1C1C1E' : '#1A2BDA'}"/><stop offset="1" stop-color="${uel ? '#111112' : '#1222C4'}"/></linearGradient>
+    <linearGradient id="pjEdge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#FF6A13' : '#6F8CFF'}" stop-opacity="0.2"/><stop offset="0.5" stop-color="${uel ? '#FFB347' : '#9FD8FF'}"/><stop offset="1" stop-color="${uel ? '#FF6A13' : '#FF6A9A'}"/></linearGradient>
+    <linearGradient id="pjUl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#FF6A13' : '#3DA5FF'}"/><stop offset="1" stop-color="${uel ? '#FFB347' : '#FF5A7A'}"/></linearGradient>
+  </defs><rect width="${W}" height="${H}" fill="url(#pjBg)"/>`;
+  // linhas finas de estrelas gigantes no fundo (contorno)
+  const outline = (x: number, y: number, r: number, rot: number, op: number) => {
+    let d = '';
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.4 : r; d += `${k ? 'L' : 'M'}${(x + rr * Math.cos(a)).toFixed(1)} ${(y + rr * Math.sin(a)).toFixed(1)}`; }
+    return `<path d="${d}Z" fill="none" stroke="${uel ? '#FF6A13' : '#8FA6FF'}" stroke-width="2.5" opacity="${op}" stroke-linejoin="round"/>`;
+  };
+  b += outline(cx, 620, 760, 0.1, 0.22) + outline(-80, 980, 420, 0.5, 0.18) + outline(W + 60, 900, 380, -0.3, 0.16);
+  if (uel) for (let i = 0; i < 6; i++) b += `<path d="M${W + 120 - i * 34} -20 L${W - 260 - i * 34} 420" stroke="#FF6A13" stroke-width="${i % 2 ? 4 : 10}" opacity="${0.5 - i * 0.07}"/>`;
+  // logo da competição no topo
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (logo) b += `<image href="${logo}" x="${cx - 66}" y="70" width="132" height="124" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (icon) b += `<image href="${icon}" x="${cx - 60}" y="74" width="120" height="120" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text(up(`${uel ? 'Europa League' : 'Champions League'} · Pré-temporada`), cx, 262, { font: F.semi, size: 30, anchor: 'middle', fill: acc, tracking: 0.2, maxWidth: W - 140 });
+  // manchete provocativa entre colchetes
+  const head = preJogoHeadline(s);
+  const hs = Math.min(84, (W - 220) / Math.max(1, width(head, F.black, 1)));
+  const hw = width(head, F.black, hs);
+  b += text(head, cx, 352, { font: F.black, size: hs, anchor: 'middle', fill: '#FFFFFF' });
+  for (const sgn of [-1, 1]) {
+    const x = cx + sgn * (hw / 2 + 40);
+    b += `<rect x="${x - 6}" y="${352 - hs * 0.62}" width="12" height="${hs * 0.62}" fill="${acc}"/><rect x="${sgn < 0 ? x - 6 : x - 18}" y="${352 - hs * 0.37}" width="24" height="12" fill="${acc}"/>`;
+  }
+  // cartão central em forma de escudo
+  const x0 = 130, x1 = W - 130, y0 = 470, yB = 900;
+  const card = `M${x0} ${y0} L${x1} ${y0} L${x1} ${yB - 60} Q ${x1 - 10} ${yB - 10} ${cx + 120} ${yB + 10} L${cx} ${yB + 40} L${cx - 120} ${yB + 10} Q ${x0 + 10} ${yB - 10} ${x0} ${yB - 60} Z`;
+  b += `<path d="${card}" fill="url(#pjCard)" stroke="${uel ? '#FF8A3D' : '#7F9CFF'}" stroke-opacity="0.45" stroke-width="2"/>`;
+  b += `<rect x="${x0}" y="${y0 - 2}" width="${x1 - x0}" height="4" fill="url(#pjEdge)"/>`;
+  // parte de baixo do cartão (data), mais escura
+  b += `<path d="M${x0} ${yB - 40} L${x0} ${H - 170} L${x1} ${H - 170} L${x1} ${yB - 40}" fill="${uel ? '#0D0D0E' : '#1020B8'}" opacity="0.55"/>`;
+  b += `<path d="${card}" fill="url(#pjCard)"/>`;
+  // escudos e bola de estrelas
+  b += crest(s.home.crest, s.home.name, x0 + 165, 640, 190);
+  b += crest(s.away.crest, s.away.name, x1 - 165, 640, 190);
+  if (icon) b += `<image href="${icon}" x="${cx - 62}" y="578" width="124" height="124" preserveAspectRatio="xMidYMid meet"/>`;
+  else b += text('×', cx, 670, { font: F.black, size: 90, anchor: 'middle', fill: '#FFFFFF' });
+  b += text(up(s.home.name), cx, 814, { font: F.black, size: 46, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 120 });
+  b += text(`x ${up(s.away.name)}`, cx, 866, { font: F.black, size: 46, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 120 });
+  // data com marcadores, sublinhado em degradê
+  const parts = s.top.split('•').map((t) => t.trim()).filter(Boolean);
+  const line = [parts[0] ? up(parts[0]).replace(/^(\S+)\s+/, '$1 | ') : null, parts[1] ? up(parts[1]) : null].filter(Boolean).join(' | ');
+  const segs = line.split(' | ');
+  const ds = 54, gapW = 46;
+  const ws = segs.map((t) => width(t, F.black, ds));
+  let x = cx - (ws.reduce((a, c) => a + c, 0) + gapW * (segs.length - 1)) / 2;
+  segs.forEach((t, k) => {
+    b += text(t, x, 1030, { font: F.black, size: ds, fill: '#FFFFFF' });
+    x += ws[k]!;
+    if (k < segs.length - 1) { b += `<rect x="${x + gapW / 2 - 3}" y="${1030 - 34}" width="6" height="30" fill="${acc}"/><rect x="${x + gapW / 2 - 3}" y="${1030 - 22}" width="14" height="6" fill="${acc}"/>`; x += gapW; }
+  });
+  b += `<rect x="${cx - 70}" y="1066" width="140" height="5" rx="2.5" fill="url(#pjUl)"/>`;
+  // técnicos no rodapé do cartão (no lugar dos selos de transmissão)
+  if (s.home.coach || s.away.coach) {
+    b += text(up(s.home.coach ?? '—'), cx - 24, 1136, { font: F.black, size: 32, anchor: 'end', fill: '#FFFFFF', maxWidth: 330 });
+    b += `<rect x="${cx - 1}" y="1100" width="2" height="48" fill="#FFFFFF" opacity="0.6"/>`;
+    b += text(up(s.away.coach ?? '—'), cx + 24, 1136, { font: F.black, size: 32, fill: '#FFFFFF', maxWidth: 330 });
+    b += text('QUEM VENCE O DUELO DOS TÉCNICOS?', cx, 1178, { font: F.semi, size: 22, anchor: 'middle', fill: acc, tracking: 0.12 });
+  }
+  if (s.venue) b += text(up(s.venue), cx, H - 90, { font: F.semi, size: 26, anchor: 'middle', fill: '#FFFFFF', tracking: 0.16, opacity: 0.8 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
 function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
-  if (s.hs !== null) return confrontoPostArt(s);
+  return s.hs !== null ? confrontoPostArt(s) : confrontoPreArt(s);
+}
+/** Versão horizontal antiga (1600×900), mantida para uso futuro. */
+export function confrontoWideArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   const BW = 1600, BH = 900, cx = BW / 2;
   const uel = s.style === 'uel';
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
