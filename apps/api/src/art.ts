@@ -905,30 +905,39 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
   b += L(pitch);
   // jogadores: escudo no lugar da foto, placa com o nome, selo com a nota da partida
   const span = fB - fT;
-  const rowsY: Record<string, number> = { ATT: fT + span * 0.05, MID: fT + span * 0.31, DEF: fT + span * 0.57, GK: fT + span * 0.76 };
+  const rowsY: Record<string, number> = { ATT: fT + span * 0.05, MID: fT + span * 0.29, DEF: fT + span * 0.53, GK: fT + span * 0.78 };
   const noteCol = (n: number) => (n >= 8.5 ? gold : n >= 7.5 ? '#3BE08A' : n >= 6.5 ? '#8FD3FF' : '#FF8A8A');
   for (const g of ['ATT', 'MID', 'DEF', 'GK'] as const) {
     const ps = s.players.filter((p) => p.group === g);
     const y = rowsY[g]!, l = xl(y + 80) + 20, r = xr(y + 80) - 20;
     ps.forEach((p, i) => {
       const px = ps.length === 1 ? cx : l + ((r - l) / ps.length) * (i + 0.5);
-      const pw = Math.min(210, (r - l) / ps.length - 12);
-      // escudo
-      b += `<circle cx="${px}" cy="${y + 40}" r="44" fill="${uel ? '#1A1A1C' : '#0B1D66'}" stroke="${p.craque ? gold : uel ? '#FF8A3D' : '#6F8FFF'}" stroke-width="${p.craque ? 4 : 2}"/>`;
-      b += crest(p.crest, p.club, px, y + 40, 66);
-      if (p.craque) b += `<circle cx="${px + 38}" cy="${y + 6}" r="16" fill="${gold}" stroke="#FFFFFF" stroke-width="2"/>` + smallStar(px + 38, y + 6, 10, '#3A2A00');
-      // placa com o nome
-      b += `<rect x="${px - pw / 2}" y="${y + 90}" width="${pw}" height="44" fill="url(#trPl)" stroke="${p.craque ? gold : uel ? '#FF8A3D' : '#6F8FFF'}" stroke-width="${p.craque ? 2.5 : 1.5}"/>`;
-      b += text(up(p.name), px, y + 120, { font: F.popBold, size: 20, anchor: 'middle', fill: '#FFFFFF', maxWidth: pw - 14 });
-      // nota da partida + gols/assistências
+      const pw = Math.min(214, (r - l) / ps.length - 10);
+      const ring = p.craque ? gold : uel ? '#FF8A3D' : '#7F9CFF';
+      // escudo do time em destaque
+      b += `<circle cx="${px}" cy="${y + 40}" r="52" fill="#FFFFFF" fill-opacity="0.08"/><circle cx="${px}" cy="${y + 40}" r="47" fill="${uel ? '#1A1A1C' : '#0B1D66'}" stroke="${ring}" stroke-width="${p.craque ? 5 : 3}"/>`;
+      b += crest(p.crest, p.club, px, y + 40, 76);
+      if (p.craque) {
+        // faixa "MELHOR DA RODADA" acima do craque
+        const rw = 214;
+        b += `<rect x="${px - rw / 2}" y="${y - 34}" width="${rw}" height="28" rx="6" fill="${gold}"/>` + smallStar(px - rw / 2 + 18, y - 20, 9, '#3A2A00');
+        b += text('MELHOR DA RODADA', px + 12, y - 13, { font: F.popBold, size: 15, anchor: 'middle', fill: '#2A1F00', tracking: 0.04 });
+      }
+      // placa: nome + clube
+      b += `<rect x="${px - pw / 2}" y="${y + 92}" width="${pw}" height="58" fill="url(#trPl)" stroke="${ring}" stroke-width="${p.craque ? 3 : 1.5}"/>`;
+      b += text(up(p.name), px, y + 118, { font: F.popBold, size: 21, anchor: 'middle', fill: '#FFFFFF', maxWidth: pw - 14 });
+      b += text(up(p.club), px, y + 140, { font: F.popBold, size: 14, anchor: 'middle', fill: p.craque ? gold : acc, tracking: 0.06, maxWidth: pw - 14 });
+      // nota da partida (selo grande) + gols/assistências (selo branco)
       const extra = [p.goals ? `${p.goals}G` : '', p.assists ? `${p.assists}A` : ''].filter(Boolean).join(' ');
-      const nw = 74, ew = extra ? width(extra, F.popBold, 18) + 18 : 0, tw = nw + (extra ? ew + 6 : 0);
-      const nx = px - tw / 2;
-      b += `<rect x="${nx}" y="${y + 140}" width="${nw}" height="32" rx="16" fill="${noteCol(p.rating)}"/>`;
-      b += text(dec(p.rating), nx + nw / 2, y + 163, { font: F.popBold, size: 21, anchor: 'middle', fill: '#08133F' });
+      const nw = 82, ew = extra ? width(extra, F.popBold, 20) + (p.goals ? 42 : 24) : 0, tw = nw + (extra ? ew + 6 : 0);
+      const nx = px - tw / 2, ny = y + 156;
+      b += `<rect x="${nx}" y="${ny}" width="${nw}" height="38" rx="19" fill="${noteCol(p.rating)}" stroke="#FFFFFF" stroke-width="2"/>`;
+      b += text(dec(p.rating), nx + nw / 2, ny + 28, { font: F.popBold, size: 26, anchor: 'middle', fill: '#08133F' });
       if (extra) {
-        b += `<rect x="${nx + nw + 6}" y="${y + 140}" width="${ew}" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.14" stroke="#FFFFFF" stroke-opacity="0.4"/>`;
-        b += text(extra, nx + nw + 6 + ew / 2, y + 162, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' });
+        const ex = nx + nw + 6;
+        b += `<rect x="${ex}" y="${ny}" width="${ew}" height="38" rx="19" fill="#FFFFFF"/>`;
+        if (p.goals) b += ballIcon(ex + 19, ny + 19, 10, '#08133F');
+        b += text(extra, ex + (p.goals ? 34 : 12), ny + 27, { font: F.popBold, size: 20, fill: '#08133F' });
       }
     });
   }
@@ -938,8 +947,8 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
   const cr = s.players.find((p) => p.craque);
   b += `<rect x="0" y="${H - 132}" width="${W}" height="132" fill="#000000" opacity="0.4"/><rect x="0" y="${H - 132}" width="${W}" height="3" fill="url(#trUl)"/>`;
   b += smallStar(62, H - 92, 15, gold);
-  b += text(`CRAQUE: ${up(s.craque)}${cr ? ` · NOTA ${dec(cr.rating)}` : ''}`, 88, H - 82, { font: F.popBold, size: 26, fill: gold, maxWidth: 620 });
-  if (s.coachLine) b += text(s.coachLine, 44, H - 36, { font: F.popMed, size: 20, fill: '#FFFFFF', maxWidth: 640 });
+  b += text(`MELHOR DA RODADA: ${up(s.craque)}${cr ? ` · ${dec(cr.rating)}` : ''}`, 88, H - 82, { font: F.popBold, size: 27, fill: gold, maxWidth: 640 });
+  if (s.coachLine) b += text(s.coachLine, 44, H - 34, { font: F.popBold, size: 22, fill: '#FFFFFF', maxWidth: 660 });
   b += text('SOMA DAS NOTAS', W - 44, H - 98, { font: F.popBold, size: 16, anchor: 'end', fill: acc, tracking: 0.14 });
   b += text(dec(soma), W - 44, H - 52, { font: F.popBold, size: 44, anchor: 'end', fill: '#FFFFFF' });
   b += text(`MÉDIA ${dec(media)}`, W - 44, H - 22, { font: F.popBold, size: 18, anchor: 'end', fill: '#FFFFFF', tracking: 0.08 });
