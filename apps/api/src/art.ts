@@ -1271,7 +1271,103 @@ function ballIcon(cx: number, cy: number, r: number, color: string): string {
   }
   return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${r * 0.16}"/><path d="${d}Z" fill="${color}"/>`;
 }
+/* ---------- Resultado de confronto no estilo de post de TV: foto de estádio no alto, manchete em duas cores,
+ * placar gigante com escudos, gols com minuto de cada lado e faixa da competição no rodapé. Sem foto de jogador. ---------- */
+function splitGoal(g: string): { name: string; mins: string[] } {
+  const m = g.match(/^(.*?)\s+((?:\d+(?:\+\d+)?'\s*)+)$/);
+  if (!m) return { name: g, mins: [] };
+  return { name: m[1]!.trim(), mins: m[2]!.trim().split(/\s+/) };
+}
+function resultHeadline(s: Extract<ArtSpec, { kind: 'confronto' }>): [string, string] {
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const hs = s.hs ?? 0, as = s.as ?? 0, d = Math.abs(hs - as);
+  const win = hs > as ? s.home.name : s.away.name, lose = hs > as ? s.away.name : s.home.name;
+  const mom = s.mom ? splitGoal(s.mom.replace(/\s*\(.*\)$/, '')).name : null;
+  const rate = s.mom ? Number((s.mom.match(/\(([\d,.]+)\)/)?.[1] ?? '0').replace(',', '.')) : 0;
+  if (mom && rate >= 8.5) return [`O QUE JOGA ${up(mom)}`, 'É BRINCADEIRA'];
+  if (hs === as) return hs === 0 ? ['SEM GOLS', 'NO TESTE DA PRÉ-TEMPORADA'] : ['EMPATE NO TESTE', 'NINGUÉM SAIU NA FRENTE'];
+  if (d >= 3) return [`${up(win)} ATROPELA`, `${up(lose)} NO AMISTOSO`];
+  if (d === 2) return [`${up(win)} VENCE COM SOBRA`, 'E MANDA RECADO'];
+  return [`${up(win)} VENCE`, 'NO DETALHE'];
+}
+function confrontoPostArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
+  const uel = s.style === 'uel';
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const cx = W / 2, acc = uel ? '#FF8A3D' : '#5FE0F0', deep = uel ? '#0A0A0B' : '#040B30';
+  let b = '';
+  // foto/arte no alto que some num degradê escuro
+  if (!uel) b += uclPhoto('cpp', W, H, 1, 0.2) ?? uefaBackdrop(false, 'cpp', { frame: false });
+  else b += uefaBackdrop(true, 'cpp', { frame: false });
+  b += `<defs><linearGradient id="cpF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${deep}" stop-opacity="0.15"/><stop offset="0.42" stop-color="${deep}" stop-opacity="0.25"/><stop offset="0.62" stop-color="${deep}" stop-opacity="0.85"/><stop offset="1" stop-color="${deep}" stop-opacity="0.97"/></linearGradient>
+    <linearGradient id="cpBar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#1A0D05' : '#0A1E8C'}"/><stop offset="0.5" stop-color="${uel ? '#3A1A06' : '#1C3FE0'}"/><stop offset="1" stop-color="${uel ? '#1A0D05' : '#0A1E8C'}"/></linearGradient>
+    <linearGradient id="cpLn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${acc}" stop-opacity="0"/><stop offset="0.5" stop-color="${uel ? '#FF6A13' : '#3D7BFF'}"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></linearGradient>
+    <filter id="cpGl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter></defs>`;
+  b += `<rect width="${W}" height="${H}" fill="url(#cpF)"/>`;
+  // Europa League (sem foto): escudo do vencedor gigante como destaque do alto
+  if (uel) {
+    const hero = (s.hs ?? 0) >= (s.as ?? 0) ? s.home : s.away;
+    b += `<defs><radialGradient id="cpHg" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FF6A13" stop-opacity="0.55"/><stop offset="1" stop-color="#FF6A13" stop-opacity="0"/></radialGradient></defs><circle cx="${W * 0.36}" cy="380" r="330" fill="url(#cpHg)"/>`;
+    b += crest(hero.crest, hero.name, W * 0.36, 380, 400);
+  }
+  // selo no canto + etiqueta da partida
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (logo) b += `<image href="${logo}" x="${W - 52 - 118}" y="40" width="118" height="110" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (icon) b += `<image href="${icon}" x="${W - 52 - 96}" y="44" width="96" height="96" preserveAspectRatio="xMidYMid meet"/>`;
+  const parts = s.top.split('•').map((t) => t.trim()).filter(Boolean);
+  b += text(s.hs === null ? 'PRÉ-JOGO' : 'RESULTADO', W - 52, 196, { font: F.black, size: 44, anchor: 'end', fill: '#FFFFFF', tracking: 0.02 });
+  b += text(up(uel ? 'Europa League' : 'Champions League'), W - 52, 242, { font: F.black, size: 42, anchor: 'end', fill: acc, tracking: 0.02 });
+  b += text(up(parts.slice(1).join(' - ') || s.footer), W - 52, 280, { font: F.black, size: 28, anchor: 'end', fill: acc, tracking: 0.04 });
+  if (parts[0]) b += text(up(parts[0]), W - 52, 314, { font: F.bold, size: 24, anchor: 'end', fill: '#FFFFFF', tracking: 0.06, opacity: 0.8 });
+  // manchete em duas linhas
+  const [l1, l2] = s.hs === null ? [`${up(s.home.name)} × ${up(s.away.name)}`, 'QUEM CHEGA MAIS PRONTO?'] : resultHeadline(s);
+  b += text(l1, cx, 728, { font: F.black, size: 84, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 90 });
+  b += text(l2, cx, 806, { font: F.black, size: 84, anchor: 'middle', fill: acc, maxWidth: W - 90 });
+  // arco luminoso e colchetes laterais
+  b += `<path d="M30 ${H - 130} Q 30 870 150 852 L ${W - 150} 852 Q ${W - 30} 870 ${W - 30} ${H - 130}" fill="none" stroke="${uel ? '#FF6A13' : '#2F6BFF'}" stroke-width="6" opacity="0.55" filter="url(#cpGl)"/>`;
+  b += `<path d="M30 ${H - 130} Q 30 870 150 852 L ${W - 150} 852 Q ${W - 30} 870 ${W - 30} ${H - 130}" fill="none" stroke="${uel ? '#FFB347' : '#6F9BFF'}" stroke-width="2" opacity="0.8"/>`;
+  for (const x of [44, W - 44]) b += `<rect x="${x - 8}" y="900" width="16" height="70" fill="${acc}"/><rect x="${x === 44 ? x - 8 : x - 30}" y="927" width="38" height="16" fill="${acc}"/>`;
+  // placar e escudos
+  const my = 936;
+  const score = s.hs === null ? 'VS' : `${s.hs} - ${s.as}`;
+  b += text(score, cx, my + 66, { font: F.black, size: 190, anchor: 'middle', fill: '#FFFFFF' });
+  b += crest(s.home.crest, s.home.name, 215, my, 150);
+  b += crest(s.away.crest, s.away.name, W - 215, my, 150);
+  b += text(up(s.home.name), 215, my + 112, { font: F.black, size: 32, anchor: 'middle', fill: acc, maxWidth: 300 });
+  b += text(up(s.away.name), W - 215, my + 112, { font: F.black, size: 32, anchor: 'middle', fill: acc, maxWidth: 300 });
+  // gols: minutos sob o escudo, nomes no centro
+  const hg = s.home.goals.map(splitGoal), ag = s.away.goals.map(splitGoal);
+  const hm = hg.flatMap((g) => g.mins), am = ag.flatMap((g) => g.mins);
+  const gy = my + 158, lh = 32;
+  hm.slice(0, 4).forEach((m, i) => { b += ballIcon(150, gy + i * lh - 9, 10, '#FFFFFF') + text(m, 176, gy + i * lh, { font: F.bold, size: 26, fill: '#FFFFFF' }); });
+  am.slice(0, 4).forEach((m, i) => { b += text(m, W - 176, gy + i * lh, { font: F.bold, size: 26, anchor: 'end', fill: '#FFFFFF' }) + ballIcon(W - 150, gy + i * lh - 9, 10, '#FFFFFF'); });
+  const hn = hg.map((g) => g.name), an = ag.map((g) => g.name);
+  if (hn.length || an.length) {
+    const rows = Math.min(4, Math.max(hn.length, an.length));
+    b += `<rect x="${cx - 1.5}" y="${gy - 26}" width="3" height="${rows * lh + 4}" fill="#FFFFFF" opacity="0.7"/>`;
+    hn.slice(0, 4).forEach((n, i) => (b += text(up(n), cx - 20, gy + i * lh, { font: F.black, size: 26, anchor: 'end', fill: '#FFFFFF', maxWidth: 260 })));
+    an.slice(0, 4).forEach((n, i) => (b += text(up(n), cx + 20, gy + i * lh, { font: F.black, size: 26, fill: '#FFFFFF', maxWidth: 260 })));
+  } else if (s.hs === null && (s.home.coach || s.away.coach)) {
+    b += text(`${s.home.coach ?? '—'}  ×  ${s.away.coach ?? '—'}`, cx, gy, { font: F.bold, size: 28, anchor: 'middle', fill: '#FFFFFF', maxWidth: 560 });
+  }
+  // faixa da competição no rodapé
+  const by = H - 118;
+  b += `<rect x="0" y="${by}" width="${W}" height="118" fill="url(#cpBar)"/><rect x="0" y="${by}" width="${W}" height="3" fill="url(#cpLn)"/>`;
+  const tag = s.mom ? `⭐ ${s.mom}`.replace('⭐ ', 'CRAQUE: ') : 'PRÉ-TEMPORADA';
+  const tw = width(up(tag), F.black, 24, 0.06) + 34;
+  b += `<rect x="${cx - tw / 2}" y="${by - 18}" width="${tw}" height="36" fill="${uel ? '#FF6A13' : '#2A5CFF'}" stroke="#FFFFFF" stroke-width="2"/>`;
+  b += text(up(tag), cx, by + 8, { font: F.black, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.06 });
+  b += text('FIM DE', 60, by + 56, { font: F.black, size: 40, fill: '#FFFFFF' }) + text('JOGO', 60, by + 96, { font: F.black, size: 40, fill: '#FFFFFF' });
+  b += `<path d="M260 ${by + 12} L240 ${by + 112}" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/><path d="M${W - 260} ${by + 12} L${W - 240} ${by + 112}" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>`;
+  b += crest(s.home.crest, s.home.name, cx - 110, by + 54, 62) + crest(s.away.crest, s.away.name, cx + 110, by + 54, 62);
+  if (icon) b += `<image href="${icon}" x="${cx - 30}" y="${by + 24}" width="60" height="60" preserveAspectRatio="xMidYMid meet"/>`;
+  b += text(`${up(s.home.name)} x ${up(s.away.name)}`, cx, by + 106, { font: F.black, size: 22, anchor: 'middle', fill: '#FFFFFF', maxWidth: W - 560 });
+  b += text(up(uel ? 'Europa' : 'Champions'), W - 60, by + 56, { font: F.black, size: 36, anchor: 'end', fill: '#FFFFFF' }) + text('LEAGUE', W - 60, by + 96, { font: F.black, size: 36, anchor: 'end', fill: acc });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
+
 function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
+  if (s.hs !== null) return confrontoPostArt(s);
   const BW = 1600, BH = 900, cx = BW / 2;
   const uel = s.style === 'uel';
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');

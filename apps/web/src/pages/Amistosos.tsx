@@ -196,7 +196,7 @@ export function Amistosos() {
             {res && resDiv === dv && (
               <div id="amis-previa" style={{ marginTop: 16, paddingTop: 14, borderTop: '2px solid var(--line)' }}>
                 <h3 style={{ margin: '0 0 8px' }}>Prévia · {res.title}</h3>
-                {res.art ? <img src={res.art} alt="Arte dos amistosos" style={{ width: '100%', maxWidth: res.title.startsWith('Amistoso ·') ? 720 : 480, borderRadius: 14, display: 'block' }} /> : <p className="sm faint">A arte não saiu; a mensagem vai sem imagem.</p>}
+                {res.art ? <img src={res.art} alt="Arte dos amistosos" style={{ width: '100%', maxWidth: 480, borderRadius: 14, display: 'block' }} /> : <p className="sm faint">A arte não saiu; a mensagem vai sem imagem.</p>}
                 <label className="f" style={{ marginTop: 12 }}>Mensagem (dá para editar)<textarea className="in" style={{ minHeight: 260 }} value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} /></label>
                 <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <button className="btn pri" disabled={busy} onClick={enviar}>{busy ? <span className="spin" /> : 'Aprovar e enviar'}</button>
