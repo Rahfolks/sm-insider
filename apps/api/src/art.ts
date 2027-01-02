@@ -1504,6 +1504,105 @@ function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boo
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
+/* ---------- Craque da Rodada (Champions/Europa) — segue a referência: título com coroa entre colchetes, escudo
+ * gigante sobre a bola estrelada, cards de gols e assistências, placa do nome e faixa dourada com louros ---------- */
+function craqueRodadaUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boolean, handle: string): string {
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const cx = W / 2, p = s.player;
+  const acc = uel ? '#FF8A3D' : '#3FE6F2', acc2 = uel ? '#FFC04A' : '#2FA8FF', edge = uel ? '#FF9A4D' : '#4FA0FF';
+  const navy = uel ? '#0A0705' : '#030C3F', gold = '#FFD23F';
+  const round = s.kicker.match(/(\d+)/)?.[1] ?? '';
+  const season = s.footer.match(/Temporada\s+(\d+)/i)?.[1] ?? '1';
+  const dv = s.division ?? (uel ? '2' : '1');
+  let b = '';
+  // fundo: estádio com gramado embaixo, azul-marinho, e pontas estreladas de luz no alto
+  if (!uel) {
+    b += uclPhoto('crr', W, H, 1, 0.2) ?? uefaBackdrop(false, 'crr', { frame: false });
+    b += `<defs><linearGradient id="crN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${navy}" stop-opacity="0.92"/><stop offset="0.38" stop-color="${navy}" stop-opacity="0.45"/><stop offset="0.62" stop-color="${navy}" stop-opacity="0.2"/><stop offset="0.85" stop-color="${navy}" stop-opacity="0.8"/><stop offset="1" stop-color="${navy}" stop-opacity="0.96"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#crN)"/>`;
+  } else b += uefaBackdrop(true, 'crr', { frame: false });
+  b += `<defs>
+    <linearGradient id="crSw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${uel ? '#FF8A3D' : '#3D8BFF'}" stop-opacity="0.55"/><stop offset="1" stop-color="${uel ? '#FF8A3D' : '#3D8BFF'}" stop-opacity="0"/></linearGradient>
+    <linearGradient id="crT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${acc}"/><stop offset="1" stop-color="${acc2}"/></linearGradient>
+    <linearGradient id="crP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1E1510' : '#0B1D6E'}" stop-opacity="0.92"/><stop offset="1" stop-color="${uel ? '#0C0806' : '#061250'}" stop-opacity="0.95"/></linearGradient>
+    <linearGradient id="crG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE36E"/><stop offset="1" stop-color="#F2B01E"/></linearGradient>
+    <radialGradient id="crB" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${uel ? '#FF7A1A' : '#3D8BFF'}" stop-opacity="0.75"/><stop offset="0.6" stop-color="${uel ? '#FF7A1A' : '#2A63FF'}" stop-opacity="0.25"/><stop offset="1" stop-color="${uel ? '#FF7A1A' : '#2A63FF'}" stop-opacity="0"/></radialGradient>
+    <filter id="crGl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>`;
+  // pontas de luz no alto (formas de estrela em curva, como na bola estrelada)
+  for (const [x, y, r, rot] of [[120, 40, 210, 0.3], [W - 110, 30, 230, -0.2], [cx + 250, -40, 160, 0.6]] as Array<[number, number, number, number]>) {
+    let d = '';
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.5 : r; d += `${k ? 'L' : 'M'}${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`; }
+    b += `<path d="${d}Z" fill="url(#crSw)" opacity="0.45" stroke="${edge}" stroke-opacity="0.35" stroke-width="2"/>`;
+  }
+  const sk = (x: number, y: number, inner: string, k = -10) => `<g transform="translate(${x} ${y}) skewX(${k})">${inner}</g>`;
+  // 1) logo
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (logo) b += `<image href="${logo}" x="${cx - 84}" y="10" width="168" height="168" preserveAspectRatio="xMidYMid meet"/>`;
+  else if (icon) { b += `<image href="${icon}" x="${cx - 58}" y="14" width="116" height="116" preserveAspectRatio="xMidYMid meet"/>`; b += text('EUROPA LEAGUE', cx, 164, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 }); }
+  // 2) RODADA N com traços
+  const rl = `RODADA ${round}`, rw = width(rl, F.popBold, 32, 0.32);
+  b += text(rl, cx, 232, { font: F.popBold, size: 32, anchor: 'middle', fill: '#FFFFFF', tracking: 0.32 });
+  b += `<rect x="${cx - rw / 2 - 118}" y="219" width="84" height="3" fill="${acc}"/><rect x="${cx + rw / 2 + 34}" y="219" width="84" height="3" fill="${acc}"/>`;
+  // 3) título com coroa entre colchetes
+  b += sk(cx - 60, 350, text('CRAQUE', 0, 0, { font: F.popBold, size: 104, anchor: 'middle', fill: '#FFFFFF' }));
+  const kx = 818, ky = 300;
+  b += `<g fill="none" stroke="${gold}" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"><path d="M${kx - 66} ${ky + 34} L${kx - 56} ${ky - 30} L${kx - 24} ${ky + 4} L${kx + 4} ${ky - 56} L${kx + 30} ${ky + 4} L${kx + 64} ${ky - 30} L${kx + 56} ${ky + 34} Z"/><path d="M${kx - 66} ${ky + 50} H${kx + 56}"/></g>`;
+  b += sk(cx, 462, text('DA RODADA', 0, 0, { font: F.popBold, size: 110, anchor: 'middle', fill: 'url(#crT)' }));
+  for (const sg of [-1, 1]) { const x = cx + sg * 372; b += `<path d="M${x - sg * 22} 290 H${x} V476 H${x - sg * 22}" fill="none" stroke="${acc}" stroke-width="7"/>`; }
+  const sub = p.goals || p.assists ? 'DESTAQUE EM GOLS E ASSISTÊNCIAS' : `NOTA ${String(p.rating).replace('.', ',')} NA RODADA`;
+  b += sk(cx, 516, text(sub, 0, 0, { font: F.popBold, size: 27, anchor: 'middle', fill: '#FFFFFF', tracking: 0.1 }), -8);
+  // 4) bola estrelada luminosa atrás do escudo
+  b += `<circle cx="${cx}" cy="730" r="250" fill="url(#crB)"/>`;
+  if (icon) b += `<image href="${icon}" x="${cx - 190}" y="544" width="380" height="380" preserveAspectRatio="xMidYMid meet" opacity="${uel ? 0.35 : 0.42}"/>`;
+  // 5) cards de gols e assistências (borda interna inclinada)
+  const statCard = (right: boolean) => {
+    const xo = right ? W - 60 : 60, xi = right ? W - 404 : 404, yT = 664, yB = 938, sl = right ? 50 : -50;
+    const d = `M${xo + (right ? -24 : 24)} ${yT} H${xi + (right ? 0 : 0)} L${xi + sl} ${yB} H${xo + (right ? -24 : 24)} Q${xo} ${yB} ${xo} ${yB - 24} V${yT + 24} Q${xo} ${yT} ${xo + (right ? -24 : 24)} ${yT} Z`;
+    let o = `<path d="${d}" fill="none" stroke="${uel ? '#FF7A1A' : '#3D8BFF'}" stroke-width="12" opacity="0.4" filter="url(#crGl)"/><path d="${d}" fill="url(#crP)" stroke="${edge}" stroke-width="2.5"/>`;
+    const mx = right ? W - 60 - 150 : 60 + 150;
+    if (!right) o += trSoccerBall(mx, 716, 24);
+    else o += `<g transform="translate(${mx} 716)"><path d="M-34 8 Q-36 -4 -26 -8 L-6 -14 Q4 -26 14 -22 L22 -12 Q34 -6 34 4 L34 10 Q34 14 28 14 H-30 Q-34 14 -34 8 Z" fill="#FFFFFF"/><path d="M-4 -12 L4 -4 M4 -16 L12 -8" stroke="${navy}" stroke-width="2.5"/>${[-24, -10, 6, 20].map((sx) => `<rect x="${sx}" y="14" width="6" height="7" rx="1.5" fill="#FFFFFF"/>`).join('')}</g>`;
+    o += text(right ? 'ASSISTÊNCIAS' : 'GOLS', mx, 772, { font: F.black, size: right ? 34 : 36, anchor: 'middle', fill: '#FFFFFF', tracking: 0.02 });
+    o += `<rect x="${mx - 110}" y="792" width="220" height="2" fill="${edge}" opacity="0.7"/>`;
+    o += sk(mx, 910, text(String(right ? p.assists : p.goals), 0, 0, { font: F.popBold, size: 130, anchor: 'middle', fill: '#FFFFFF' }), -6);
+    return o;
+  };
+  b += statCard(false) + statCard(true);
+  // 6) escudo gigante
+  b += crest(p.crest, p.club, cx, 790, 300);
+  // 7) placa do nome
+  const nm = up(p.name);
+  b += `<rect x="183" y="944" width="${W - 366}" height="92" rx="46" fill="none" stroke="${gold}" stroke-width="10" opacity="0.35" filter="url(#crGl)"/><rect x="183" y="944" width="${W - 366}" height="92" rx="46" fill="${uel ? '#140D09' : '#071351'}" stroke="url(#crG)" stroke-width="3.5"/>`;
+  b += sk(cx, 1010, text(nm, 0, 0, { font: F.popBold, size: Math.min(58, (W - 460) / width(nm, F.popBold, 1)), anchor: 'middle', fill: '#FFFFFF' }));
+  // 8) escudete com a bola estrelada, louros e faixa dourada
+  const shD = `M${cx - 190} 1078 H${cx + 190} L${cx} 1222 Z`;
+  b += `<path d="${shD}" fill="${uel ? '#140D09' : '#061250'}" stroke="url(#crG)" stroke-width="4" stroke-linejoin="round"/>`;
+  if (icon) b += `<image href="${icon}" x="${cx - 34}" y="1118" width="68" height="68" preserveAspectRatio="xMidYMid meet"/>`;
+  for (const sg of [-1, 1]) {
+    const bx = cx + sg * 300, by0 = 1196;
+    const P = (t: number) => ({ x: bx + sg * (40 * Math.sin(t * 1.7) + t * 30), y: by0 - t * 120 });
+    let d = '';
+    for (let k = 0; k <= 14; k++) { const q = P(k / 14); d += `${k ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`; }
+    b += `<path d="${d}" fill="none" stroke="url(#crG)" stroke-width="4"/>`;
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 7, q = P(t), q2 = P(t + 0.02), ang = (Math.atan2(q2.y - q.y, q2.x - q.x) * 180) / Math.PI;
+      for (const side of [-1, 1]) b += `<ellipse cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" rx="15" ry="6" fill="url(#crG)" transform="rotate(${(ang + side * 40).toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}) translate(12 0)"/>`;
+    }
+  }
+  const rb = `M${cx - 272} 1050 L${cx + 272} 1050 L${cx + 296} 1120 L${cx - 296} 1120 Z`;
+  b += `<path d="M${cx - 296} 1062 L${cx - 330} 1080 L${cx - 306} 1102 L${cx - 330} 1124 L${cx - 280} 1124 Z" fill="#C8900F"/><path d="M${cx + 296} 1062 L${cx + 330} 1080 L${cx + 306} 1102 L${cx + 330} 1124 L${cx + 280} 1124 Z" fill="#C8900F"/>`;
+  b += `<path d="${rb}" fill="url(#crG)" stroke="#FFF0A8" stroke-width="2"/>`;
+  b += sk(cx, 1102, text('CRAQUE DA RODADA', 0, 0, { font: F.black, size: 50, anchor: 'middle', fill: '#141414', tracking: 0.02 }));
+  // 9) rodapé
+  const fy = 1244;
+  b += `<rect x="0" y="${fy}" width="${W}" height="${H - fy}" fill="${navy}" opacity="0.92"/><rect x="0" y="${fy}" width="${W}" height="3" fill="${acc}" opacity="0.8"/>`;
+  const yF = fy + (H - fy) / 2 + 9;
+  b += text(`DIVISÃO ${dv} · TEMPORADA ${season}`, 74, yF, { font: F.popBold, size: 22, fill: '#FFFFFF' });
+  b += text(up(handle), W - 74, yF, { font: F.popBold, size: 22, anchor: 'end', fill: '#FFFFFF' });
+  if (icon) b += `<image href="${icon}" x="${cx - 34}" y="${fy + 19}" width="68" height="68" preserveAspectRatio="xMidYMid meet"/>`;
+  for (const sx of [cx - 106, cx + 106]) b += `<rect x="${sx - 1.5}" y="${fy + 24}" width="3" height="58" fill="${acc}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
+}
 function destaqueUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boolean, comp: string): string {
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   const gold = '#FFD23F';
@@ -5498,7 +5597,9 @@ export function artworkSvg(spec: ArtSpec): string {
       const dv = spec.division ?? null;
       const uel = dv === '2' || (!dv && th === 'uel');
       const comp = dv ? (uel ? 'Europa League' : 'Champions League') : br?.title ?? 'Champions League';
-      return spec.kind === 'timeRodada' ? timeRodadaV4Art(spec, uel, comp) : destaqueUefaArt(spec, uel, comp);
+      if (spec.kind === 'timeRodada') return timeRodadaV4Art(spec, uel, comp);
+      if (/^craque da rodada/i.test(spec.kicker)) return craqueRodadaUefaArt(spec, uel, br?.handle ?? '');
+      return destaqueUefaArt(spec, uel, comp);
     }
   }
   if (spec.kind === 'reforcos_clube') return reforcosClubeArt(spec);
