@@ -1268,7 +1268,8 @@ function trCardV4(p: TrPlayer, x: number, y: number, w: number, h: number, uel: 
 }
 function timeRodadaV4Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boolean, comp: string): string {
   const up = (x: string) => x.toLocaleUpperCase('pt-BR');
-  const WW = 1080, HH = 1182, cx = WW / 2;
+  const tm = s.coachLine?.match(/@([^(]+?)\s*\((\d+)/);
+  const WW = 1080, HH = tm ? 1334 : 1182, cx = WW / 2;
   const acc = uel ? '#FF7A1A' : '#38D6FF', edge = uel ? '#FF8A2B' : '#5FA8FF', panel = uel ? '#120D0A' : '#07185A', pill = uel ? '#1E140E' : '#0C2480';
   let b = `<defs><radialGradient id="v4bg" cx="${cx}" cy="560" r="820" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${uel ? '#1E140E' : '#102C92'}"/><stop offset="0.6" stop-color="${uel ? '#0C0907' : '#071A63'}"/><stop offset="1" stop-color="${uel ? '#040303' : '#030A30'}"/></radialGradient>
     <radialGradient id="v4sp" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.3" stop-color="${uel ? '#FFC58A' : '#BFE4FF'}" stop-opacity="0.6"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
@@ -1360,6 +1361,32 @@ function timeRodadaV4Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boole
     b += `<g transform="translate(${ccx} ${by + 80})">${ic}</g>` + text(lb, ccx, by + 124, { font: F.popBold, size: 17, anchor: 'middle', fill: '#FFFFFF', maxWidth: cw - 8 }) + text(v, ccx, by + 184, { font: F.black, size: 60, anchor: 'middle', fill: '#FFFFFF' });
     if (i) b += `<rect x="${nX + 18 + cw * i}" y="${by + 60}" width="1.5" height="138" fill="#FFFFFF" opacity="0.2"/>`;
   });
+  // técnico da rodada: clube com mais jogadores na seleção
+  if (tm) {
+    const cnt = new Map<string, { n: number; p: (typeof s.players)[number] }>();
+    for (const p of s.players) { const e = cnt.get(p.club); if (e) e.n++; else cnt.set(p.club, { n: 1, p }); }
+    const top = [...cnt.values()].sort((a, c) => c.n - a.n)[0]?.p;
+    const ty = by + bh + 34, th = 112, tX = 14, tW = WW - 28;
+    b += `<rect x="${tX}" y="${ty}" width="${tW}" height="${th}" rx="20" fill="${panel}" opacity="0.95" stroke="${edge}" stroke-width="2.5"/><rect x="${tX}" y="${ty}" width="${tW}" height="${th}" rx="20" fill="none" stroke="${edge}" stroke-width="8" opacity="0.2" filter="url(#v4gl)"/>`;
+    // selo do rótulo com apito
+    const lw = 330, lx = cx - lw / 2;
+    b += `<rect x="${lx}" y="${ty - 20}" width="${lw}" height="40" rx="20" fill="${pill}" stroke="${edge}" stroke-width="2"/>`;
+    b += `<g transform="translate(${lx + 34} ${ty})"><circle cx="-4" cy="3" r="9" fill="none" stroke="${acc}" stroke-width="3.5"/><path d="M1 -6 H16 V1 H4" fill="none" stroke="${acc}" stroke-width="3.5" stroke-linejoin="round"/><circle cx="-4" cy="3" r="2.5" fill="${acc}"/></g>`;
+    b += text('TÉCNICO DA RODADA', lx + 58, ty + 7, { font: F.popBold, size: 20, fill: '#FFFFFF', tracking: 0.02 });
+    const mY = ty + th / 2 + 8;
+    if (top) {
+      const [k1] = top.colors ?? ['#1F3A8A', '#FFFFFF'];
+      b += `<defs><radialGradient id="v4tc" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${k1}" stop-opacity="0.85"/><stop offset="1" stop-color="${k1}" stop-opacity="0"/></radialGradient></defs><circle cx="${tX + 80}" cy="${mY}" r="56" fill="url(#v4tc)"/>`;
+      b += crest(top.crest, top.club, tX + 80, mY, 74);
+    }
+    b += text(`@${up(tm[1]!.trim())}`, tX + 146, mY + 2, { font: F.black, size: 44, fill: '#FFFFFF', maxWidth: 480 });
+    if (top) b += text(up(top.club), tX + 148, mY + 32, { font: F.popBold, size: 19, fill: acc, maxWidth: 480 });
+    // quantos jogadores dele entraram
+    const rx = tX + tW - 300;
+    b += `<rect x="${rx}" y="${ty + 22}" width="280" height="${th - 36}" rx="14" fill="#000000" opacity="0.28" stroke="${edge}" stroke-opacity="0.5" stroke-width="1.5"/>`;
+    b += text(tm[2]!, rx + 62, ty + 90, { font: F.black, size: 64, anchor: 'middle', fill: acc });
+    b += text(Number(tm[2]) === 1 ? 'JOGADOR' : 'JOGADORES', rx + 112, ty + 62, { font: F.popBold, size: 20, fill: '#FFFFFF' }) + text('NA SELEÇÃO', rx + 112, ty + 88, { font: F.popBold, size: 20, fill: '#FFFFFF' });
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WW}" height="${HH}" viewBox="0 0 ${WW} ${HH}">${b}</svg>`;
 }
 
