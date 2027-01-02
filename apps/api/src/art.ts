@@ -1515,24 +1515,51 @@ function craqueRodadaUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boo
   const season = s.footer.match(/Temporada\s+(\d+)/i)?.[1] ?? '1';
   const dv = s.division ?? (uel ? '2' : '1');
   let b = '';
-  // fundo: estádio com gramado embaixo, azul-marinho, e pontas estreladas de luz no alto
-  if (!uel) {
-    b += uclPhoto('crr', W, H, 1, 0.2) ?? uefaBackdrop(false, 'crr', { frame: false });
-    b += `<defs><linearGradient id="crN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${navy}" stop-opacity="0.92"/><stop offset="0.38" stop-color="${navy}" stop-opacity="0.45"/><stop offset="0.62" stop-color="${navy}" stop-opacity="0.2"/><stop offset="0.85" stop-color="${navy}" stop-opacity="0.8"/><stop offset="1" stop-color="${navy}" stop-opacity="0.96"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#crN)"/>`;
-  } else b += uefaBackdrop(true, 'crr', { frame: false });
+  // fundo: estádio noturno iluminado — refletores nas laterais, gramado nas bordas, pontas de luz da bola estrelada no alto
+  const L1 = uel ? '#FF8A3D' : '#3D9BFF', L2 = uel ? '#FFC27A' : '#9FD4FF', deep = uel ? '#120A05' : '#020B3A';
   b += `<defs>
-    <linearGradient id="crSw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${uel ? '#FF8A3D' : '#3D8BFF'}" stop-opacity="0.55"/><stop offset="1" stop-color="${uel ? '#FF8A3D' : '#3D8BFF'}" stop-opacity="0"/></linearGradient>
+    <radialGradient id="crBg" cx="0.5" cy="0.55" r="0.7"><stop offset="0" stop-color="${uel ? '#3A1C08' : '#0A2FA0'}" stop-opacity="0.7"/><stop offset="0.6" stop-color="${uel ? '#1A0D05' : '#041566'}" stop-opacity="0.82"/><stop offset="1" stop-color="${deep}" stop-opacity="0.96"/></radialGradient>
+    <linearGradient id="crSw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L2}" stop-opacity="0.95"/><stop offset="0.5" stop-color="${L1}" stop-opacity="0.55"/><stop offset="1" stop-color="${L1}" stop-opacity="0"/></linearGradient>
+    <linearGradient id="crGr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F8A3A" stop-opacity="0"/><stop offset="0.4" stop-color="#2FA24A" stop-opacity="0.75"/><stop offset="1" stop-color="#0E4A1E" stop-opacity="0.2"/></linearGradient>
+    <linearGradient id="crStd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#2A1408' : '#0A2A8A'}" stop-opacity="0"/><stop offset="1" stop-color="${uel ? '#5A2A10' : '#1A4FD0'}" stop-opacity="0.55"/></linearGradient>
+    <filter id="crBl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="crBl2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter></defs>`;
+  { const ph = !uel ? brandAsset('ucl-bg2.jpg', 'image/jpeg') : null; b += `<rect width="${W}" height="${H}" fill="${deep}"/>`; if (ph) b += `<image href="${ph}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`; }
+  b += `<rect width="${W}" height="${H}" fill="url(#crBg)"/>`;
+  // arquibancadas (faixas curvas com pontinhos de torcida) nas laterais
+  for (const sg of [-1, 1]) {
+    const x0 = sg < 0 ? 0 : W;
+    b += `<path d="M${x0} 380 Q${x0 - sg * -260} 520 ${x0 - sg * -300} 700 L${x0} 720 Z" fill="url(#crStd)"/>`;
+    for (let r2 = 0; r2 < 6; r2++) for (let k = 0; k < 16; k++) {
+      const t = k / 15, yy = 470 + r2 * 34 + t * 60, xx = x0 + sg * -1 * (t * (190 - r2 * 8));
+      b += `<circle cx="${xx.toFixed(1)}" cy="${yy.toFixed(1)}" r="1.6" fill="${L2}" opacity="${(0.25 + ((k * 7 + r2 * 3) % 5) * 0.08).toFixed(2)}"/>`;
+    }
+    // gramado nas bordas
+    b += `<path d="M${x0} 690 L${x0 + sg * -1 * 250} 700 L${x0 + sg * -1 * 110} 820 L${x0} 830 Z" fill="url(#crGr)"/>`;
+    // refletores: fileiras de luzes brilhantes
+    for (const [ly, n, len] of [[290, 7, 150], [330, 6, 120]] as Array<[number, number, number]>) {
+      const lx0 = sg < 0 ? 8 : W - 8 - len;
+      b += `<rect x="${lx0 - 10}" y="${ly - 14}" width="${len + 20}" height="28" fill="${L1}" opacity="0.55" filter="url(#crBl)"/>`;
+      for (let k = 0; k < n; k++) { const lx = lx0 + (k + 0.5) * (len / n), dy = (sg < 0 ? k : n - k) * 3; b += `<rect x="${(lx - 7).toFixed(1)}" y="${ly - 5 + dy}" width="14" height="9" rx="2" fill="#FFFFFF"/>`; }
+    }
+  }
+  // pontas de luz no alto (gomos curvos da bola estrelada)
+  const petal = (x: number, y: number, r: number, rot: number, op: number) => {
+    // gomo da bola estrelada: triângulo de lados côncavos, ponta para o centro
+    const P = (a: number, k: number) => `${(x + Math.cos(a + rot) * r * k).toFixed(1)} ${(y + Math.sin(a + rot) * r * k).toFixed(1)}`;
+    const d = `M${P(0, 1)} Q${P(0.55, 0.55)} ${P(0.95, 0.9)} Q${P(0.62, 0.3)} ${P(-0.95, 0.9)} Q${P(-0.55, 0.55)} ${P(0, 1)} Z`;
+    return `<path d="${d}" fill="url(#crSw)" opacity="${op}"/><path d="${d}" fill="none" stroke="${L2}" stroke-width="3" opacity="${Math.min(1, op + 0.15)}"/>`;
+  };
+  b += petal(70, -30, 300, 0.75, 0.75) + petal(W - 70, -30, 300, 2.4, 0.75) + petal(cx - 260, -150, 250, 1.35, 0.35) + petal(cx + 260, -150, 250, 1.8, 0.35);
+  // vinheta para o texto respirar
+  b += `<defs><radialGradient id="crV" cx="0.5" cy="0.35" r="0.55"><stop offset="0" stop-color="${deep}" stop-opacity="0.55"/><stop offset="1" stop-color="${deep}" stop-opacity="0"/></radialGradient></defs><ellipse cx="${cx}" cy="330" rx="460" ry="260" fill="url(#crV)"/>`;
+  b += `<defs>
     <linearGradient id="crT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${acc}"/><stop offset="1" stop-color="${acc2}"/></linearGradient>
-    <linearGradient id="crP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1E1510' : '#0B1D6E'}" stop-opacity="0.92"/><stop offset="1" stop-color="${uel ? '#0C0806' : '#061250'}" stop-opacity="0.95"/></linearGradient>
+    <linearGradient id="crP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#1E1510' : '#0A1A5E'}" stop-opacity="0.94"/><stop offset="1" stop-color="${uel ? '#0C0806' : '#050E40'}" stop-opacity="0.96"/></linearGradient>
     <linearGradient id="crG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE36E"/><stop offset="1" stop-color="#F2B01E"/></linearGradient>
     <radialGradient id="crB" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${uel ? '#FF7A1A' : '#3D8BFF'}" stop-opacity="0.75"/><stop offset="0.6" stop-color="${uel ? '#FF7A1A' : '#2A63FF'}" stop-opacity="0.25"/><stop offset="1" stop-color="${uel ? '#FF7A1A' : '#2A63FF'}" stop-opacity="0"/></radialGradient>
-    <filter id="crGl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>`;
-  // pontas de luz no alto (formas de estrela em curva, como na bola estrelada)
-  for (const [x, y, r, rot] of [[120, 40, 210, 0.3], [W - 110, 30, 230, -0.2], [cx + 250, -40, 160, 0.6]] as Array<[number, number, number, number]>) {
-    let d = '';
-    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.5 : r; d += `${k ? 'L' : 'M'}${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`; }
-    b += `<path d="${d}Z" fill="url(#crSw)" opacity="0.45" stroke="${edge}" stroke-opacity="0.35" stroke-width="2"/>`;
-  }
+    <filter id="crGl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="crO" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="9" result="d"/><feFlood flood-color="#FFD23F"/><feComposite in2="d" operator="in" result="g"/><feGaussianBlur in="g" stdDeviation="14" result="gb"/><feMorphology in="SourceAlpha" operator="dilate" radius="4" result="d2"/><feFlood flood-color="#FFF3B0"/><feComposite in2="d2" operator="in" result="g2"/><feMerge><feMergeNode in="gb"/><feMergeNode in="gb"/><feMergeNode in="g"/><feMergeNode in="g2"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
   const sk = (x: number, y: number, inner: string, k = -10) => `<g transform="translate(${x} ${y}) skewX(${k})">${inner}</g>`;
   // 1) logo
   const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
@@ -1569,12 +1596,10 @@ function craqueRodadaUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boo
   };
   b += statCard(false) + statCard(true);
   // 6) moldura dourada em forma de escudo, louros ao lado e escudo gigante
-  const shT = 522, shB = 918, shW = 166;
-  const sh = `M${cx - shW + 30} ${shT} Q${cx} ${shT - 14} ${cx + shW - 30} ${shT} Q${cx + shW} ${shT + 4} ${cx + shW} ${shT + 40} V${shT + 190} Q${cx + shW - 10} ${shB - 90} ${cx} ${shB} Q${cx - shW + 10} ${shB - 90} ${cx - shW} ${shT + 190} V${shT + 40} Q${cx - shW} ${shT + 4} ${cx - shW + 30} ${shT} Z`;
-  b += `<path d="${sh}" fill="none" stroke="${gold}" stroke-width="18" opacity="0.5" filter="url(#crGl)"/><path d="${sh}" fill="${uel ? '#140D09' : '#071351'}" fill-opacity="0.85" stroke="url(#crG)" stroke-width="6"/>`;
-  b += crest(p.crest, p.club, cx, 716, 340);
+  if (p.crest) { const hh = 380, ww = hh * 0.86; b += `<image href="${p.crest}" x="${cx - ww / 2}" y="${716 - hh / 2}" width="${ww}" height="${hh}" preserveAspectRatio="xMidYMid meet" filter="url(#crO)"/>`; }
+  else b += crest(null, p.club, cx, 716, 340);
   for (const sg of [-1, 1]) {
-    const bx = cx + sg * 138, by0 = 912;
+    const bx = cx + sg * 150, by0 = 916;
     const P = (t: number) => ({ x: bx + sg * (46 * Math.sin(t * 1.6) + t * 36), y: by0 - t * 170 });
     let d = '';
     for (let k = 0; k <= 14; k++) { const q = P(k / 14); d += `${k ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`; }
@@ -1591,19 +1616,25 @@ function craqueRodadaUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boo
   b += sk(cx, ny + 66, text(nm, 0, 0, { font: F.popBold, size: Math.min(58, (nx1 - nx0 - 110) / width(nm, F.popBold, 1)), anchor: 'middle', fill: '#FFFFFF' }));
   // 8) faixa dourada curva + ponta em V
   b += `<path d="M${cx - 150} 1090 H${cx + 150} L${cx} 1168 Z" fill="${uel ? '#140D09' : '#061250'}" stroke="url(#crG)" stroke-width="4" stroke-linejoin="round"/>`;
-  const rb = `M${cx - 300} 1030 Q${cx} 1012 ${cx + 300} 1030 L${cx + 280} 1098 Q${cx} 1128 ${cx - 280} 1098 Z`;
-  b += `<path d="${rb}" fill="none" stroke="${gold}" stroke-width="10" opacity="0.35" filter="url(#crGl)"/><path d="${rb}" fill="url(#crG)" stroke="#FFF0A8" stroke-width="2"/>`;
-  b += sk(cx, 1084, text('CRAQUE DA RODADA', 0, 0, { font: F.black, size: 50, anchor: 'middle', fill: '#141414', tracking: 0.02 }));
-  // palco: arcos de luz no chão
-  for (let k = 0; k < 4; k++) b += `<ellipse cx="${cx}" cy="1250" rx="${300 + k * 120}" ry="${54 + k * 20}" fill="none" stroke="${edge}" stroke-width="${k ? 1.5 : 3}" opacity="${(0.55 - k * 0.12).toFixed(2)}"/>`;
-  // 9) rodapé
-  const fy = 1244;
-  b += `<rect x="0" y="${fy}" width="${W}" height="${H - fy}" fill="${navy}" opacity="0.92"/><rect x="0" y="${fy}" width="${W}" height="3" fill="${acc}" opacity="0.8"/>`;
-  const yF = fy + (H - fy) / 2 + 9;
-  b += text(`DIVISÃO ${dv} · TEMPORADA ${season}`, 74, yF, { font: F.popBold, size: 22, fill: '#FFFFFF' });
-  b += text(up(handle), W - 74, yF, { font: F.popBold, size: 22, anchor: 'end', fill: '#FFFFFF' });
-  if (icon) b += `<image href="${icon}" x="${cx - 34}" y="${fy + 19}" width="68" height="68" preserveAspectRatio="xMidYMid meet"/>`;
-  for (const sx of [cx - 106, cx + 106]) b += `<rect x="${sx - 1.5}" y="${fy + 24}" width="3" height="58" fill="${acc}"/>`;
+  b += `<path d="M${cx - 300} 1040 L${cx - 340} 1056 L${cx - 318} 1082 L${cx - 340} 1110 L${cx - 284} 1106 Z" fill="#B97F0A"/><path d="M${cx + 300} 1040 L${cx + 340} 1056 L${cx + 318} 1082 L${cx + 340} 1110 L${cx + 284} 1106 Z" fill="#B97F0A"/>`;
+  const rb = `M${cx - 300} 1040 Q${cx} 1000 ${cx + 300} 1040 L${cx + 284} 1106 Q${cx} 1068 ${cx - 284} 1106 Z`;
+  b += `<path d="${rb}" fill="none" stroke="${gold}" stroke-width="12" opacity="0.4" filter="url(#crGl)"/><path d="${rb}" fill="url(#crG)" stroke="#FFF0A8" stroke-width="2"/>`;
+  b += sk(cx, 1076, text('CRAQUE DA RODADA', 0, 0, { font: F.black, size: 50, anchor: 'middle', fill: '#141414', tracking: 0.02 }));
+  // palco: arcos de luz brilhantes e gomos da bola estrelada no chão
+  b += `<ellipse cx="${cx}" cy="1250" rx="520" ry="70" fill="${L1}" opacity="0.35" filter="url(#crBl)"/>`;
+  for (let k = 0; k < 4; k++) b += `<ellipse cx="${cx}" cy="1244" rx="${320 + k * 130}" ry="${48 + k * 22}" fill="none" stroke="${k ? L1 : L2}" stroke-width="${k ? 2 : 4}" opacity="${(0.9 - k * 0.18).toFixed(2)}"/>`;
+  b += petal(150, 1380, 260, -0.95, 0.5) + petal(W - 150, 1380, 260, -2.2, 0.5);
+  // 9) rodapé: grupo centralizado com separadores
+  const fy = 1256;
+  b += `<rect x="0" y="${fy}" width="${W}" height="${H - fy}" fill="${deep}" opacity="0.94"/><rect x="0" y="${fy}" width="${W}" height="3" fill="${acc}" opacity="0.9"/><rect x="0" y="${H - 6}" width="${W}" height="3" fill="${acc}" opacity="0.6"/>`;
+  const yF = fy + (H - fy) / 2 + 9, fl = `DIVISÃO ${dv} · TEMPORADA ${season}`, fr = up(handle);
+  const wl = width(fl, F.popBold, 22, 0.04), wr = width(fr, F.popBold, 22, 0.04), g = 34, ic2 = 60;
+  const tot = wl + g + 3 + g + ic2 + g + 3 + g + wr; let fx = cx - tot / 2;
+  b += text(fl, fx, yF, { font: F.popBold, size: 22, fill: '#FFFFFF', tracking: 0.04 }); fx += wl + g;
+  b += `<rect x="${fx}" y="${fy + 26}" width="3" height="46" fill="${acc}"/>`; fx += 3 + g;
+  if (icon) b += `<image href="${icon}" x="${fx}" y="${fy + 19}" width="${ic2}" height="${ic2}" preserveAspectRatio="xMidYMid meet"/>`; fx += ic2 + g;
+  b += `<rect x="${fx}" y="${fy + 26}" width="3" height="46" fill="${acc}"/>`; fx += 3 + g;
+  b += text(fr, fx, yF, { font: F.popBold, size: 22, fill: '#FFFFFF', tracking: 0.04 });
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 function destaqueUefaArt(s: Extract<ArtSpec, { kind: 'destaque' }>, uel: boolean, comp: string): string {
