@@ -1234,6 +1234,131 @@ function timeRodadaV3Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boole
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WW}" height="${HH}" viewBox="0 0 ${WW} ${HH}">${b}</svg>`;
 }
 
+/* ---------- Time da Rodada v4: layout único para Champions (azul/ciano) e Europa League (preto/laranja),
+ * cards em formato de escudo com o escudo do clube no lugar do rosto ---------- */
+function trCardV4(p: TrPlayer, x: number, y: number, w: number, h: number, uel: boolean, id: string): string {
+  const gold = p.craque, edge = gold ? TR_GOLD : uel ? '#FF8A2B' : '#6FA8FF';
+  const [c1] = p.colors ?? ['#1F3A8A', '#FFFFFF'];
+  const sh = h * 0.36, r = 14; // altura do "telhado"
+  const path = `M${x} ${y + h - r} V${y + sh + 6} Q${x} ${y + sh - 4} ${x + 8} ${y + sh - 12} L${x + w * 0.2} ${y + 10} Q${x + w * 0.24} ${y} ${x + w * 0.3} ${y} H${x + w * 0.7} Q${x + w * 0.76} ${y} ${x + w * 0.8} ${y + 10} L${x + w - 8} ${y + sh - 12} Q${x + w} ${y + sh - 4} ${x + w} ${y + sh + 6} V${y + h - r} Q${x + w} ${y + h} ${x + w - r} ${y + h} H${x + r} Q${x} ${y + h} ${x} ${y + h - r} Z`;
+  let b = `<defs><linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#231A14' : '#14308F'}"/><stop offset="1" stop-color="${uel ? '#0E0A08' : '#081656'}"/></linearGradient>
+    <radialGradient id="${id}g" cx="${x + w / 2}" cy="${y + h * 0.3}" r="${w * 0.5}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${c1}" stop-opacity="0.7"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${gold ? '#FFE27A' : uel ? '#FFB04A' : '#8CF0FF'}"/><stop offset="1" stop-color="${gold ? '#F2A900' : uel ? '#FF7A1A' : '#27BCEB'}"/></linearGradient>
+    <filter id="${id}gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs>`;
+  b += `<path d="${path}" fill="#000000" opacity="0.5" transform="translate(0 6)"/>`;
+  b += `<path d="${path}" fill="none" stroke="${edge}" stroke-width="${gold ? 10 : 7}" opacity="${gold ? 0.55 : 0.4}" filter="url(#${id}gl)"/>`;
+  b += `<path d="${path}" fill="url(#${id}f)"/><path d="${path}" fill="url(#${id}g)"/>`;
+  b += `<path d="${path}" fill="none" stroke="${edge}" stroke-width="${gold ? 3 : 2}"/>`;
+  // escudo no lugar do rosto
+  b += crest(p.crest, p.club, x + w / 2, y + h * 0.3, h * 0.42);
+  // nome + nota (grupo centralizado) entre filetes
+  const ry = y + h * 0.66, l1 = y + h * 0.56, l2 = y + h * 0.77;
+  b += `<rect x="${x + 12}" y="${l1}" width="${w - 24}" height="1.5" fill="${edge}" opacity="0.45"/><rect x="${x + 12}" y="${l2}" width="${w - 24}" height="1.5" fill="${edge}" opacity="0.45"/>`;
+  const name = p.name.toLocaleUpperCase('pt-BR'), fs = Math.min(20, w * 0.1);
+  const nw = Math.min(width(name, F.popBold, fs), w - 96), pw = 62, gw = nw + 8 + pw, gx = x + (w - gw) / 2;
+  b += text(name, gx, ry + fs * 0.36, { font: F.popBold, size: fs, fill: '#FFFFFF', maxWidth: w - 96 });
+  b += `<rect x="${gx + nw + 8}" y="${ry - 16}" width="${pw}" height="32" rx="16" fill="url(#${id}n)"/>` + text(trDec(p.rating), gx + nw + 8 + pw / 2, ry + 8, { font: F.popBold, size: 21, anchor: 'middle', fill: gold ? '#3A2600' : uel ? '#1A0B00' : '#04183F' });
+  // scouts
+  const sy = y + h * 0.885;
+  b += ballIcon(x + w * 0.3, sy, 9, '#FFFFFF') + text(`${p.goals}G`, x + w * 0.3 + 15, sy + 6, { font: F.popBold, size: 16, fill: '#FFFFFF', tracking: 0.08 });
+  b += trAssistIcon(x + w * 0.62, sy, 9, '#FFFFFF') + text(`${p.assists}A`, x + w * 0.62 + 15, sy + 6, { font: F.popBold, size: 16, fill: '#FFFFFF', tracking: 0.08 });
+  if (gold) b += trCrown(x + w / 2, y - 26, 34);
+  return b;
+}
+function timeRodadaV4Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boolean, comp: string): string {
+  const up = (x: string) => x.toLocaleUpperCase('pt-BR');
+  const WW = 1080, HH = 1250, cx = WW / 2;
+  const acc = uel ? '#FF7A1A' : '#38D6FF', edge = uel ? '#FF8A2B' : '#5FA8FF', panel = uel ? '#120D0A' : '#07185A', pill = uel ? '#1E140E' : '#0C2480';
+  let b = `<defs><radialGradient id="v4bg" cx="${cx}" cy="560" r="820" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${uel ? '#1E140E' : '#102C92'}"/><stop offset="0.6" stop-color="${uel ? '#0C0907' : '#071A63'}"/><stop offset="1" stop-color="${uel ? '#040303' : '#030A30'}"/></radialGradient>
+    <radialGradient id="v4sp" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.3" stop-color="${uel ? '#FFC58A' : '#BFE4FF'}" stop-opacity="0.6"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="v4ttl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#FFB04A' : '#9CF3FF'}"/><stop offset="1" stop-color="${uel ? '#FF6A13' : '#22BDEB'}"/></linearGradient>
+    <linearGradient id="v4fld" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${uel ? '#15110E' : '#0B2270'}" stop-opacity="0.92"/><stop offset="1" stop-color="${uel ? '#0A0807' : '#061450'}" stop-opacity="0.95"/></linearGradient>
+    <filter id="v4gl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+    <rect width="${WW}" height="${HH}" fill="url(#v4bg)"/>`;
+  // estádio: arquibancada e refletores nas laterais
+  for (const sd of [-1, 1]) {
+    const x0 = sd < 0 ? 0 : WW;
+    b += `<path d="M${x0} 230 L${x0 + sd * 160} 290 L${x0 + sd * 160} 660 L${x0} 720 Z" fill="${uel ? '#3A220F' : '#13307F'}" opacity="0.5"/>`;
+    for (let i = 0; i < 8; i++) b += `<circle cx="${x0 + sd * (26 + (i % 4) * 34)}" cy="${212 + Math.floor(i / 4) * 26 + (i % 4) * 7}" r="${11 - (i % 4) * 2}" fill="url(#v4sp)"/>`;
+  }
+  if (!uel) {
+    const st = (x: number, y2: number, r: number, rot: number, op: number) => { let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + rot + (k * Math.PI) / 5, rr = k % 2 ? r * 0.4 : r; d += `${k ? 'L' : 'M'}${(x + rr * Math.cos(a)).toFixed(1)} ${(y2 + rr * Math.sin(a)).toFixed(1)}`; } return `<path d="${d}Z" fill="#4F8BFF" fill-opacity="${op * 0.3}" stroke="#8FC8FF" stroke-opacity="${op}" stroke-width="3"/>`; };
+    b += st(-10, 10, 190, 0.3, 0.5) + st(WW + 20, 20, 210, -0.2, 0.5);
+  } else {
+    for (let i = 0; i < 5; i++) b += `<path d="M${-60 + i * 24} -20 L${220 + i * 24} -20 L${-60 + i * 24} ${240 - i * 10} Z" fill="#FF6A13" opacity="${0.22 - i * 0.035}"/><path d="M${WW + 60 - i * 24} -20 L${WW - 220 - i * 24} -20 L${WW + 60 - i * 24} ${240 - i * 10} Z" fill="#FF6A13" opacity="${0.22 - i * 0.035}"/>`;
+  }
+  // cabeçalho
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  if (logo) b += `<image href="${logo}" x="66" y="30" width="170" height="160" preserveAspectRatio="xMidYMid meet"/>`;
+  else {
+    if (icon) b += `<image href="${icon}" x="96" y="26" width="110" height="110" preserveAspectRatio="xMidYMid meet"/>`;
+    b += text(up(uel ? 'Europa' : 'Champions'), 151, 164, { font: F.popBold, size: 28, anchor: 'middle', fill: '#FFFFFF' }) + text('LEAGUE', 151, 192, { font: F.popBold, size: 28, anchor: 'middle', fill: '#FFFFFF' });
+  }
+  b += text(up(comp), cx, 38, { font: F.popMed, size: 17, anchor: 'middle', fill: '#FFFFFF', tracking: 0.45 });
+  b += `<g transform="translate(${cx} 100) skewX(-6)">${text('SELEÇÃO DA', 0, 0, { font: F.popBold, size: 60, anchor: 'middle', fill: '#FFFFFF' })}</g>`;
+  b += `<g transform="translate(${cx} 178) skewX(-6)">${text('RODADA', 0, 0, { font: F.popBold, size: 90, anchor: 'middle', fill: 'url(#v4ttl)' })}</g>`;
+  b += `<rect x="${cx - 136}" y="192" width="272" height="40" rx="20" fill="${pill}" stroke="${edge}" stroke-width="2"/>` + text(`RODADA ${s.round}`, cx, 220, { font: F.popBold, size: 22, anchor: 'middle', fill: uel ? '#FFE2C4' : '#BFF3FF', tracking: 0.3 });
+  const fx = WW - 262;
+  b += `<rect x="${fx}" y="112" width="206" height="76" rx="14" fill="${panel}" opacity="0.9" stroke="${edge}" stroke-width="2"/>`;
+  b += `<path d="M${fx + 18} 172 L${fx + 28} 130 L${fx + 76} 130 L${fx + 86} 172 Z M${fx + 52} 130 V172 M${fx + 42} 130 V138 H${fx + 62} V130 M${fx + 42} 172 V164 H${fx + 62} V172" fill="none" stroke="${uel ? '#FFC38A' : '#DDEBFF'}" stroke-width="2"/>`;
+  b += text('ESQUEMA', fx + 148, 142, { font: F.popBold, size: 15, anchor: 'middle', fill: '#DDEBFF', tracking: 0.06 }) + text(s.formation, fx + 148, 178, { font: F.popBold, size: 32, anchor: 'middle', fill: '#FFFFFF' });
+  // campo tático
+  const fT = 250, fB = 948, wT = 820, wB = 1040;
+  const xl = (y: number) => cx - (wT + ((wB - wT) * (y - fT)) / (fB - fT)) / 2, xr = (y: number) => WW - xl(y);
+  const L = (d: string) => `<path d="${d}" fill="none" stroke="${uel ? '#FF8A2B' : '#4F8BFF'}" stroke-width="8" opacity="0.35" filter="url(#v4gl)"/><path d="${d}" fill="none" stroke="${uel ? '#E8DCD0' : '#9CC8FF'}" stroke-width="2.2" opacity="${uel ? 0.55 : 0.85}"/>`;
+  b += `<path d="M${xl(fT)} ${fT} L${xr(fT)} ${fT} L${xr(fB)} ${fB} L${xl(fB)} ${fB} Z" fill="url(#v4fld)"/>`;
+  const mY = fT + (fB - fT) * 0.42, pbY = fB - 130, gaY = fB - 56;
+  b += L(`M${xl(fT)} ${fT} L${xr(fT)} ${fT} L${xr(fB)} ${fB} L${xl(fB)} ${fB} Z M${xl(fT + 50)} ${fT + 50} H${xr(fT + 50)} M${xl(mY)} ${mY} L${xr(mY)} ${mY} M${cx - 110} ${mY} A110 48 0 1 0 ${cx + 110} ${mY} A110 48 0 1 0 ${cx - 110} ${mY} M${cx - 290} ${fB} L${cx - 274} ${pbY} L${cx + 274} ${pbY} L${cx + 290} ${fB} M${cx - 160} ${fB} L${cx - 152} ${gaY} L${cx + 152} ${gaY} L${cx + 160} ${fB} M${cx - 96} ${pbY} A110 40 0 0 1 ${cx + 96} ${pbY} M${xl(fB) + 30} ${fB} A30 30 0 0 0 ${xl(fB)} ${fB - 28} M${xr(fB) - 30} ${fB} A30 30 0 0 1 ${xr(fB)} ${fB - 28}`);
+  // jogadores por formação
+  const rows = trRows(s.players), n = rows.length, ch = 160;
+  const firstY = fT + 28, lastY = fB - ch + 16;
+  let k = 0;
+  rows.forEach((row, ri) => {
+    const y = n === 1 ? firstY : firstY + ((lastY - firstY) * ri) / (n - 1);
+    const l = xl(y) + 10, r = xr(y) - 10, cnt = row.length, gap = 26;
+    const w = Math.min(212, (r - l - (cnt - 1) * gap) / cnt);
+    const x0 = cx - (cnt * w + (cnt - 1) * gap) / 2;
+    row.forEach((p, i) => { b += trCardV4(p, x0 + i * (w + gap), y, w, ch, uel, `c4${k++}`); });
+  });
+  // cards de resumo
+  const by = 994, bh = 236;
+  const cr = s.players.find((p) => p.craque) ?? s.players.slice().sort((a, c) => c.rating - a.rating)[0];
+  const notas = s.players.map((p) => p.rating).filter((x) => x > 0);
+  const media = notas.length ? notas.reduce((a, c) => a + c, 0) / notas.length : 0;
+  const gols = s.players.reduce((a, p) => a + p.goals, 0), ast = s.players.reduce((a, p) => a + p.assists, 0);
+  const cX = 14, cW = 640, nX = cX + cW + 14, nW = WW - nX - 14;
+  const box = (x: number, w: number) => `<rect x="${x}" y="${by}" width="${w}" height="${bh}" rx="20" fill="${panel}" opacity="0.95" stroke="${edge}" stroke-width="2.5"/><rect x="${x}" y="${by}" width="${w}" height="${bh}" rx="20" fill="none" stroke="${edge}" stroke-width="8" opacity="0.2" filter="url(#v4gl)"/>`;
+  b += box(cX, cW) + box(nX, nW);
+  // craque
+  b += `<rect x="${cX + 130}" y="${by - 20}" width="380" height="44" rx="22" fill="${pill}" stroke="${edge}" stroke-width="2"/>` + trCrown(cX + 170, by - 12, 34);
+  b += `<g transform="translate(${cX + 340} ${by + 10}) skewX(${uel ? -8 : 0})">${text('CRAQUE DA RODADA', 0, 0, { font: F.popBold, size: 22, anchor: 'middle', fill: '#FFFFFF', tracking: 0.02 })}</g>`;
+  if (cr) {
+    const hx = cX + 112, hy = by + 130, hr = 88;
+    const hex = Array.from({ length: 6 }, (_, i) => { const a = Math.PI / 6 + (i * Math.PI) / 3; return `${(hx + hr * Math.cos(a)).toFixed(1)} ${(hy + hr * Math.sin(a)).toFixed(1)}`; }).join(' L');
+    b += `<path d="M${hex} Z" fill="none" stroke="${TR_GOLD}" stroke-width="10" opacity="0.45" filter="url(#v4gl)"/><path d="M${hex} Z" fill="${uel ? '#1A120C' : '#0A1A5C'}" stroke="${TR_GOLD}" stroke-width="3"/>`;
+    b += crest(cr.crest, cr.club, hx, hy, 128);
+    b += text(up(cr.name), cX + 240, by + 86, { font: F.popBold, size: 40, fill: '#FFFFFF', maxWidth: 220 });
+    b += text(up(cr.club), cX + 240, by + 118, { font: F.popMed, size: 19, fill: uel ? '#E8DCD0' : '#38D6FF', maxWidth: 220 });
+    b += `<rect x="${cX + 240}" y="${by + 138}" width="150" height="60" rx="30" fill="${TR_GOLD}" stroke="#FFF0B0" stroke-width="2"/>` + text(trDec(cr.rating), cX + 315, by + 182, { font: F.popBold, size: 38, anchor: 'middle', fill: '#3A2600' });
+    b += `<rect x="${cX + 468}" y="${by + 44}" width="2" height="160" fill="${edge}" opacity="0.5"/>`;
+    b += `<rect x="${cX + 484}" y="${by + 44}" width="${cW - 500}" height="166" rx="14" fill="#000000" opacity="0.25" stroke="${edge}" stroke-opacity="0.4"/>`;
+    b += ballIcon(cX + 510, by + 84, 14, '#FFFFFF') + text('GOLS', cX + 586, by + 76, { font: F.popBold, size: 15, anchor: 'middle', fill: '#DDE6FF' }) + text(String(cr.goals), cX + 586, by + 112, { font: F.popBold, size: 32, anchor: 'middle', fill: '#FFFFFF' });
+    b += trAssistIcon(cX + 510, by + 166, 14, '#FFFFFF') + text('ASSISTÊNCIAS', cX + 586, by + 158, { font: F.popBold, size: 12, anchor: 'middle', fill: '#DDE6FF', maxWidth: 96 }) + text(String(cr.assists), cX + 586, by + 194, { font: F.popBold, size: 32, anchor: 'middle', fill: '#FFFFFF' });
+  }
+  // números da seleção
+  b += `<rect x="${nX + 70}" y="${by - 20}" width="${nW - 140}" height="44" rx="22" fill="${pill}" stroke="${edge}" stroke-width="2"/>` + text('NÚMEROS DA SELEÇÃO', nX + nW / 2, by + 9, { font: F.popBold, size: 19, anchor: 'middle', fill: '#FFFFFF' });
+  b += `<rect x="${nX + 18}" y="${by + 44}" width="${nW - 36}" height="170" rx="14" fill="#000000" opacity="0.25" stroke="${edge}" stroke-opacity="0.5" stroke-width="1.5"/>`;
+  const cw = (nW - 36) / 3;
+  const cells: Array<[string, string, string]> = [['GOLS', String(gols), ballIcon(0, 0, 15, '#FFFFFF')], ['ASSISTÊNCIAS', String(ast), trAssistIcon(0, 0, 15, '#FFFFFF')], ['MÉDIA DAS NOTAS', trDec(media), `<path d="M-12 12 V4 M-4 12 V-4 M4 12 V0 M12 12 V-12" stroke="#FFFFFF" stroke-width="4.5"/>`]];
+  cells.forEach(([lb, v, ic], i) => {
+    const ccx = nX + 18 + cw * (i + 0.5);
+    b += `<g transform="translate(${ccx} ${by + 80})">${ic}</g>` + text(lb, ccx, by + 124, { font: F.popBold, size: 14, anchor: 'middle', fill: '#DDE6FF', maxWidth: cw - 10 }) + text(v, ccx, by + 188, { font: F.popBold, size: 50, anchor: 'middle', fill: '#FFFFFF' });
+    if (i) b += `<rect x="${nX + 18 + cw * i}" y="${by + 60}" width="1.5" height="138" fill="#FFFFFF" opacity="0.2"/>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WW}" height="${HH}" viewBox="0 0 ${WW} ${HH}">${b}</svg>`;
+}
+
 function timeRodadaUefaArt(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boolean, comp: string): string {
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   const dec = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
@@ -4951,7 +5076,7 @@ export function artworkSvg(spec: ArtSpec): string {
       const dv = spec.division ?? null;
       const uel = dv === '2' || (!dv && th === 'uel');
       const comp = dv ? (uel ? 'Europa League' : 'Champions League') : br?.title ?? 'Champions League';
-      return spec.kind === 'timeRodada' ? timeRodadaV3Art(spec, uel, comp) : destaqueUefaArt(spec, uel, comp);
+      return spec.kind === 'timeRodada' ? timeRodadaV4Art(spec, uel, comp) : destaqueUefaArt(spec, uel, comp);
     }
   }
   if (spec.kind === 'reforcos_clube') return reforcosClubeArt(spec);
