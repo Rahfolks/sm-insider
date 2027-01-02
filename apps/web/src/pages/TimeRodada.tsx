@@ -128,7 +128,29 @@ export function TimeRodada() {
         {out && (
           <>
             <h2 className="h2" style={{ fontSize: 28 }}>{out.label ? `🏆 ${out.label}` : '⭐ Time da Rodada'}</h2>
-            {out.art && <img className="bl-art" src={out.art} alt={`Arte: ${out.label ?? 'Time da Rodada'}`} />}
+            {out.art && <img className="bl-art" src={out.art} alt={`Arte: ${out.label ?? 'Time da Rodada'}`} style={{ width: '100%', maxWidth: 540, height: 'auto', display: 'block' }} />}
+            {out.art && (
+              <button
+                className="btn sm"
+                style={{ marginTop: 8 }}
+                onClick={async () => {
+                  // baixa a arte em PNG (a URL assinada é de outro domínio, então passa por um blob)
+                  try {
+                    const blob = await (await fetch(out.art!)).blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${(out.label ?? 'Selecao da Rodada').replace(/[^\p{L}\p{N} _-]/gu, '')} R${d.data?.round ?? ''}.png`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 2000);
+                  } catch {
+                    window.open(out.art!, '_blank');
+                  }
+                }}
+              >⬇️ Baixar PNG</button>
+            )}
             <EditBody value={out.body} onChange={(v) => setOut({ ...out, body: v, edited: true })} />
             <button className="btn pri" onClick={enviar}><Icon k="send" s={16} /> Aprovar e escolher o grupo</button>
           </>
