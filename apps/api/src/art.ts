@@ -1896,7 +1896,7 @@ function resultHeadline(s: Extract<ArtSpec, { kind: 'confronto' }>): [string, st
   if (d === 2) return [`${up(win)} VENCE COM SOBRA`, 'E MANDA RECADO'];
   return [`${up(win)} VENCE`, 'NO DETALHE'];
 }
-function confrontoPostArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
+export function confrontoPostArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
   const uel = s.style === 'uel';
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   const cx = W / 2, acc = uel ? '#FF8A3D' : '#5FE0F0', deep = uel ? '#0A0A0B' : '#040B30';
@@ -2005,6 +2005,31 @@ export interface PreJogoUni {
   uel: boolean; kicker: string; headline: string; sub?: string | null;
   home: { name: string; crest: string | null; coach?: string | null }; away: { name: string; crest: string | null; coach?: string | null };
   chips: Array<{ text: string; gold?: boolean }>; date: string[]; footerL: string; footerR: string; venue?: string | null;
+  /** pós-jogo: placar no lugar do X, posse + público no painel da data e gols no painel dos técnicos */
+  post?: { hs: number; as: number; hp?: number | null; ap?: number | null; goals: [string[], string[]]; poss?: [number, number] | null; crowd?: string | null } | null;
+}
+/** Nome curto do clube para manchetes ("Manchester City" → "City", "SSC Napoli" → "Napoli"). */
+function clubShort(n: string): string {
+  const fixed: Record<string, string> = { 'Paris Saint-Germain': 'PSG', 'Internazionale': 'Inter', 'Brighton & Hove Albion': 'Brighton', 'Tottenham Hotspur': 'Tottenham', 'Atlético Madrid': 'Atlético', 'Borussia Dortmund': 'Dortmund', 'Bayern München': 'Bayern', 'Como 1907': 'Como' };
+  if (fixed[n]) return fixed[n]!;
+  const m = n.match(/^Manchester (City|United)$/);
+  if (m) return m[1]!;
+  return n.split(/\s+/).filter((w) => !/^(SSC|AC|AS|FC|CF|SS|BC|SC|AFC|CA)$/.test(w)).join(' ') || n;
+}
+function verdictChip(hs: number, as: number, hp?: number | null, ap?: number | null): string {
+  if (hs === as) return hp != null && ap != null ? 'Pênaltis' : 'Empate';
+  return Math.abs(hs - as) >= 3 ? 'Goleada' : 'Vitória';
+}
+/** Manchete e linha de apoio do pós-jogo, com tom provocativo. */
+function postCall(home: string, away: string, hs: number, as: number, hp?: number | null, ap?: number | null): [string, string] {
+  const H = clubShort(home), A = clubShort(away), d = Math.abs(hs - as);
+  const win = hs > as ? H : A, lose = hs > as ? A : H;
+  if (hs === as && hp != null && ap != null) { const w = hp > ap ? H : A, l = hp > ap ? A : H; return [`${w.toLocaleUpperCase('pt-BR')} NOS PÊNALTIS`, `${l} para na marca da cal`]; }
+  if (hs === as) return hs === 0 ? ['NINGUÉM FURA O BLOQUEIO', `${H} e ${A} ficam no zero`] : ['EMPATE COM GOSTO DE POUCO', `${H} e ${A} dividem os pontos`];
+  const W2 = win.toLocaleUpperCase('pt-BR');
+  if (d >= 3) return [`${W2} ATROPELA`, `${lose} sai goleado e vira piada no grupo`];
+  if (d === 2) return [`${W2} SOBRA EM CAMPO`, `${lose} não viu a cor da bola`];
+  return [`${W2} VENCE NO DETALHE`, `${lose} vai ter que ouvir a semana toda`];
 }
 export function preJogoUnificadoArt(s: PreJogoUni): string {
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
@@ -2039,7 +2064,11 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
   const card = `M${x0} ${y0} L${x1} ${y0} L${x1} ${yB - 60} Q ${x1 - 10} ${yB - 8} ${cx + 130} ${yB + 12} L${cx} ${yB + 44} L${cx - 130} ${yB + 12} Q ${x0 + 10} ${yB - 8} ${x0} ${yB - 60} Z`;
   b += `<path d="${card}" fill="url(#puC)" stroke="${uel ? '#FF8A3D' : '#9FB6FF'}" stroke-opacity="0.5" stroke-width="2" filter="url(#puSh)"/><rect x="${x0}" y="${y0 - 2}" width="${x1 - x0}" height="4" fill="url(#puE)"/>`;
   b += crest(s.home.crest, s.home.name, x0 + 190, 572, 220) + crest(s.away.crest, s.away.name, x1 - 190, 572, 220);
-  b += text('X', cx, 610, { font: F.black, size: 130, anchor: 'middle', fill: '#FFFFFF' });
+  if (s.post) {
+    const sc = `${s.post.hs} - ${s.post.as}`;
+    b += text(sc, cx, 614, { font: F.black, size: Math.min(140, 250 / Math.max(1, width(sc, F.black, 1))), anchor: 'middle', fill: '#FFFFFF' });
+    if (s.post.hp != null && s.post.ap != null) b += `<rect x="${cx - 74}" y="636" width="148" height="36" rx="18" fill="#000000" opacity="0.4" stroke="${acc}" stroke-width="1.5"/>` + text(`PÊN. ${s.post.hp} - ${s.post.ap}`, cx, 662, { font: F.black, size: 24, anchor: 'middle', fill: acc, tracking: 0.04 });
+  } else b += text('X', cx, 610, { font: F.black, size: 130, anchor: 'middle', fill: '#FFFFFF' });
   b += text(up(s.home.name), cx, 742, { font: F.black, size: 50, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 120 });
   b += text(`x ${up(s.away.name)}`, cx, 796, { font: F.black, size: 50, anchor: 'middle', fill: '#FFFFFF', maxWidth: x1 - x0 - 140 });
   // 5) etiquetas (PRÉ-JOGO · RODADA / DUELO)
@@ -2050,7 +2079,8 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
     b += text(up(c.text), x + cw[k]! / 2, 917, { font: F.black, size: 30, anchor: 'middle', fill: c.gold ? '#1A1A1A' : '#FFFFFF', tracking: 0.06 });
     x += cw[k]! + 14;
   });
-  // 6) data com marcadores, num painel escuro em destaque
+  // 6) data com marcadores, num painel escuro em destaque (no pós-jogo: posse de bola e público)
+  if (!s.post || !s.post.poss) {
   b += `<rect x="90" y="958" width="${W - 180}" height="100" rx="16" fill="#000000" opacity="0.38"/><rect x="90" y="958" width="8" height="100" rx="4" fill="${acc}"/><rect x="${W - 98}" y="958" width="8" height="100" rx="4" fill="${acc}"/>`;
   const ds = 54, gw = 46, ws = s.date.map((t) => width(up(t), F.black, ds));
   x = cx - (ws.reduce((a, c) => a + c, 0) + gw * (s.date.length - 1)) / 2;
@@ -2060,8 +2090,34 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
     if (k < s.date.length - 1) { b += `<rect x="${x + gw / 2 - 3}" y="984" width="6" height="30" fill="${acc}"/><rect x="${x + gw / 2 - 3}" y="996" width="14" height="6" fill="${acc}"/>`; x += gw; }
   });
   b += `<rect x="${cx - 90}" y="1050" width="180" height="6" rx="3" fill="url(#puU)"/>`;
-  // 7) duelo dos técnicos, em painel
-  if (s.home.coach || s.away.coach) {
+  } else {
+    const [ph, pa] = s.post.poss;
+    b += `<rect x="90" y="958" width="${W - 180}" height="100" rx="16" fill="#000000" opacity="0.38"/><rect x="90" y="958" width="8" height="100" rx="4" fill="${acc}"/><rect x="${W - 98}" y="958" width="8" height="100" rx="4" fill="${acc}"/>`;
+    b += text(s.post.crowd ? `POSSE DE BOLA  ·  PÚBLICO ${up(s.post.crowd)}` : 'POSSE DE BOLA', cx, 994, { font: F.black, size: 28, anchor: 'middle', fill: acc, tracking: 0.1 });
+    b += text(`${ph}%`, 140, 1040, { font: F.black, size: 46, fill: '#FFFFFF' }) + text(`${pa}%`, W - 140, 1040, { font: F.black, size: 46, anchor: 'end', fill: '#FFFFFF' });
+    const bx = 270, bw = W - 540, tot = Math.max(1, ph + pa), sp = bw * (ph / tot);
+    b += `<rect x="${bx}" y="1016" width="${bw}" height="22" rx="11" fill="#FFFFFF" opacity="0.18"/><rect x="${bx}" y="1016" width="${sp}" height="22" rx="11" fill="${uel ? '#FF6A13' : '#3DA5FF'}"/><rect x="${bx + sp}" y="1016" width="${bw - sp}" height="22" rx="11" fill="${uel ? '#FFD0A8' : '#FF5A7A'}"/><rect x="${bx + sp - 2}" y="1010" width="4" height="34" fill="#FFFFFF"/>`;
+  }
+  // 7) pós-jogo: autores dos gols de cada lado, no painel dos técnicos
+  if (s.post) {
+    b += `<rect x="90" y="1078" width="${W - 180}" height="132" rx="16" fill="#000000" opacity="0.38"/><rect x="${cx - 2}" y="1096" width="4" height="96" fill="${acc}" opacity="0.7"/>`;
+    const col = (list: string[], right: boolean, cr: string | null, nm: string) => {
+      let o = crest(cr, nm, right ? W - 146 : 146, 1144, 60);
+      const x = right ? W - 196 : 196, items = list.slice(0, 3);
+      if (!items.length) return o + text('SEM GOLS', x, 1156, { font: F.black, size: 30, anchor: right ? 'end' : 'start', fill: '#FFFFFF', opacity: 0.55 });
+      const fs = items.length >= 3 ? 27 : 32, gap = items.length >= 3 ? 34 : 42, y0 = 1144 - ((items.length - 1) * gap) / 2 + fs * 0.36;
+      items.forEach((g, k) => {
+        const t = up(g) + (k === 2 && list.length > 3 ? ` +${list.length - 3}` : '');
+        const tw = Math.min(width(t, F.black, fs), cx - 250);
+        const yy = y0 + k * gap;
+        b2 += right ? trSoccerBall(x - tw - 18, yy - fs * 0.34, 11) : trSoccerBall(x + 11, yy - fs * 0.34, 11);
+        o += text(t, right ? x : x + 30, yy, { font: F.black, size: fs, anchor: right ? 'end' : 'start', fill: '#FFFFFF', maxWidth: cx - 250 });
+      });
+      return o;
+    };
+    let b2 = '';
+    b += col(s.post.goals[0], false, s.home.crest, s.home.name) + col(s.post.goals[1], true, s.away.crest, s.away.name) + b2;
+  } else if (s.home.coach || s.away.coach) {
     b += `<rect x="90" y="1078" width="${W - 180}" height="132" rx="16" fill="#000000" opacity="0.38"/>`;
     b += crest(s.home.crest, s.home.name, 160, 1124, 62) + crest(s.away.crest, s.away.name, W - 160, 1124, 62);
     b += text(`@${s.home.coach ?? '—'}`, cx - 26, 1138, { font: F.black, size: 40, anchor: 'end', fill: '#FFFFFF', maxWidth: 290 });
@@ -2435,11 +2491,24 @@ export function chaveamentoV1Art(s: Extract<ArtSpec, { kind: 'chaveamento' }>): 
 }
 
 function confrontoArt(s: Extract<ArtSpec, { kind: 'confronto' }>): string {
-  if (s.hs !== null) return confrontoPostArt(s);
   const uel = s.style === 'uel';
   const parts = s.top.split('•').map((t) => t.trim()).filter(Boolean);
   const [wd, dm] = (parts[0] ?? '').split(/\s+/);
   const handle = (s as { brand?: Brand }).brand?.handle ?? '';
+  if (s.hs !== null && s.as !== null) {
+    const [hl, sub] = postCall(s.home.name, s.away.name, s.hs, s.as);
+    return preJogoUnificadoArt({
+      uel,
+      kicker: `${uel ? 'Europa League' : 'Champions League'} · Pós-jogo · Amistoso`,
+      headline: hl, sub,
+      home: { name: s.home.name, crest: s.home.crest ?? null, coach: s.home.coach },
+      away: { name: s.away.name, crest: s.away.crest ?? null, coach: s.away.coach },
+      chips: [{ text: 'Pós-jogo · Amistoso' }, { text: verdictChip(s.hs, s.as), gold: true }],
+      date: [wd, dm, parts[1] ?? 'Amistoso'].filter((x): x is string => !!x),
+      footerL: 'Pré-temporada', footerR: handle, venue: s.venue,
+      post: { hs: s.hs, as: s.as, goals: [s.home.goals, s.away.goals], poss: s.poss ?? null, crowd: s.crowd ?? null },
+    });
+  }
   return preJogoUnificadoArt({
     uel,
     kicker: `${uel ? 'Europa League' : 'Champions League'} · Pré-jogo · Amistoso`,
@@ -5332,6 +5401,28 @@ export function artworkSvg(spec: ArtSpec): string {
         footerL: `${spec.division} · Temporada ${spec.season}`,
         footerR: br.handle ?? '',
         venue: spec.venue,
+      });
+    }
+  }
+  // pós-jogo da rodada nas ligas Champions/Europa: mesmo layout, com placar, posse, público e gols
+  if (spec.kind === 'partida' && spec.mode === 'pos' && spec.score) {
+    const br = (spec as { brand?: Brand }).brand;
+    if (br?.theme === 'ucl' || br?.theme === 'uel') {
+      const uel = br.theme === 'uel' || /2|europa/i.test(spec.division);
+      const [hs, as] = spec.score;
+      const [hl, sub] = postCall(spec.home.name, spec.away.name, hs, as);
+      return preJogoUnificadoArt({
+        uel,
+        kicker: `${uel ? 'Europa League' : 'Champions League'} · Pós-jogo · Rodada ${spec.round}`,
+        headline: hl, sub,
+        home: { name: spec.home.name, crest: spec.home.crest, coach: spec.home.coach },
+        away: { name: spec.away.name, crest: spec.away.crest, coach: spec.away.coach },
+        chips: [{ text: `Pós-jogo · Rodada ${spec.round}` }, { text: verdictChip(hs, as), gold: true }],
+        date: [...dateSegs(spec.date), `Rodada ${spec.round}`],
+        footerL: `${spec.division} · Temporada ${spec.season}`,
+        footerR: br.handle ?? '',
+        venue: spec.venue,
+        post: { hs, as, goals: [spec.home.goals, spec.away.goals], poss: spec.poss ?? null, crowd: spec.crowd },
       });
     }
   }
