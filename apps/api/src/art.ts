@@ -2079,8 +2079,234 @@ export function preJogoUnificadoArt(s: PreJogoUni): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${b}</svg>`;
 }
 
+/* ---------- Chaveamento v2 (segue as referências): fase preliminar em retrato com cards de confronto, hexágonos dos
+ * classificados e a FINAL no palco; mata-mata em paisagem com oitavas nas pontas, quartas, semis, taça no centro,
+ * placar da final e o campeão. Taça desenhada (genérica), escudos no lugar de fotos. ---------- */
+function chTrophy(cx: number, top: number, h: number, uel: boolean, id: string): string {
+  const u = h / 100;
+  let t = `<defs><linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#7A6A60' : '#5C6FA6'}"/><stop offset="0.28" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="${uel ? '#D8CFC8' : '#B9C9F0'}"/><stop offset="0.72" stop-color="${uel ? '#6E5E55' : '#4A5C92'}"/><stop offset="1" stop-color="${uel ? '#EFE6DF' : '#E4ECFF'}"/></linearGradient>
+    <radialGradient id="${id}g" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${uel ? '#FF8A3D' : '#6FB2FF'}" stop-opacity="0.55"/><stop offset="1" stop-color="${uel ? '#FF8A3D' : '#6FB2FF'}" stop-opacity="0"/></radialGradient></defs>`;
+  t += `<ellipse cx="${cx}" cy="${top + 42 * u}" rx="${62 * u}" ry="${56 * u}" fill="url(#${id}g)"/>`;
+  // alças: grandes "orelhas" na Champions, discretas na Europa
+  const hw = uel ? 7 : 9;
+  if (uel) {
+    t += `<path d="M${cx - 20 * u} ${top + 14 * u} C ${cx - 36 * u} ${top + 10 * u}, ${cx - 38 * u} ${top + 34 * u}, ${cx - 16 * u} ${top + 40 * u}" fill="none" stroke="url(#${id}s)" stroke-width="${hw * u * 0.6}"/>`;
+    t += `<path d="M${cx + 20 * u} ${top + 14 * u} C ${cx + 36 * u} ${top + 10 * u}, ${cx + 38 * u} ${top + 34 * u}, ${cx + 16 * u} ${top + 40 * u}" fill="none" stroke="url(#${id}s)" stroke-width="${hw * u * 0.6}"/>`;
+  } else {
+    t += `<path d="M${cx - 24 * u} ${top + 8 * u} C ${cx - 60 * u} ${top - 14 * u}, ${cx - 62 * u} ${top + 46 * u}, ${cx - 14 * u} ${top + 46 * u}" fill="none" stroke="url(#${id}s)" stroke-width="${hw * u * 0.7}"/>`;
+    t += `<path d="M${cx + 24 * u} ${top + 8 * u} C ${cx + 60 * u} ${top - 14 * u}, ${cx + 62 * u} ${top + 46 * u}, ${cx + 14 * u} ${top + 46 * u}" fill="none" stroke="url(#${id}s)" stroke-width="${hw * u * 0.7}"/>`;
+  }
+  // copa, haste, nó e base
+  const bw = uel ? 20 : 27;
+  t += `<path d="M${cx - bw * u} ${top + 4 * u} H${cx + bw * u} C ${cx + bw * u} ${top + 36 * u}, ${cx + 12 * u} ${top + 52 * u}, ${cx + 5 * u} ${top + 58 * u} H${cx - 5 * u} C ${cx - 12 * u} ${top + 52 * u}, ${cx - bw * u} ${top + 36 * u}, ${cx - bw * u} ${top + 4 * u} Z" fill="url(#${id}s)"/>`;
+  t += `<ellipse cx="${cx}" cy="${top + 4 * u}" rx="${bw * u}" ry="${3.2 * u}" fill="#FFFFFF" opacity="0.9"/><ellipse cx="${cx}" cy="${top + 4.6 * u}" rx="${(bw - 2.5) * u}" ry="${2.2 * u}" fill="${uel ? '#5A4A40' : '#2C3C72'}"/>`;
+  t += `<rect x="${cx - 4 * u}" y="${top + 57 * u}" width="${8 * u}" height="${14 * u}" fill="url(#${id}s)"/><ellipse cx="${cx}" cy="${top + 64 * u}" rx="${8 * u}" ry="${3.4 * u}" fill="url(#${id}s)"/>`;
+  t += `<path d="M${cx - 9 * u} ${top + 71 * u} H${cx + 9 * u} L${cx + 18 * u} ${top + 86 * u} H${cx - 18 * u} Z" fill="url(#${id}s)"/><rect x="${cx - 22 * u}" y="${top + 86 * u}" width="${44 * u}" height="${10 * u}" rx="${1.5 * u}" fill="url(#${id}s)"/>`;
+  t += `<path d="M${cx - 16 * u} ${top + 10 * u} C ${cx - 15 * u} ${top + 30 * u}, ${cx - 8 * u} ${top + 44 * u}, ${cx - 3 * u} ${top + 52 * u}" fill="none" stroke="#FFFFFF" stroke-width="${1.6 * u}" opacity="0.65"/>`;
+  return t;
+}
+function chaveamentoV2Art(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
+  const uel = s.style === 'uel';
+  const up = (t: string) => t.toLocaleUpperCase('pt-BR');
+  const acc = uel ? '#FF8A3D' : '#5FE0F0', edge = uel ? '#FF9A4D' : '#5FA8FF', glowC = uel ? '#FF7A1A' : '#3D8BFF';
+  const panA = uel ? '#1C130D' : '#0C2478', panB = uel ? '#0B0806' : '#061452', pillF = uel ? '#1E140E' : '#0A1E6E';
+  const logo = !uel ? brandAsset('ucl-logo.png', 'image/png') : null;
+  const icon = brandAsset(uel ? 'uel-icon.png' : 'ucl-icon.png', 'image/png');
+  const defs = (id: string) => `<defs><linearGradient id="${id}p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${panA}" stop-opacity="0.92"/><stop offset="1" stop-color="${panB}" stop-opacity="0.94"/></linearGradient>
+    <linearGradient id="${id}t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="${uel ? '#FFD2AE' : '#BFD3FF'}"/></linearGradient>
+    <linearGradient id="${id}fin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${uel ? '#FF6A13' : '#3D8BFF'}"/><stop offset="0.5" stop-color="${uel ? '#FFC04A' : '#A86BFF'}"/><stop offset="1" stop-color="${uel ? '#FF6A13' : '#3D8BFF'}"/></linearGradient>
+    <linearGradient id="${id}gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE27A"/><stop offset="1" stop-color="#E3A21A"/></linearGradient>
+    <filter id="${id}gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter></defs>`;
+  // card com borda luminosa
+  const card = (id: string, x: number, y: number, w: number, h: number, rx = 16, stroke = edge) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="none" stroke="${glowC}" stroke-width="9" opacity="0.35" filter="url(#${id}gl)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="url(#${id}p)" stroke="${stroke}" stroke-width="2.2"/><rect x="${x + 10}" y="${y + 1.5}" width="${w - 20}" height="1.5" fill="#FFFFFF" opacity="0.35"/>`;
+  const pillBox = (x: number, y: number, w: number, h: number, label: string, size = 20) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${pillF}" stroke="${edge}" stroke-width="2"/>` + text(label, x + w / 2, y + h / 2 + size * 0.36, { font: F.popBold, size, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
+  const slant = (cx: number, y: number, w: number, h: number, label: string, size: number, color: string) => `<path d="M${cx - w / 2 + 18} ${y} H${cx + w / 2} L${cx + w / 2 - 18} ${y + h} H${cx - w / 2} Z" fill="${pillF}" stroke="${edge}" stroke-width="2"/>` + text(label, cx, y + h / 2 + size * 0.36, { font: F.popBold, size, anchor: 'middle', fill: color, tracking: 0.14 });
+  const wrap2 = (t: string, max: number, size: number): string[] => {
+    if (width(t, F.popBold, size) <= max || !t.includes(' ')) return [t];
+    const ws = t.split(' '); let best = [t];
+    for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), c = ws.slice(i).join(' '); if (Math.max(width(a, F.popBold, size), width(c, F.popBold, size)) < Math.max(...best.map((z) => width(z, F.popBold, size)))) best = [a, c]; }
+    return best;
+  };
+  const winnerOf = (t: { home: ChaveSide; away: ChaveSide; winner: 'home' | 'away' | null }) => (t.winner === 'home' ? t.home : t.winner === 'away' ? t.away : null);
+  type TieX = { home: ChaveSide; away: ChaveSide; hs: number | null; as: number | null; hp: number | null; ap: number | null; played: boolean; winner: 'home' | 'away' | null };
+  const dim = (on: boolean, inner: string) => (on ? `<g opacity="0.38">${inner}</g>` : inner);
+  const r16 = s.phases.find((p) => p.kind === 'r16');
+
+  if (!r16) {
+    // ================= RETRATO: fase preliminar =================
+    const id = 'c2p', WW = 1080, cx = 540;
+    const pre = s.phases.find((p) => p.kind === 'pre') ?? s.phases[0];
+    const ties = (pre?.ties ?? []).slice(0, 8) as TieX[];
+    const cw = 452, chh = 188, gx = 26, rowsT = Math.ceil(ties.length / 2);
+    const tY = 258, byY = tY + rowsT * (chh + 18) + 14;
+    const perRow = s.byes.length > 12 ? 8 : 6, byRows = Math.ceil(Math.min(s.byes.length, perRow * 2) / perRow);
+    const finY = byY + (s.byes.length ? 56 + byRows * 124 : 0) + 30;
+    const HH = Math.max(1182, finY + 246);
+    let b = defs(id) + uefaBackdrop(uel, id + 'bg', { w: WW, h: HH, focusY: 160, pick: 1, veil: 0.55, frame: false }) + `<defs><linearGradient id="${id}vb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${panB}" stop-opacity="0"/><stop offset="1" stop-color="${panB}" stop-opacity="0.9"/></linearGradient></defs><rect y="${HH * 0.55}" width="${WW}" height="${HH * 0.45}" fill="url(#${id}vb)"/>`;
+    // cabeçalho: logo, título, competição, taça
+    if (logo) b += `<image href="${logo}" x="62" y="34" width="176" height="166" preserveAspectRatio="xMidYMid meet"/>`;
+    else { if (icon) b += `<image href="${icon}" x="92" y="28" width="116" height="116" preserveAspectRatio="xMidYMid meet"/>`; b += text('EUROPA', 150, 170, { font: F.popBold, size: 28, anchor: 'middle', fill: '#FFFFFF' }) + text('LEAGUE', 150, 198, { font: F.popBold, size: 28, anchor: 'middle', fill: '#FFFFFF' }); }
+    b += chTrophy(962, 30, 176, uel, id + 'tr');
+    b += `<g transform="translate(548 128) skewX(-9)">${text('CHAVEAMENTO', 0, 0, { font: F.popBold, size: 70, anchor: 'middle', fill: `url(#${id}t)` })}</g>`;
+    b += slant(548, 140, 430, 46, up(s.comp), 24, acc);
+    if (pre) {
+      const dt = pre.date ? `${pre.date.slice(8, 10)}/${pre.date.slice(5, 7)}` : '';
+      const lb = up(pre.label), lw = width(lb, F.popBold, 24) + (dt ? width(dt, F.popMed, 24) + 48 : 0) + 64;
+      b += `<rect x="${562 - lw / 2}" y="196" width="${lw}" height="44" rx="22" fill="${pillF}" stroke="${edge}" stroke-width="2"/>`;
+      if (dt) {
+        const x0 = 562 - lw / 2 + 32;
+        b += text(lb, x0, 227, { font: F.popBold, size: 24, fill: '#FFFFFF' });
+        const sx = x0 + width(lb, F.popBold, 24) + 22;
+        b += `<rect x="${sx}" y="206" width="2" height="24" fill="#FFFFFF" opacity="0.6"/>` + text(dt, sx + 24, 227, { font: F.popMed, size: 24, fill: '#FFFFFF' });
+      } else b += text(lb, 562, 227, { font: F.popBold, size: 24, anchor: 'middle', fill: '#FFFFFF' });
+    }
+    // cards de confronto
+    ties.forEach((t, i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const x = col === 0 ? cx - gx / 2 - cw : cx + gx / 2, y = tY + row * (chh + 18);
+      b += card(id, x, y, cw, chh);
+      const hx = x + 112, ax = x + cw - 112, cy2 = y + 60;
+      b += dim(t.played && t.winner === 'away', crest(t.home.crest, t.home.name, hx, cy2, 92)) + dim(t.played && t.winner === 'home', crest(t.away.crest, t.away.name, ax, cy2, 92));
+      if (t.played && t.hs !== null && t.as !== null) {
+        b += text(`${t.hs} - ${t.as}`, x + cw / 2, cy2 + 16, { font: F.black, size: 50, anchor: 'middle', fill: '#FFFFFF' });
+        if (t.hp !== null && t.ap !== null) b += `<rect x="${x + cw / 2 - 52}" y="${cy2 + 28}" width="104" height="24" rx="12" fill="#000000" opacity="0.45" stroke="${edge}" stroke-width="1.2"/>` + text(`PÊN. ${t.hp}-${t.ap}`, x + cw / 2, cy2 + 45, { font: F.popBold, size: 14, anchor: 'middle', fill: acc });
+      } else b += `<g transform="translate(${x + cw / 2} ${cy2 + 14}) skewX(-10)">${text('VS', 0, 0, { font: F.popBold, size: 40, anchor: 'middle', fill: `url(#${id}t)` })}</g>`;
+      for (const [nm, nx] of [[t.home.name, hx], [t.away.name, ax]] as Array<[string, number]>) {
+        const ln = wrap2(up(nm), 196, 19);
+        ln.forEach((l, k) => { b += text(l, nx, y + (ln.length === 2 ? 128 + k * 19 : 136), { font: F.popBold, size: ln.length === 2 ? 17 : 19, anchor: 'middle', fill: '#FFFFFF', maxWidth: 206 }); });
+      }
+      b += `<rect x="${x + 16}" y="${y + chh - 34}" width="${cw - 32}" height="1.5" fill="${edge}" opacity="0.45"/>`;
+      if (t.home.coach || t.away.coach) {
+        b += text(t.home.coach ? `@${t.home.coach}` : '—', x + cw / 2 - 18, y + chh - 11, { font: F.popMed, size: 15, anchor: 'end', fill: '#DDE6FF', maxWidth: cw / 2 - 30 });
+        b += text('×', x + cw / 2, y + chh - 11, { font: F.popBold, size: 15, anchor: 'middle', fill: acc });
+        b += text(t.away.coach ? `@${t.away.coach}` : '—', x + cw / 2 + 18, y + chh - 11, { font: F.popMed, size: 15, fill: '#DDE6FF', maxWidth: cw / 2 - 30 });
+      }
+    });
+    // classificados direto, em hexágonos
+    if (s.byes.length) {
+      b += slant(cx, byY, 640, 44, `JÁ NAS OITAVAS SEM JOGAR (${s.byes.length})`, 25, '#FFFFFF');
+      const gap = perRow === 6 ? 128 : 112, r = perRow === 6 ? 60 : 52;
+      s.byes.slice(0, perRow * 2).forEach((sd, i) => {
+        const rw = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, s.byes.length - rw * perRow);
+        const hx = cx + (c - (inRow - 1) / 2) * gap, hy = byY + 56 + r + rw * 124;
+        let d = '';
+        for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 3; d += `${k ? 'L' : 'M'}${(hx + Math.cos(a) * r).toFixed(1)} ${(hy + Math.sin(a) * r).toFixed(1)}`; }
+        b += `<path d="${d}Z" fill="none" stroke="${glowC}" stroke-width="8" opacity="0.35" filter="url(#${id}gl)"/><path d="${d}Z" fill="url(#${id}p)" stroke="${edge}" stroke-width="2.2"/>`;
+        b += crest(sd.crest, sd.name, hx, hy, r * 1.08);
+      });
+    }
+    // palco da final
+    for (let i = 0; i < 4; i++) b += `<ellipse cx="${cx}" cy="${finY + 150}" rx="${240 + i * 90}" ry="${60 + i * 22}" fill="none" stroke="${edge}" stroke-width="${i ? 1.2 : 2.5}" opacity="${(0.5 - i * 0.1).toFixed(2)}"/>`;
+    if (icon) b += `<image href="${icon}" x="${cx - 48}" y="${finY}" width="96" height="96" preserveAspectRatio="xMidYMid meet"/>`;
+    const fx0 = cx - 180, fx1 = cx + 180, fyT = finY + 96, fh = 82;
+    const fp = `M${fx0 + 30} ${fyT} H${fx1 - 30} L${fx1} ${fyT + fh / 2} L${fx1 - 30} ${fyT + fh} H${fx0 + 30} L${fx0} ${fyT + fh / 2} Z`;
+    b += `<path d="${fp}" fill="none" stroke="url(#${id}fin)" stroke-width="12" opacity="0.5" filter="url(#${id}gl)"/><path d="${fp}" fill="url(#${id}p)" stroke="url(#${id}fin)" stroke-width="4"/>`;
+    b += `<g transform="translate(${cx} ${fyT + 60}) skewX(-9)">${text('FINAL', 0, 0, { font: F.popBold, size: 58, anchor: 'middle', fill: `url(#${id}t)` })}</g>`;
+    b += text('As oitavas são sorteadas pelo SM depois da fase preliminar', cx, HH - 24, { font: F.popMed, size: 19, anchor: 'middle', fill: '#FFFFFF', opacity: 0.9 });
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WW}" height="${HH}" viewBox="0 0 ${WW} ${HH}">${b}</svg>`;
+  }
+
+  // ================= PAISAGEM: mata-mata =================
+  const id = 'c2t', WW = 1536, HH = 1024, cx = WW / 2;
+  const qf = s.phases.find((p) => p.kind === 'qf'), sf = s.phases.find((p) => p.kind === 'sf'), fin = s.phases.find((p) => p.kind === 'final');
+  let b = defs(id) + uefaBackdrop(uel, id + 'bg', { w: WW, h: HH, focusY: 200, pick: 2, veil: 0.55, frame: false });
+  // cabeçalho central
+  if (logo) b += `<image href="${logo}" x="${cx - 110}" y="4" width="220" height="160" preserveAspectRatio="xMidYMid meet"/>`;
+  else { if (icon) b += `<image href="${icon}" x="${cx - 62}" y="14" width="124" height="124" preserveAspectRatio="xMidYMid meet"/>`; b += text('EUROPA LEAGUE', cx, 176, { font: F.popBold, size: 30, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 }); }
+  b += `<g transform="translate(${cx} 242) skewX(-9)">${text('CHAVEAMENTO', 0, 0, { font: F.popBold, size: 64, anchor: 'middle', fill: `url(#${id}t)` })}</g>`;
+  b += text('MATA-MATA', cx, 288, { font: F.popBold, size: 36, anchor: 'middle', fill: acc, tracking: 0.08 });
+  const L = (d: string) => `<path d="${d}" fill="none" stroke="${edge}" stroke-width="2.5" opacity="0.9"/>`;
+  const score = (t: TieX | null) => (t && t.played && t.hs !== null && t.as !== null ? `${t.hs} - ${t.as}` : '×');
+  const penTag = (x: number, y: number, t: TieX | null, short = true) => (t && t.played && t.hp !== null && t.ap !== null ? `<rect x="${x - 60}" y="${y}" width="120" height="28" rx="14" fill="${panB}" stroke="${edge}" stroke-width="1.8"/>` + text(`${short ? 'PÊN.' : 'PÊNALTIS'} ${t.hp} - ${t.ap}`, x, y + 20, { font: F.popBold, size: 15, anchor: 'middle', fill: '#FFFFFF' }) : '');
+  const findTie = (ph: typeof qf, a: ChaveSide | null, c: ChaveSide | null): TieX | null => (ph && a && c ? (ph.ties.find((t) => [t.home.id, t.away.id].includes(a.id) && [t.home.id, t.away.id].includes(c.id)) as TieX | undefined) ?? null : null);
+  // card de uma fase interna: vencedor + placar; sem vencedor, os dois escudos; sem confronto, "?"
+  const slotCard = (x: number, y: number, w: number, h: number, t: TieX | null) => {
+    let o = card(id, x, y, w, h, 14);
+    const wn = t ? winnerOf(t) : null;
+    if (wn) o += crest(wn.crest, wn.name, x + w / 2, y + h * 0.4, h * 0.5) + text(score(t), x + w / 2, y + h - 18, { font: F.black, size: 32, anchor: 'middle', fill: '#FFFFFF' });
+    else if (t) o += crest(t.home.crest, t.home.name, x + w * 0.3, y + h * 0.42, h * 0.34) + crest(t.away.crest, t.away.name, x + w * 0.7, y + h * 0.42, h * 0.34) + text(score(t), x + w / 2, y + h - 18, { font: F.black, size: 26, anchor: 'middle', fill: '#FFFFFF' });
+    else o += text('?', x + w / 2, y + h * 0.52, { font: F.popBold, size: h * 0.34, anchor: 'middle', fill: '#FFFFFF', opacity: 0.55 }) + text('A DEFINIR', x + w / 2, y + h - 16, { font: F.popBold, size: 13, anchor: 'middle', fill: acc, tracking: 0.08 });
+    return o;
+  };
+  const semi: Record<'L' | 'R', TieX | null> = { L: null, R: null };
+  const rW = 232, rH = 96, rY = [318, 456, 594, 732], qW = 122, qH = 126, sW = 122, sH = 132;
+  for (const half of ['L', 'R'] as const) {
+    const ties = r16.ties.slice(half === 'L' ? 0 : 4, half === 'L' ? 4 : 8) as TieX[];
+    const sg = half === 'L' ? 1 : -1;
+    const rx = half === 'L' ? 44 : WW - 44 - rW, qx = half === 'L' ? 322 : WW - 322 - qW, sx = half === 'L' ? 494 : WW - 494 - sW;
+    b += pillBox(half === 'L' ? 58 : WW - 58 - 220, 266, 220, 34, 'OITAVAS DE FINAL', 17);
+    b += pillBox(qx + qW / 2 - 70, 312, 140, 34, 'QUARTAS', 17);
+    b += pillBox(sx + sW / 2 - 70, 444, 140, 34, 'SEMIFINAL', 17);
+    const cy = rY.map((y) => y + rH / 2);
+    ties.forEach((t, i) => {
+      const y = rY[i]!;
+      b += card(id, rx, y, rW, rH, 14);
+      b += dim(t.played && t.winner === 'away', crest(t.home.crest, t.home.name, rx + 52, y + rH / 2, 66)) + dim(t.played && t.winner === 'home', crest(t.away.crest, t.away.name, rx + rW - 52, y + rH / 2, 66));
+      b += text(score(t), rx + rW / 2, y + rH / 2 + 24, { font: F.black, size: 32, anchor: 'middle', fill: '#FFFFFF' });
+      b += penTag(rx + rW / 2, y + rH - 8, t);
+    });
+    // linhas oitavas → quartas
+    const ex = half === 'L' ? rx + rW : rx, jx = ex + sg * 22;
+    const qy = [(cy[0]! + cy[1]!) / 2, (cy[2]! + cy[3]!) / 2];
+    const qTop = [366, 640];
+    b += L(`M${ex} ${cy[0]} H${jx} V${cy[1]} H${ex} M${ex} ${cy[2]} H${jx} V${cy[3]} H${ex}`);
+    b += L(`M${jx} ${qy[0]} H${half === 'L' ? qx : qx + qW} M${jx} ${qy[1]} H${half === 'L' ? qx : qx + qW}`);
+    const w = ties.map((t) => winnerOf(t));
+    const q1 = findTie(qf, w[0] ?? null, w[1] ?? null), q2 = findTie(qf, w[2] ?? null, w[3] ?? null);
+    // cards das quartas centrados na junção de cada par
+    const qc = [qy[0]! - qH / 2, qy[1]! - qH / 2];
+    void qTop;
+    b += slotCard(qx, qc[0]!, qW, qH, q1) + slotCard(qx, qc[1]!, qW, qH, q2);
+    // linhas quartas → semi
+    const qe = half === 'L' ? qx + qW : qx, qj = qe + sg * 26, sy = (qy[0]! + qy[1]!) / 2;
+    b += L(`M${qe} ${qy[0]} H${qj} V${qy[1]} H${qe} M${qj} ${sy} H${half === 'L' ? sx : sx + sW}`);
+    const st = findTie(sf, q1 ? winnerOf(q1) : null, q2 ? winnerOf(q2) : null);
+    semi[half] = st;
+    b += slotCard(sx, sy - sH / 2, sW, sH, st);
+    // semi → final
+    const se = half === 'L' ? sx + sW : sx;
+    b += L(`M${se} ${sy} H${half === 'L' ? 574 : WW - 574}`);
+  }
+  // centro: taça, FINAL, placar e campeão
+  b += chTrophy(cx, 330, 270, uel, id + 'tr');
+  const ft = (fin?.ties[0] as TieX | undefined) ?? null;
+  const champ = ft ? winnerOf(ft) : null;
+  const fx = cx - 194, fw = 388, fyB = 640, fhB = 148;
+  b += `<path d="M${cx - 96} 596 H${cx + 96} L${cx + 112} 646 H${cx - 112} Z" fill="${panA}" stroke="${edge}" stroke-width="2.2"/>` + text('FINAL', cx, 636, { font: F.popBold, size: 38, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
+  b += card(id, fx, fyB, fw, fhB, 18);
+  if (ft) {
+    b += crest(ft.home.crest, ft.home.name, fx + 80, fyB + 68, 104) + crest(ft.away.crest, ft.away.name, fx + fw - 80, fyB + 68, 104);
+    b += text(ft.played && ft.hs !== null ? `${ft.hs} - ${ft.as}` : '×', cx, fyB + 92, { font: F.black, size: ft.played ? 68 : 56, anchor: 'middle', fill: '#FFFFFF' });
+    b += penTag(cx, fyB + fhB - 36, ft, false);
+  } else {
+    const a = semi.L ? winnerOf(semi.L) : null, c = semi.R ? winnerOf(semi.R) : null;
+    if (a) b += crest(a.crest, a.name, fx + 80, fyB + 74, 100); else b += text('?', fx + 80, fyB + 96, { font: F.popBold, size: 60, anchor: 'middle', fill: '#FFFFFF', opacity: 0.5 });
+    if (c) b += crest(c.crest, c.name, fx + fw - 80, fyB + 74, 100); else b += text('?', fx + fw - 80, fyB + 96, { font: F.popBold, size: 60, anchor: 'middle', fill: '#FFFFFF', opacity: 0.5 });
+    b += text('×', cx, fyB + 92, { font: F.black, size: 56, anchor: 'middle', fill: '#FFFFFF' });
+  }
+  // campeão
+  b += `<g transform="translate(${cx} 826) skewX(-9)">${text('CAMPEÃO', 0, 0, { font: F.popBold, size: 34, anchor: 'middle', fill: `url(#${id}gd)` })}</g>`;
+  const cxB = cx - 186, cwB = 372, cyB = 838, chB = 152;
+  b += `<rect x="${cxB}" y="${cyB}" width="${cwB}" height="${chB}" rx="18" fill="none" stroke="#FFC93C" stroke-width="10" opacity="0.35" filter="url(#${id}gl)"/><path d="M${cxB + 22} ${cyB} H${cxB + cwB - 22} L${cxB + cwB} ${cyB + 22} V${cyB + chB - 22} L${cxB + cwB - 22} ${cyB + chB} H${cxB + 22} L${cxB} ${cyB + chB - 22} V${cyB + 22} Z" fill="${panB}" stroke="url(#${id}gd)" stroke-width="3.5"/>`;
+  // louros: folhas dos dois lados de um ramo curvo
+  for (const sg of [-1, 1]) {
+    const bx = cx + sg * 104, by0 = cyB + 122;
+    const P = (t: number) => ({ x: bx + sg * 34 * Math.sin(t * 1.9), y: by0 - t * 96 });
+    let d = '';
+    for (let k = 0; k <= 12; k++) { const q = P(k / 12); d += `${k ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`; }
+    b += `<path d="${d}" fill="none" stroke="url(#${id}gd)" stroke-width="3"/>`;
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 7, q = P(t), q2 = P(t + 0.02), ang = (Math.atan2(q2.y - q.y, q2.x - q.x) * 180) / Math.PI;
+      for (const side of [-1, 1]) b += `<ellipse cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" rx="11" ry="4.5" fill="url(#${id}gd)" transform="rotate(${(ang + side * 38).toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}) translate(${side * 0} 0) translate(9 0)"/>`;
+    }
+  }
+  if (champ) b += crest(champ.crest, champ.name, cx, cyB + 60, 86) + text(up(champ.name), cx, cyB + chB - 18, { font: F.popBold, size: 28, anchor: 'middle', fill: '#FFFFFF', maxWidth: cwB - 60 });
+  else b += text('?', cx, cyB + 82, { font: F.popBold, size: 64, anchor: 'middle', fill: '#FFFFFF', opacity: 0.5 }) + text('QUEM LEVA A TAÇA?', cx, cyB + chB - 18, { font: F.popBold, size: 22, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 });
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WW}" height="${HH}" viewBox="0 0 ${WW} ${HH}">${b}</svg>`;
+}
+
 /* ---------- Chaveamento da copa (estilo chave de mata-mata: escudos em placas de escudo, linhas e a final no centro) ---------- */
-function chaveamentoArt(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
+export function chaveamentoV1Art(s: Extract<ArtSpec, { kind: 'chaveamento' }>): string {
   const uel = s.style === 'uel';
   const up = (t: string) => t.toLocaleUpperCase('pt-BR');
   const cx = W / 2, acc = uel ? '#FF8A3D' : '#5FE0F0', edge = uel ? '#FF9A4D' : '#6FC3FF', tileF = uel ? '#1C1C1E' : '#1638C8', lineC = uel ? '#FFC9A0' : '#DDE8FF';
@@ -5088,7 +5314,7 @@ export function artworkSvg(spec: ArtSpec): string {
     return mercadoSplitArt(spec);
   }
   if (spec.kind === 'painel') return painelArt(spec);
-  if (spec.kind === 'chaveamento') return chaveamentoArt(spec);
+  if (spec.kind === 'chaveamento') return chaveamentoV2Art(spec);
   // pré-jogo da rodada nas ligas Champions/Europa: arte unificada (chamada de TV + arte do app)
   if (spec.kind === 'partida' && spec.mode === 'pre') {
     const br = (spec as { brand?: Brand }).brand;
@@ -5216,7 +5442,7 @@ function artworkSvgInner(spec: ArtSpec): string {
     case 'genio_mural':
       return genioMuralArt(spec);
     case 'chaveamento':
-      return chaveamentoArt(spec);
+      return chaveamentoV2Art(spec);
     case 'confronto':
       return confrontoArt(spec);
     case 'scoreboard':
