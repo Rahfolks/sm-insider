@@ -1261,7 +1261,7 @@ function trCardV4(p: TrPlayer, x: number, y: number, w: number, h: number, uel: 
   b += `<rect x="${gx + nw + 8}" y="${ry - 17}" width="${pw}" height="34" rx="17" fill="url(#${id}n)"/>` + text(trDec(p.rating), gx + nw + 8 + pw / 2, ry + 10, { font: F.black, size: 29, anchor: 'middle', fill: gold ? '#3A2600' : uel ? '#1A0B00' : '#04183F' });
   // scouts
   const sy = y + h * 0.88;
-  b += ballIcon(x + w * 0.25, sy, 12, '#FFFFFF') + text(`${p.goals} G`, x + w * 0.25 + 18, sy + 8, { font: F.black, size: 24, fill: '#FFFFFF', tracking: 0.06 });
+  b += trSoccerBall(x + w * 0.25, sy, 12) + text(`${p.goals} G`, x + w * 0.25 + 18, sy + 8, { font: F.black, size: 24, fill: '#FFFFFF', tracking: 0.06 });
   b += trAssistIcon(x + w * 0.6, sy, 12, '#FFFFFF') + text(`${p.assists} A`, x + w * 0.6 + 18, sy + 8, { font: F.black, size: 24, fill: '#FFFFFF', tracking: 0.06 });
   if (gold) b += trCrown(x + w / 2, y - 22, 30);
   return b;
@@ -1347,14 +1347,14 @@ function timeRodadaV4Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boole
     b += `<rect x="${cX + 240}" y="${by + 132}" width="150" height="60" rx="30" fill="${TR_GOLD}" stroke="#FFF0B0" stroke-width="2"/>` + text(trDec(cr.rating), cX + 315, by + 176, { font: F.black, size: 44, anchor: 'middle', fill: '#3A2600' });
     b += `<rect x="${cX + 468}" y="${by + 44}" width="2" height="160" fill="${edge}" opacity="0.5"/>`;
     b += `<rect x="${cX + 484}" y="${by + 44}" width="${cW - 500}" height="166" rx="14" fill="#000000" opacity="0.25" stroke="${edge}" stroke-opacity="0.4"/>`;
-    b += ballIcon(cX + 510, by + 84, 14, '#FFFFFF') + text('GOLS', cX + 586, by + 76, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' }) + text(String(cr.goals), cX + 586, by + 112, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
+    b += trSoccerBall(cX + 510, by + 84, 16) + text('GOLS', cX + 586, by + 76, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' }) + text(String(cr.goals), cX + 586, by + 112, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
     b += trAssistIcon(cX + 510, by + 166, 14, '#FFFFFF') + text('ASSIST.', cX + 586, by + 158, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' }) + text(String(cr.assists), cX + 586, by + 194, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
   }
   // números da seleção
   b += `<rect x="${nX + 70}" y="${by - 20}" width="${nW - 140}" height="44" rx="22" fill="${pill}" stroke="${edge}" stroke-width="2"/>` + text('NÚMEROS DA SELEÇÃO', nX + nW / 2, by + 9, { font: F.popBold, size: 21, anchor: 'middle', fill: '#FFFFFF' });
   b += `<rect x="${nX + 18}" y="${by + 44}" width="${nW - 36}" height="170" rx="14" fill="#000000" opacity="0.25" stroke="${edge}" stroke-opacity="0.5" stroke-width="1.5"/>`;
   const cw = (nW - 36) / 3;
-  const cells: Array<[string, string, string]> = [['GOLS', String(gols), ballIcon(0, 0, 17, '#FFFFFF')], ['ASSIST.', String(ast), trAssistIcon(0, 0, 17, '#FFFFFF')], ['MÉDIA', trDec(media), `<path d="M-12 12 V4 M-4 12 V-4 M4 12 V0 M12 12 V-12" stroke="#FFFFFF" stroke-width="4.5"/>`]];
+  const cells: Array<[string, string, string]> = [['GOLS', String(gols), trSoccerBall(0, 0, 19)], ['ASSIST.', String(ast), trAssistIcon(0, 0, 17, '#FFFFFF')], ['MÉDIA', trDec(media), `<path d="M-12 12 V4 M-4 12 V-4 M4 12 V0 M12 12 V-12" stroke="#FFFFFF" stroke-width="4.5"/>`]];
   cells.forEach(([lb, v, ic], i) => {
     const ccx = nX + 18 + cw * (i + 0.5);
     b += `<g transform="translate(${ccx} ${by + 80})">${ic}</g>` + text(lb, ccx, by + 124, { font: F.popBold, size: 17, anchor: 'middle', fill: '#FFFFFF', maxWidth: cw - 8 }) + text(v, ccx, by + 184, { font: F.black, size: 60, anchor: 'middle', fill: '#FFFFFF' });
@@ -1815,6 +1815,19 @@ function reforcosClubeArt(s: Extract<ArtSpec, { kind: 'reforcos_clube' }>): stri
 }
 
 /* ---------- Confronto (amistoso): cabeçalho de partida em banner, estilo noite azul ou preto com faixas laranja ---------- */
+function trSoccerBall(cx: number, cy: number, r: number): string {
+  // bola de futebol clássica: branca, pentágono central preto e gomos nas bordas
+  const pt = (a: number, k: number) => `${(cx + Math.cos(a) * r * k).toFixed(1)} ${(cy + Math.sin(a) * r * k).toFixed(1)}`;
+  let pent = '', seams = '', patches = '';
+  for (let j = 0; j < 5; j++) {
+    const a = (j / 5) * Math.PI * 2 - Math.PI / 2;
+    pent += `${j ? 'L' : 'M'}${pt(a, 0.36)}`;
+    seams += `<path d="M${pt(a, 0.36)} L${pt(a, 0.72)}" stroke="#111" stroke-width="${(r * 0.09).toFixed(2)}"/>`;
+    const a1 = a - 0.33, a2 = a + 0.33;
+    patches += `<path d="M${pt(a1, 0.78)} L${pt(a, 0.7)} L${pt(a2, 0.78)} L${pt(a2 + 0.12, 1)} L${pt(a1 - 0.12, 1)} Z" fill="#111"/>`;
+  }
+  return `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFFFFF"/><clipPath id="sb${Math.round(cx)}_${Math.round(cy)}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath><g clip-path="url(#sb${Math.round(cx)}_${Math.round(cy)})">${patches}</g>${seams}<path d="${pent}Z" fill="#111"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#111" stroke-width="${(r * 0.1).toFixed(2)}"/></g>`;
+}
 function ballIcon(cx: number, cy: number, r: number, color: string): string {
   let d = '';
   for (let j = 0; j < 5; j++) {
