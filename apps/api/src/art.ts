@@ -1253,15 +1253,16 @@ function trCardV4(p: TrPlayer, x: number, y: number, w: number, h: number, uel: 
   b += crest(p.crest, p.club, x + w / 2, y + h * 0.29, h * 0.5);
   // nome + nota (grupo centralizado) entre filetes
   const ry = y + h * 0.665, l1 = y + h * 0.565, l2 = y + h * 0.77;
-  b += `<rect x="${x + 12}" y="${l1}" width="${w - 24}" height="1.5" fill="${edge}" opacity="0.45"/><rect x="${x + 12}" y="${l2}" width="${w - 24}" height="1.5" fill="${edge}" opacity="0.45"/>`;
-  const name = p.name.toLocaleUpperCase('pt-BR'), fs = Math.min(27, w * 0.135);
-  const nw = Math.min(width(name, F.black, fs), w - 90), pw = 62, gw = nw + 8 + pw, gx = x + (w - gw) / 2;
+  b += `<rect x="${x + 6}" y="${l1}" width="${w - 12}" height="${y + h - 6 - l1}" rx="10" fill="#000000" opacity="0.38"/>`;
+  b += `<rect x="${x + 12}" y="${l1}" width="${w - 24}" height="1.5" fill="${edge}" opacity="0.6"/><rect x="${x + 12}" y="${l2}" width="${w - 24}" height="1.5" fill="${edge}" opacity="0.6"/>`;
+  const name = p.name.toLocaleUpperCase('pt-BR'), fs = Math.min(29, w * 0.14);
+  const nw = Math.min(width(name, F.black, fs), w - 92), pw = 66, gw = nw + 8 + pw, gx = x + (w - gw) / 2;
   b += text(name, gx, ry + fs * 0.36, { font: F.black, size: fs, fill: '#FFFFFF', maxWidth: w - 90 });
-  b += `<rect x="${gx + nw + 8}" y="${ry - 17}" width="${pw}" height="34" rx="17" fill="url(#${id}n)"/>` + text(trDec(p.rating), gx + nw + 8 + pw / 2, ry + 10, { font: F.black, size: 27, anchor: 'middle', fill: gold ? '#3A2600' : uel ? '#1A0B00' : '#04183F' });
+  b += `<rect x="${gx + nw + 8}" y="${ry - 17}" width="${pw}" height="34" rx="17" fill="url(#${id}n)"/>` + text(trDec(p.rating), gx + nw + 8 + pw / 2, ry + 10, { font: F.black, size: 29, anchor: 'middle', fill: gold ? '#3A2600' : uel ? '#1A0B00' : '#04183F' });
   // scouts
-  const sy = y + h * 0.885;
-  b += ballIcon(x + w * 0.27, sy, 10, '#FFFFFF') + text(`${p.goals} G`, x + w * 0.27 + 16, sy + 7, { font: F.black, size: 20, fill: '#FFFFFF', tracking: 0.1 });
-  b += trAssistIcon(x + w * 0.6, sy, 10, '#FFFFFF') + text(`${p.assists} A`, x + w * 0.6 + 16, sy + 7, { font: F.black, size: 20, fill: '#FFFFFF', tracking: 0.1 });
+  const sy = y + h * 0.88;
+  b += ballIcon(x + w * 0.25, sy, 12, '#FFFFFF') + text(`${p.goals} G`, x + w * 0.25 + 18, sy + 8, { font: F.black, size: 24, fill: '#FFFFFF', tracking: 0.06 });
+  b += trAssistIcon(x + w * 0.6, sy, 12, '#FFFFFF') + text(`${p.assists} A`, x + w * 0.6 + 18, sy + 8, { font: F.black, size: 24, fill: '#FFFFFF', tracking: 0.06 });
   if (gold) b += trCrown(x + w / 2, y - 22, 30);
   return b;
 }
@@ -1302,7 +1303,7 @@ function timeRodadaV4Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boole
   const fx = WW - 262;
   b += `<rect x="${fx}" y="112" width="206" height="76" rx="14" fill="${panel}" opacity="0.9" stroke="${edge}" stroke-width="2"/>`;
   b += `<path d="M${fx + 18} 172 L${fx + 28} 130 L${fx + 76} 130 L${fx + 86} 172 Z M${fx + 52} 130 V172 M${fx + 42} 130 V138 H${fx + 62} V130 M${fx + 42} 172 V164 H${fx + 62} V172" fill="none" stroke="${uel ? '#FFC38A' : '#DDEBFF'}" stroke-width="2"/>`;
-  b += text('ESQUEMA', fx + 148, 142, { font: F.popBold, size: 15, anchor: 'middle', fill: '#DDEBFF', tracking: 0.06 }) + text(s.formation, fx + 148, 178, { font: F.popBold, size: 32, anchor: 'middle', fill: '#FFFFFF' });
+  b += text('ESQUEMA', fx + 148, 142, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF', tracking: 0.04 }) + text(s.formation, fx + 148, 178, { font: F.popBold, size: 32, anchor: 'middle', fill: '#FFFFFF' });
   // campo tático
   const fT = 244, fB = 904, wT = 800, wB = 1000;
   const xl = (y: number) => cx - (wT + ((wB - wT) * (y - fT)) / (fB - fT)) / 2, xr = (y: number) => WW - xl(y);
@@ -1342,21 +1343,21 @@ function timeRodadaV4Art(s: Extract<ArtSpec, { kind: 'timeRodada' }>, uel: boole
     b += `<path d="M${hex} Z" fill="none" stroke="${TR_GOLD}" stroke-width="10" opacity="0.45" filter="url(#v4gl)"/><path d="M${hex} Z" fill="${uel ? '#1A120C' : '#0A1A5C'}" stroke="${TR_GOLD}" stroke-width="3"/>`;
     b += crest(cr.crest, cr.club, hx, hy, 128);
     b += text(up(cr.name), cX + 240, by + 84, { font: F.black, size: 48, fill: '#FFFFFF', maxWidth: 220 });
-    b += text(up(cr.club), cX + 240, by + 118, { font: F.popMed, size: 19, fill: uel ? '#E8DCD0' : '#38D6FF', maxWidth: 220 });
+    b += text(up(cr.club), cX + 240, by + 118, { font: F.popBold, size: 22, fill: uel ? '#E8DCD0' : '#38D6FF', maxWidth: 220 });
     b += `<rect x="${cX + 240}" y="${by + 132}" width="150" height="60" rx="30" fill="${TR_GOLD}" stroke="#FFF0B0" stroke-width="2"/>` + text(trDec(cr.rating), cX + 315, by + 176, { font: F.black, size: 44, anchor: 'middle', fill: '#3A2600' });
     b += `<rect x="${cX + 468}" y="${by + 44}" width="2" height="160" fill="${edge}" opacity="0.5"/>`;
     b += `<rect x="${cX + 484}" y="${by + 44}" width="${cW - 500}" height="166" rx="14" fill="#000000" opacity="0.25" stroke="${edge}" stroke-opacity="0.4"/>`;
-    b += ballIcon(cX + 510, by + 84, 14, '#FFFFFF') + text('GOLS', cX + 586, by + 76, { font: F.popBold, size: 15, anchor: 'middle', fill: '#DDE6FF' }) + text(String(cr.goals), cX + 586, by + 112, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
-    b += trAssistIcon(cX + 510, by + 166, 14, '#FFFFFF') + text('ASSISTÊNCIAS', cX + 586, by + 158, { font: F.popBold, size: 12, anchor: 'middle', fill: '#DDE6FF', maxWidth: 96 }) + text(String(cr.assists), cX + 586, by + 194, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
+    b += ballIcon(cX + 510, by + 84, 14, '#FFFFFF') + text('GOLS', cX + 586, by + 76, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' }) + text(String(cr.goals), cX + 586, by + 112, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
+    b += trAssistIcon(cX + 510, by + 166, 14, '#FFFFFF') + text('ASSIST.', cX + 586, by + 158, { font: F.popBold, size: 18, anchor: 'middle', fill: '#FFFFFF' }) + text(String(cr.assists), cX + 586, by + 194, { font: F.black, size: 38, anchor: 'middle', fill: '#FFFFFF' });
   }
   // números da seleção
-  b += `<rect x="${nX + 70}" y="${by - 20}" width="${nW - 140}" height="44" rx="22" fill="${pill}" stroke="${edge}" stroke-width="2"/>` + text('NÚMEROS DA SELEÇÃO', nX + nW / 2, by + 9, { font: F.popBold, size: 19, anchor: 'middle', fill: '#FFFFFF' });
+  b += `<rect x="${nX + 70}" y="${by - 20}" width="${nW - 140}" height="44" rx="22" fill="${pill}" stroke="${edge}" stroke-width="2"/>` + text('NÚMEROS DA SELEÇÃO', nX + nW / 2, by + 9, { font: F.popBold, size: 21, anchor: 'middle', fill: '#FFFFFF' });
   b += `<rect x="${nX + 18}" y="${by + 44}" width="${nW - 36}" height="170" rx="14" fill="#000000" opacity="0.25" stroke="${edge}" stroke-opacity="0.5" stroke-width="1.5"/>`;
   const cw = (nW - 36) / 3;
-  const cells: Array<[string, string, string]> = [['GOLS', String(gols), ballIcon(0, 0, 15, '#FFFFFF')], ['ASSISTÊNCIAS', String(ast), trAssistIcon(0, 0, 15, '#FFFFFF')], ['MÉDIA DAS NOTAS', trDec(media), `<path d="M-12 12 V4 M-4 12 V-4 M4 12 V0 M12 12 V-12" stroke="#FFFFFF" stroke-width="4.5"/>`]];
+  const cells: Array<[string, string, string]> = [['GOLS', String(gols), ballIcon(0, 0, 17, '#FFFFFF')], ['ASSIST.', String(ast), trAssistIcon(0, 0, 17, '#FFFFFF')], ['MÉDIA', trDec(media), `<path d="M-12 12 V4 M-4 12 V-4 M4 12 V0 M12 12 V-12" stroke="#FFFFFF" stroke-width="4.5"/>`]];
   cells.forEach(([lb, v, ic], i) => {
     const ccx = nX + 18 + cw * (i + 0.5);
-    b += `<g transform="translate(${ccx} ${by + 80})">${ic}</g>` + text(lb, ccx, by + 124, { font: F.popBold, size: 14, anchor: 'middle', fill: '#DDE6FF', maxWidth: cw - 10 }) + text(v, ccx, by + 184, { font: F.black, size: 60, anchor: 'middle', fill: '#FFFFFF' });
+    b += `<g transform="translate(${ccx} ${by + 80})">${ic}</g>` + text(lb, ccx, by + 124, { font: F.popBold, size: 17, anchor: 'middle', fill: '#FFFFFF', maxWidth: cw - 8 }) + text(v, ccx, by + 184, { font: F.black, size: 60, anchor: 'middle', fill: '#FFFFFF' });
     if (i) b += `<rect x="${nX + 18 + cw * i}" y="${by + 60}" width="1.5" height="138" fill="#FFFFFF" opacity="0.2"/>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WW}" height="${HH}" viewBox="0 0 ${WW} ${HH}">${b}</svg>`;
